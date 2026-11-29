@@ -1,0 +1,409 @@
+"""Blocking: where each character comes in from, and how they move while the scene plays.
+
+Film crews call this "blocking". Before, the first speaker always stood on the far left and walked in sideways from
+the left, even inside a train where that meant walking through the wall, and nobody moved again after that.
+
+Now:
+- the order people stand in is shuffled per scene, so the first speaker is not always on the left;
+- each set has its own ways in: a path from the side or from the back outdoors, a door in a room, the door at the
+  end of a train coach or the side door of a bus, or walking in from behind the camera;
+- sometimes several people walk in one after another, and sometimes someone arrives later, just before they speak;
+- while talking, people step towards whoever they talk to when excited or angry, pace when worried, step back when
+  scared, and drift to a new spot during long narration;
+- whoever says goodbye in the last line walks off.
+
+Everything is picked from the scene's seed, so the same scene always plays the same way.
+
+The runtime (web/studio3d/runtime.js) plays each character's "walk" list: segments {t0, t1, pts, kind}, where pts
+are [x, z] points on the floor and kind is "in", "move" or "out". "show" is when they first appear, "hide" when
+they have left.
+"""
+from __future__ import annotations
+
+import math
+import random
+import re
+
+SPEED = 2.6           # an easy walk, in set units a second (a character is about 2 units tall)
+STEP_SPEED = 1.6      # a step or two on the spot
+
+AISLE = {"train_interior"}                 # in by the coach door at the far end, down the aisle
+BUS = {"bus_interior"}                     # in by the side door at the front of the picture
+ROOMS = {"school", "hospital", "kitchen", "bedroom", "office", "cafe", "library", "lab"}   # doors in the side walls
+INSIDE = {"cave", "stage", "space_station", "room", "underwater", "space"}   # from the sides or from the camera's side
+WATERY = {"river", "lake", "beach", "ghat", "waterfall"}   # nobody walks in out of the water behind
+# outdoor sets with soft ground, where the way someone came shows as a footpath
+TRAIL = {"village", "farm", "field", "forest_green", "forest_autumn", "jungle", "garden", "temple", "ruins",
+         "mountain", "graveyard", "river", "lake", "waterfall", "castle", "palace", "desert", "snow", "haveli"}
+
+BYE = re.compile(r"\bbye\b|goodbye|see you|i must go|let'?s go|alvida|chalta hoon|chalti hoon|phir milenge|अलविदा|टाटा|चलता हूँ|चलती हूँ|चलते हैं|चलो चलें|"
+                 r"चलो चलते|फिर मिलेंगे|जाना होगा|जा रहा हूँ|जा रही हूँ", re.I)
+# what a bracketed stage direction in a line, like "(पास आकर)" or "(walks in)", asks the character to do
+DIR_IN = re.compile(r"अंदर आ|आते हुए|आती हुई|आता हुआ|दौड़ते हुए आ|भागते हुए आ|आ पहुँच|आ जाता|आ जाती|प्रवेश|"
+                    r"\benters?\b|walks? in|runs? in|rushes? in|arrives?|comes? in|steps? in", re.I)
+DIR_NEAR = re.compile(r"पास आ|पास जा|करीब आ|करीब जा|आगे बढ़|आगे आ|नज़दीक|नजदीक|"
+                      r"comes? (?:closer|near|over)|walks? (?:over|up)|approach|steps? forward|moves? closer|goes? to", re.I)
+DIR_TOUCH = re.compile(r"सहला|गले लग|कंधे पर हाथ|हाथ पकड़|थपथपा|\bpats?\b|\bhugs?\b|\bpets?\b|strok|holds? (?:his|her|their) hand", re.I)
+DIR_BACK = re.compile(r"पीछे हट|डरकर पीछे|पीछे की ओर|steps? back|backs? away|recoils?|jumps? back", re.I)
+DIR_PACE = re.compile(r"टहल|इधर-उधर|इधर उधर|चक्कर लगा|pacing|paces|walks? around|walking around|walks? up and down", re.I)
+DIR_OUT = re.compile(r"चला जाता|चली जाती|चले जाते|जाते हुए|बाहर (?:चला|चली|निकल|जा)|भाग जाता|भाग जाती|"
+                     r"\bleaves?\b|walks? (?:off|away|out)|exits?|runs? (?:off|away|out)", re.I)
+
+
+def directions(text: str) -> str:
+    """Only the stage directions of a line: what is in (...), [...] or *...*."""
+    return " ".join("".join(m) for m in STAGE.findall(text or ""))
+
+
+STAGE = re.compile(r"\(([^)]*)\)|\[([^\]]*)\]|\*([^*]+)\*")
+
+
+EMPH = re.compile(r"!|wow|amazing|वाह|अरे|कमाल|ज़बरदस्त|सच में")
+ASK = re.compile(r"\?|क्या |कैसे|क्यों|कौन|कहाँ|कब ")
+
+
+def _half(c: dict) -> float:
+    """Half the floor space a character takes up, side to side."""
+    return 0.95 * float(c["design"].get("scale", 1)) + 0.35
+
+
+def _len(pts: list) -> float:
+    return sum(math.dist(pts[i], pts[i + 1]) for i in range(len(pts) - 1))
+
+
+def setting(preset: str) -> str:
+    if preset in AISLE:
+        return "aisle"
+    if preset in BUS:
+        return "bus"
+    if preset in ROOMS:
+        return "room"
+    if preset in INSIDE:
+        return "inside"
+    return "outdoor"
+
+
+def arrange(cast: list[dict], preset: str, seed: int) -> None:
+    """Where everyone stands: a shuffled order across the set, a little curved so faces read; tighter in a coach."""
+    rng = random.Random(seed * 7 + 3)
+    order = cast[:]
+    rng.shuffle(order)
+    narrow = setting(preset) in ("aisle", "bus")
+    gap = 0.82 if narrow else 1.0
+    widths = [(2 * _half(c)) * gap for c in order]
+    x = -sum(widths) / 2
+    n = len(order)
+    for i, c in enumerate(order):
+        c["x"] = round(x + widths[i] / 2, 3)
+        x += widths[i]
+        c["z"] = round(-0.25 * abs(i - (n - 1) / 2) + (rng.uniform(-0.2, 0.2) if n > 1 else 0), 3)
+        if narrow and n >= 3 and i % 2:   # in a coach, every other one stands half a step back
+            c["z"] = round(c["z"] - 0.7, 3)
+    for c in cast:   # face the middle, cheated towards the camera like TV cartoons do
+        c["yaw"] = 0.0 if n == 1 else (0.75 if c["x"] < -0.2 else (-0.75 if c["x"] > 0.2 else 0.0))
+
+
+def _routes(c: dict, cast: list[dict], kind: str, preset: str) -> list[tuple[str, list, int]]:
+    """The ways this character could walk in to its spot: (name, points from start to spot, weight)."""
+    x, z = c["x"], c["z"]
+    xs = sorted(o["x"] for o in cast)
+    left, right = x <= xs[0] + 1e-6, x >= xs[-1] - 1e-6
+    near = -1 if x <= 0 else 1
+    front = [(round(x * 1.25 + near * 0.6, 2), 10.5), (x, round(z + 1.4, 2)), (x, z)]
+    out: list[tuple[str, list, int]] = []
+    if kind == "aisle":
+        out.append(("coach door", [(0.0, -9.7), (round(x * 0.3, 2), -3.2), (x, z)], 4))
+        out.append(("front", front, 1))
+    elif kind == "bus":
+        out.append(("bus door", [(5.0, 2.0), (round(x * 0.5 + 1.2, 2), 1.5), (x, z)], 4))
+        out.append(("front", front, 1))
+    elif kind == "room":
+        for s in (-1, 1):
+            if (s < 0 and left) or (s > 0 and right) or s == near:
+                out.append(("door " + ("left" if s < 0 else "right"), [(s * 10.3, 3.3), (x, 2.0), (x, z)], 3 if s == near else 1))
+        out.append(("front", front, 1))
+    else:
+        for s, edge in ((-1, left), (1, right)):
+            if edge:
+                out.append(("side " + ("left" if s < 0 else "right"), [(s * 12.0, round(z + 0.8, 2)), (x, z)], 3))
+                if kind == "outdoor" and preset not in WATERY:
+                    out.append(("path behind " + ("left" if s < 0 else "right"), [(s * 12.5, -4.2), (x, -2.4), (x, z)], 2))
+        if kind == "outdoor" and preset not in WATERY and not (left or right):
+            out.append(("path behind", [(near * 12.5, -4.2), (x, -2.4), (x, z)], 3))
+        out.append(("front", front, 1))
+    return out
+
+
+def _walk_in(c: dict, route: list, t_end: float | None, t0: float | None) -> dict:
+    """A walk along the route that starts at t0, or ends at t_end."""
+    d = min(5.5, max(1.0, _len(route) / SPEED))
+    if t0 is None:
+        t0 = max(0.0, t_end - d)
+    return {"t0": round(t0, 2), "t1": round(t0 + d, 2), "pts": [[round(p[0], 2), round(p[1], 2)] for p in route], "kind": "in"}
+
+
+def plan(cast: list[dict], lines: list[dict], total: float, world: dict, seed: int, idx: int) -> list[list]:
+    """Fill each cast member's "walk", "show" and "hide". Returns the footpaths to draw on the ground."""
+    preset = str(world.get("preset") or "")
+    kind = setting(preset)
+    rng = random.Random(seed * 13 + 5)
+    by_id = {c["id"]: c for c in cast}
+    for c in cast:
+        c["walk"], c["show"], c["hide"] = [], None, None
+        c["home"] = [c["x"], c["z"]]
+    trails: list[list] = []
+    first_line = {}
+    for l in lines:
+        if l["who"] and l["who"] not in first_line:
+            first_line[l["who"]] = l["s"]
+
+    def walk_in(c, t_end=None, t0=None):
+        routes = _routes(c, cast, kind, preset)
+        name, route, _ = rng.choices(routes, weights=[r[2] for r in routes])[0]
+        seg = _walk_in(c, route, t_end, t0)
+        c["walk"].append(seg)
+        c["show"] = seg["t0"]
+        c["route"] = name
+        if preset in TRAIL and not name.startswith("front"):
+            sx, sz = route[0]
+            trails.append([[round(sx * 2.2, 2), round(sz if abs(sx) < 1 else sz * 1.3, 2)]] + seg["pts"])
+
+    # stage directions per line, and who has a line later on (they must not walk off before it)
+    dirs = [directions(l["text"]) for l in lines]
+    last_line = {}
+    for l in lines:
+        if l["who"]:
+            last_line[l["who"]] = l["s"]
+    # 0. the script says someone comes in ("(अंदर आते हुए)", "(पास आकर)" on their first line): they walk in then
+    arrivals: dict[str, float] = {}
+    for l, d in zip(lines, dirs):
+        w = l["who"]
+        if w in by_id and l["s"] == first_line.get(w) and len(cast) > 1 and (DIR_IN.search(d) or (DIR_NEAR.search(d) and l["s"] >= 3)):
+            arrivals[w] = l["s"]
+
+    # 1. walking in at the start: the first scene of an episode, and about a third of the others
+    first_talker = next((l["who"] for l in lines if l["who"]), cast[0]["id"])
+    walkers: list[str] = []
+    if idx == 1 or seed % 3 == 0:
+        k = 1 if len(cast) == 1 else rng.choices([1, 2, len(cast)], weights=[5, 3, 2])[0]
+        pool = [c["id"] for c in cast if c["id"] not in arrivals]
+        rng.shuffle(pool)
+        if first_talker in pool and rng.random() < 0.7:   # mostly the one who speaks first, but not always
+            pool.remove(first_talker)
+            pool.insert(0, first_talker)
+        walkers = pool[:min(k, len(pool))]
+        for j, cid in enumerate(walkers):
+            walk_in(by_id[cid], t0=round(j * rng.uniform(0.5, 0.9), 2))
+
+    # 2. arriving later: whoever the script brings in, or now and then someone just before their first line
+    for cid, at in arrivals.items():
+        walk_in(by_id[cid], t_end=at + 0.8)   # still walking up as they start to speak
+    if len(cast) > 1 and not arrivals:
+        late = [c for c in cast if c["id"] not in walkers and first_line.get(c["id"], 0) >= max(5.0, total * 0.3)]
+        if late and rng.random() < 0.45:
+            c = rng.choice(late)
+            walk_in(c, t_end=first_line[c["id"]] - 0.3)
+    for c in cast:
+        if c["walk"] and c["show"] is not None and 0 < c["show"] < 1.0:   # too early to count as arriving: a walk-in from the start
+            c["walk"][0]["t1"] = round(c["walk"][0]["t1"] - c["show"], 2)
+            c["walk"][0]["t0"] = c["show"] = 0.0
+
+    def present(cid, t):
+        """Standing on the set at time t (walked all the way in, and not gone)."""
+        c = by_id[cid]
+        w = c["walk"]
+        arrived = not (w and w[0]["kind"] == "in") or t >= w[0]["t1"]
+        return arrived and (c["hide"] is None or t < c["hide"])
+
+    def busy(c, t0, t1):
+        return any(not (t1 <= w["t0"] - 0.1 or t0 >= w["t1"] + 0.1) for w in c["walk"])
+
+    def spot(c, t):
+        """Where c stands at time t, after the walks that have ended by then."""
+        done = [w for w in c["walk"] if w["t1"] <= t + 1e-6]
+        return list(max(done, key=lambda w: w["t1"])["pts"][-1]) if done else list(c["home"])
+
+    def later(c, t):
+        """Any walk of c after time t (a move that stays put must not jump over it)."""
+        return any(w["t0"] >= t for w in c["walk"])
+
+    def free_spot(c, x, z, t):
+        """Not standing in anyone else (where they stand then, and where they will stand)."""
+        return all(math.dist((x, z), p) >= (_half(c) + _half(o)) * 0.74
+                   for o in cast if o is not c for p in (spot(o, t), spot(o, t + 4)))
+
+    moved = [0.0]
+
+    def go(c, t0, to, back_at=None, speed=STEP_SPEED):
+        """Walk to `to` at t0; come back at back_at (or stay there)."""
+        a = spot(c, t0)
+        to = (max(-6.5, min(6.5, to[0])), max(-3.0, min(2.5, to[1])))
+        if kind in ("aisle", "bus"):   # stay between the seats
+            to = (max(-4.2, min(4.2, to[0])), max(-1.6, min(1.4, to[1])))
+        d = math.dist(a, to)
+        if d < 0.25 or not free_spot(c, *to, t0):
+            return False
+        dur = max(0.45, d / speed)
+        t1 = t0 + dur
+        if back_at is not None:   # a step to say something is held a few seconds at most, then back
+            back_at = min(back_at, t1 + 3.5)
+        end = t1 if back_at is None else max(back_at, t1 + 0.4) + dur
+        if end > total - 0.1 or busy(c, t0, end) or not present(c["id"], t0) or (back_at is None and later(c, t0)):
+            return False
+        c["walk"].append({"t0": round(t0, 2), "t1": round(t1, 2), "pts": [[round(a[0], 2), round(a[1], 2)], [round(to[0], 2), round(to[1], 2)]], "kind": "move"})
+        if back_at is not None:
+            b0 = max(back_at, t1 + 0.4)
+            c["walk"].append({"t0": round(b0, 2), "t1": round(b0 + dur, 2), "pts": [[round(to[0], 2), round(to[1], 2)], [round(a[0], 2), round(a[1], 2)]], "kind": "move"})
+        c["walk"].sort(key=lambda w: w["t0"])
+        moved[0] = max(moved[0], end)
+        return True
+
+    def leave(c, t0):
+        """Walk off the set the way people come in here, and are gone."""
+        if busy(c, t0, total) or total - t0 < 0.8 or not present(c["id"], t0) or later(c, t0):
+            return False
+        h = spot(c, t0)
+        s = -1 if h[0] <= 0 else 1
+        if kind == "aisle":
+            pts = [h, [round(h[0] * 0.3, 2), -3.2], [0.0, -9.9]]
+        elif kind == "bus":
+            pts = [h, [round(h[0] * 0.5 + 1.2, 2), 1.5], [5.2, 2.0]]
+        elif kind == "room":
+            pts = [h, [h[0], 2.0], [s * 10.6, 3.3]]
+        else:
+            pts = [h, [s * 12.5, round(h[1] + 0.8, 2)]]
+        d = _len(pts) / SPEED
+        c["walk"].append({"t0": round(t0, 2), "t1": round(t0 + d, 2), "pts": [[round(p[0], 2), round(p[1], 2)] for p in pts], "kind": "out"})
+        c["hide"] = round(t0 + d, 2)
+        return True
+
+    def named(d, me):
+        """Someone the stage direction names: "(सोनू के कंधे पर हाथ रखते हुए)"."""
+        low = d.lower()
+        return next((o for o in cast if o is not me and o["name"].lower() in low), None)
+
+    xs = [c["x"] for c in cast]
+
+    def toward_of(c, o, t):
+        return 1 if spot(o, t)[0] > spot(c, t)[0] else -1
+
+    # 3. what the stage directions say, first, so nothing else gets in their way
+    directed: set[int] = set()
+    for i, l in enumerate(lines):
+        who, d = l["who"], dirs[i]
+        if not (who in by_id and d) or (who in arrivals and l["s"] == arrivals[who]):
+            continue
+        c, t = by_id[who], l["s"]
+        dur = l["e"] - l["s"]
+        others = [o for o in cast if o is not c and present(o["id"], t)]
+        near = named(d, c) or (min(others, key=lambda o: math.dist(spot(o, t), spot(c, t))) if others else None)
+        if near and not present(near["id"], t):
+            near = None
+        here = spot(c, t)
+        ok = False
+        if DIR_OUT.search(d) and last_line.get(who) == l["s"] and len(cast) > 1:
+            ok = leave(c, t + 0.3)
+        elif DIR_TOUCH.search(d) and near:   # petting, a hug, a hand on the shoulder: right up to them
+            tw, there = toward_of(c, near, t), spot(near, t)
+            gap = (_half(c) + _half(near)) * 0.78
+            to = (there[0] - tw * gap, there[1] + 0.25)
+            ok = any(go(c, t + 0.1, (here[0] + (to[0] - here[0]) * f, here[1] + (to[1] - here[1]) * f), back_at=l["e"] + 0.2)
+                     for f in (1, 0.6, 0.35))   # as close as there is room for
+        elif DIR_NEAR.search(d) and near:   # comes closer, and stays closer
+            tw, there = toward_of(c, near, t), spot(near, t)
+            tx = there[0] - tw * (_half(c) + _half(near)) * 0.85
+            if (tx - here[0]) * tw < 0.4:
+                tx = here[0] + tw * 0.5
+            ok = any(go(c, t + 0.1, (here[0] + (tx - here[0]) * f, here[1] + 0.3)) for f in (1, 0.6, 0.35))
+        elif DIR_BACK.search(d):
+            away = -toward_of(c, near, t) if near else 0
+            ok = go(c, t + 0.1, (here[0] + away * 0.8, here[1] - 0.6), back_at=l["e"] + 0.6, speed=2.2)
+        elif DIR_PACE.search(d) and dur > 2.4:
+            out = -1 if c["x"] <= min(xs) + 1e-6 else 1
+            ok = go(c, t + 0.2, (here[0] + out * 1.1, here[1] + 0.8), back_at=t + min(dur - 1.0, 3.0), speed=1.2)
+        if ok:
+            directed.add(i)
+
+    # 3a. then what the feeling of a line suggests, while talking and while listening
+    for i, l in enumerate(lines):
+        who, emo, text = l["who"], l["emotion"], l["text"]
+        dur = l["e"] - l["s"]
+        t = l["s"]
+        if who in by_id and i not in directed:
+            c = by_id[who]
+            others = [o for o in cast if o is not c and present(o["id"], t)]
+            near = min(others, key=lambda o: math.dist(spot(o, t), spot(c, t))) if others else None
+            tw = toward_of(c, near, t) if near else None
+            here = spot(c, t)
+            r = rng.random()
+            if tw and (emo in ("angry", "excited", "happy") and EMPH.search(text)) and r < 0.6:
+                go(c, t + 0.1, (here[0] + tw * 0.6, here[1] + 0.35), back_at=l["e"] + 0.3)
+            elif tw and ASK.search(text) and r < 0.4:
+                go(c, t + 0.2, (here[0] + tw * 0.45, here[1] + 0.25), back_at=l["e"] + 0.2)
+            elif emo in ("worried", "sad", "thinking", "mysterious", "confused") and dur > 3.2 and r < 0.55:
+                out = -1 if c["x"] <= min(xs) + 1e-6 else (1 if c["x"] >= max(xs) - 1e-6 else 0)
+                go(c, t + 0.3, (here[0] + out * 0.9, here[1] + (0.9 if out == 0 else 0.5)), back_at=t + min(dur - 1.2, 2.6), speed=1.3)
+            elif dur > 2.0 and r < 0.35:   # a step in to say it, then back
+                go(c, t + 0.2, (here[0] + (tw or 0) * 0.3, here[1] + 0.5), back_at=l["e"])
+        if who in by_id and emo in ("scared", "surprised"):   # the others flinch back a little
+            c = by_id[who]
+            for o in cast:
+                if o is not c and present(o["id"], t) and rng.random() < 0.45:
+                    away = toward_of(c, o, t)
+                    h = spot(o, t)
+                    go(o, t + 0.35, (h[0] + away * 0.4, h[1] - 0.35), back_at=min(l["e"] + 0.4, t + 2.0), speed=2.2)
+        # the narrator talks, or nobody has moved for a while: someone shifts to a new spot, so the picture lives
+        if (not who and dur > 3.0 and rng.random() < 0.5) or t - moved[0] > 12:
+            pool = [o for o in cast if o["id"] != who and present(o["id"], t + 0.4)]
+            rng.shuffle(pool)
+            for c in pool:
+                h = spot(c, t + 0.4)
+                dx, dz = rng.choice([(-0.8, 0.3), (0.8, 0.3), (0, 0.7), (-0.6, -0.5), (0.6, -0.5), (-1.1, 0), (1.1, 0)])
+                if go(c, t + 0.4, (h[0] + dx, h[1] + dz), speed=1.4):
+                    break
+            else:
+                moved[0] = max(moved[0], t)   # nobody could: try again a while later
+
+    # 3b. nobody at all has moved for more than ten seconds: someone shifts their weight to a new spot
+    def last_move_before(t):
+        ends = [w["t1"] for c in cast for w in c["walk"] if w["t1"] <= t]
+        return max(ends) if ends else 0.0
+
+    t = 10.0
+    tries = 0
+    while t < total - 3 and tries < 40:
+        tries += 1
+        quiet_since = last_move_before(t)
+        if any(w["t0"] <= t <= w["t1"] for c in cast for w in c["walk"]):
+            t += 1.0
+            continue
+        if t - quiet_since >= 10:
+            at = t - rng.uniform(0, 3)
+            pool = [o for o in cast if present(o["id"], at) and not busy(o, at, at + 2)]
+            rng.shuffle(pool)
+            for c in pool:
+                h = spot(c, at)
+                dx, dz = rng.choice([(-0.8, 0.3), (0.8, 0.3), (0, 0.7), (-0.6, -0.5), (0.6, -0.5), (-1.1, 0), (1.1, 0)])
+                if go(c, at, (h[0] + dx, h[1] + dz), back_at=at + rng.uniform(4, 8), speed=1.4) or \
+                        go(c, at, (h[0] + dx, h[1] + dz), speed=1.4):
+                    break
+            t = max(t, at) + 10.0
+        else:
+            t = quiet_since + 10.0
+
+    # 4. goodbye in the last line: the speaker walks off while the others stay
+    spoken = [l for l in lines if l["who"]]
+    if spoken and len(cast) > 1 and BYE.search(spoken[-1]["text"]) and spoken[-1] is lines[-1]:
+        l = spoken[-1]
+        leave(by_id[l["who"]], max(l["s"] + 0.4, l["e"] - 1.0))
+    for c in cast:
+        c["walk"].sort(key=lambda w: w["t0"])
+        c.pop("home", None)
+    return trails
+
+
+def visible_at(c: dict, t: float) -> bool:
+    """On the set (walked in already, or standing there from the start) and not gone."""
+    w = c.get("walk") or []
+    arrived = not (w and w[0]["kind"] == "in") or t >= w[0]["t0"]
+    return arrived and (c.get("hide") is None or t < c["hide"])

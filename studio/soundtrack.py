@@ -250,10 +250,11 @@ def music_track(mood: str, seed: int = 0) -> Path | None:
         tracks = sorted(p for p in lib.iterdir() if p.suffix.lower() in AUDIO_EXT)
         if tracks:
             return random.Random(seed).choice(tracks)
-    out = CACHE_DIR / f"music_{mood}_{seed % 4}.wav"
+    out = CACHE_DIR / f"music2_{mood}_{seed % 4}.wav"   # music2: the arranged tracks of studio/music.py
     if not out.is_file():
         try:
-            _write_wav(_synth_music(mood, seed % 4), out)
+            from studio import music
+            _write_wav(music.compose(mood, seed % 4), out)
         except Exception as e:  # noqa: BLE001
             log.warning("music synth %s failed: %s", mood, e)
             return None

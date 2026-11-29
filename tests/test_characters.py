@@ -208,4 +208,40 @@ if worker.available():
     check(f"all {len(allparts)} parts on all 4 bodies, and all {len(cat['hold'])} held things, render", ok)
 else:
     print("SKIP render checks: no Chrome or Edge")
+
+# ---------------------------------------------------------------- series ideas come with a real cast
+kids = concepts._builtin(fmt, "IN", "hi", 3)
+check("built-in kids ideas have a cast of four, each designed in detail",
+      all(len(i["character_seed"]) >= 4 and all(len(c["visual_anchor"].split()) >= 5 for c in i["character_seed"]) for i in kids))
+six = [{"name": f"C{k}", "species": "Kid", "visual_anchor": "red hat " * 50, "personality": ""} for k in range(8)]
+got = concepts._clean({"title": "T", "character_seed": six}, fmt, "hi")["character_seed"]
+check("an AI idea keeps up to six characters and their longer designs", len(got) == 6 and len(got[0]["visual_anchor"]) == 300)
+seen = {}
+with patch.object(ai, "ready", return_value=True), patch.object(ai, "models", return_value=["m"]), \
+        patch.object(concepts.usage, "studio_call", side_effect=lambda m, p, *a, **k: seen.setdefault("p", p) and []):
+    concepts.suggest("kids_3d", "IN", "hi")
+check("the AI is asked for an ensemble of 4-6, never just two, with full designs",
+      "4-6 recurring characters" in seen["p"] and "never" in seen["p"] and "15-30 words" in seen["p"])
+
+# ---------------------------------------------------------------- changing a character's voice after it is made
+from studio import db, memory, server, tts  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+db.init()
+BASE = "http://127.0.0.1:8765"
+client = TestClient(server.app, base_url=BASE, headers={"Origin": BASE}, client=("127.0.0.1", 5000))
+sid = memory.create_series("Voice Test", default_language="hi")["id"]
+memory.add_character(sid, {"name": "Moti", "species": "monkey", "voice_id": "hi-IN-MadhurNeural", "voice_rate": "+10%",
+                           "voice_pitch": "+22Hz", "toon": {"type": "animal"}})
+cid = memory.get_series(sid)["characters"][0]["id"]
+url = f"/api/series/{sid}/characters/{cid}/voice"
+check("a voice that does not exist is refused", client.post(url, json={"voice_id": "hi-IN-MadeUpNeural"}).status_code == 400)
+with patch.object(tts, "synthesize_scene_voice", side_effect=lambda t, v, out, **k: out.write_bytes(b"\xff" * 4000) and []):
+    r = client.post(url + "/sample", json={"voice_id": "hi-IN-SwaraNeural", "voice_pitch": "-7Hz"})
+check("Listen plays a sample and saves nothing", r.status_code == 200 and r.headers["content-type"] == "audio/mpeg"
+      and memory.get_series(sid)["characters"][0]["voice_id"] == "hi-IN-MadhurNeural")
+r = client.post(url, json={"voice_id": "hi-IN-SwaraNeural", "voice_rate": "-5%", "voice_pitch": "-7Hz"})
+c = memory.get_series(sid)["characters"][0]
+check("Save voice keeps the voice, speed and pitch, and the 3D look stays",
+      r.status_code == 200 and (c["voice_id"], c["voice_rate"], c["voice_pitch"]) == ("hi-IN-SwaraNeural", "-5%", "-7Hz")
+      and c["toon"] == {"type": "animal"})
 print("ALL PASS")

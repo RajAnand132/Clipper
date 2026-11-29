@@ -101,11 +101,19 @@ Fields:
 - logline: one or two sentences.
 - hook: what keeps viewers coming back every episode.
 - visual_style: one comma-separated line describing the look, in the spirit of: {looks}
-- character_seed: 2-4 characters. "species" is what they are in 2-3 plain English words (e.g. "Old Man",
-  "Little Girl", "Brown Bear", "Ghost", "Robot", "Village Priest"). "visual_anchor" describes the look in plain
-  English with colours tied to clothing items (e.g. "tall old man, white beard, brown shawl, round glasses"), because
-  the 3D characters are built from these words. "personality" is one short line.
-  For a narrated faceless format, the cast can be the narrator plus 1-2 recurring figures.
+- character_seed: a real ensemble of 4-6 recurring characters, so episodes can have many voices and stories (never
+  just two). Mix roles: the lead, a best friend, a family elder or mentor, a funny sidekick or pet, and where it fits
+  a rival or troublemaker. Mix ages, sizes and kinds (people and animals, or creatures), and give each a different
+  voice in the story (curious, bossy, shy, wise, silly...).
+  "species" is what they are in 2-3 plain English words (e.g. "Old Man", "Little Girl", "Brown Bear", "Ghost",
+  "Robot", "Village Priest").
+  "visual_anchor" is a proper character design in plain English, 15-30 words, because the 3D characters are built
+  from these words: body shape and size (tiny, chubby, tall and thin...), age, skin, fur or feather colour, hair or
+  ears, each clothing item with its colour, and one signature item (e.g. "chubby little boy, about 7, brown skin,
+  messy black hair, yellow kurta, blue shorts, red sneakers, a toy telescope around his neck"). Every character must
+  look clearly different from the others: different main colours, sizes and outlines, never two alike.
+  "personality" is one short line.
+  For a narrated faceless format, the cast can be the narrator plus 2-3 recurring figures.
 """
     for m in ai.models() or []:
         try:
@@ -124,11 +132,11 @@ Fields:
 
 def _clean(c: dict, fmt: dict, lang: str) -> dict:
     cast = []
-    for ch in (c.get("character_seed") or [])[:4]:
+    for ch in (c.get("character_seed") or [])[:6]:
         if not isinstance(ch, dict) or not str(ch.get("name") or "").strip():
             continue
         cast.append({"name": str(ch["name"]).strip()[:40], "species": str(ch.get("species") or "Character").strip()[:40],
-                     "visual_anchor": str(ch.get("visual_anchor") or "").strip()[:200],
+                     "visual_anchor": str(ch.get("visual_anchor") or "").strip()[:300],
                      "personality": str(ch.get("personality") or "").strip()[:160]})
     return {
         "title": str(c.get("title") or "").strip()[:90],
@@ -158,13 +166,22 @@ IDEAS = {
     "Kids & Family": [
         ("{a} and {b}'s Forest Club", "Animal Friendship Adventures", "Two forest friends solve a small problem in every episode with kindness and teamwork.",
          "Each episode ends with a mysterious gift left at their tree house.",
-         [("Bear Cub", "chubby brown bear cub, red scarf"), ("Bunny", "small white bunny, blue bow tie")]),
+         [("Bear Cub", "chubby brown bear cub, round belly, red knitted scarf, green backpack"),
+          ("Bunny", "small white bunny, long pink-lined ears, blue bow tie, yellow rain boots"),
+          ("Old Owl", "tall grey owl, big round glasses, purple waistcoat, holding a small lantern"),
+          ("Squirrel", "tiny orange squirrel, fluffy striped tail, green cap worn backwards, red sneakers")]),
         ("Little {a}'s Big Farm", "Farm Comedy", "A curious child and a cheeky goat turn ordinary farm chores into big adventures.",
          "The farm's old windmill hides a new surprise every week.",
-         [("Little Boy", "little boy, yellow shirt, orange cap"), ("Goat", "small white goat, green bell collar")]),
+         [("Little Boy", "little boy about 7, brown skin, messy black hair, yellow shirt, blue shorts, orange cap"),
+          ("Goat", "small white goat, short curved horns, green collar with a brass bell"),
+          ("Grandpa", "thin old farmer, white moustache, white kurta, brown waistcoat, red turban, wooden stick"),
+          ("Hen", "plump red hen, yellow beak, tiny blue apron")]),
         ("{a} the Robot Helper", "Robot Friendship", "A clumsy helper robot learns about feelings from the family that built it.",
          "Each episode it unlocks a new silly gadget.",
-         [("Robot", "round blue robot, orange antenna"), ("Little Girl", "little girl, pink dress, two ponytails")]),
+         [("Robot", "round blue robot, short metal legs, orange antenna, glowing yellow eyes"),
+          ("Little Girl", "little girl about 8, two black ponytails, pink dress, purple sneakers, toolbox"),
+          ("Mother", "young mother, long braid, green saree, round glasses, holding a tablet"),
+          ("Puppy", "small brown puppy, floppy black ears, red collar")]),
     ],
     "Horror & Thriller": [
         ("The Last House in {place}", "Haunted Village Horror", "A family moves into an empty house at the edge of a village that nobody will talk about.",
@@ -312,8 +329,10 @@ Fields:
 - name: short and memorable.
 - species: what they are, 1-3 plain English words ("Old Man", "Little Girl", "Parrot", "Robot", "Ghost").
 - gender: male or female. age: child, teen, adult or old.
-- visual_anchor: their look in plain English, 8-16 words, with colours tied to clothing or fur
-  ("small green parrot, red beak, yellow scarf, round glasses"); the 3D character is built from these words.
+- visual_anchor: a proper character design in plain English, 15-30 words: body shape and size, age, skin, fur or
+  feather colour, hair or ears, each clothing item with its colour, and one signature item ("small round green
+  parrot, bright red beak, yellow knitted scarf, tiny round glasses, a pencil tucked behind one wing"). The 3D
+  character is built from these words, so it must look clearly different from the characters already in the show.
 - personality: one short line. role: one line on how they fit the story now.
 """
     for m in ai.models() or []:
@@ -335,7 +354,7 @@ Fields:
                 out.append({"name": str(c["name"]).strip()[:40], "species": str(c.get("species") or "Character").strip()[:40],
                             "gender": str(c.get("gender") or "").strip().lower()[:10],
                             "age": str(c.get("age") or "").strip().lower()[:10],
-                            "visual_anchor": str(c.get("visual_anchor") or "").strip()[:220],
+                            "visual_anchor": str(c.get("visual_anchor") or "").strip()[:300],
                             "personality": (pers + (f" Role: {role}" if role else ""))[:240]})
             if out:
                 return out[:count]

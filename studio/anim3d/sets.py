@@ -18,7 +18,7 @@ KITS = ["temple", "palace", "ruins", "ghat", "bazaar", "city_street", "highway",
         "snow", "space", "forest_green", "forest_autumn",
         "train_interior", "office", "cafe", "library", "lab", "rooftop", "playground", "garden", "lake", "waterfall",
         "jungle", "field", "haveli", "mela", "stage", "space_station", "planet", "underwater", "castle",
-        "haunted_house", "graveyard", "bus_stop"]
+        "haunted_house", "graveyard", "bus_stop", "bus_interior"]
 # the heart of each set (its temple, haveli, river, view): [x, y, z, size] for the camera to turn to when a line names it
 FOCUS = {"temple": [0, 4.5, -12, 6], "palace": [0, 5, -16, 8], "ruins": [0, 3.5, -12, 7], "ghat": [0, 1.5, -20, 9],
          "haveli": [0, 3.5, -10, 6], "castle": [0, 7, -16, 10], "haunted_house": [0, 6, -16, 8], "mountain": [0, 10, -60, 30],
@@ -34,13 +34,13 @@ OPEN = {"village", "farm", "field", "beach", "desert", "mountain", "forest_green
         "playground", "snow", "ruins", "temple", "highway", "graveyard", "waterfall", "rooftop", "planet", "mela", "ghat"}
 # a specific set and the general sets it was once filed under (before the specific one existed)
 BROADER = {"train_interior": {"station"}, "haveli": {"ruins", "palace", "room", "village"}, "mela": {"bazaar"},
-           "haunted_house": {"ruins", "haveli", "room"}, "bus_stop": {"city_street"}, "space_station": {"space"},
+           "haunted_house": {"ruins", "haveli", "room"}, "bus_stop": {"city_street"}, "bus_interior": {"bus_stop", "highway", "city_street", "room"}, "space_station": {"space"},
            "planet": {"space", "desert"}, "jungle": {"forest_green"}, "garden": {"forest_green"}, "lake": {"river"},
            "waterfall": {"river", "mountain"}, "field": {"farm"}, "graveyard": {"forest_autumn", "ruins"},
            "castle": {"palace"}, "library": {"school", "room"}, "office": {"room"}, "cafe": {"room", "kitchen"},
            "lab": {"school", "hospital"}, "stage": {"school", "room"}, "playground": {"school"}, "rooftop": {"city_street"}}
 INDOOR = {"school", "hospital", "kitchen", "bedroom", "cave", "room", "train_interior", "office", "cafe", "library",
-          "lab", "stage", "space_station"}
+          "lab", "stage", "space_station", "bus_interior"}
 
 # (word pattern, kit): first match wins, specific places before general ones
 PLACE_RULES = [
@@ -58,6 +58,7 @@ PLACE_RULES = [
     (r"\bcafe\b|café|coffee shop|restaurant|tea shop|canteen|कैफ़े|रेस्टोरेंट|कैंटीन", "cafe"),
     (r"rooftop|terrace|\broof\b|छत", "rooftop"),
     (r"playground|school yard|schoolyard|swing|park with|खेल का मैदान|झूला", "playground"),
+    (r"inside the bus|in the bus|on the bus|bus ride|school bus|बस (?:के अंदर|के भीतर|में बैठ|में सफ़र|में सफर|में चढ|का सफ़र|का सफर)", "bus_interior"),
     (r"bus stop|bus stand|बस स्टॉप|बस अड्डा", "bus_stop"),
     (r"haveli|courtyard of (?:the |an )?(?:old )?house|old mansion|mansion courtyard|हवेली", "haveli"),
     (r"\bmela\b|fair ground|funfair|carnival|ferris wheel|मेला|झूले वाला", "mela"),

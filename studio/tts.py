@@ -50,12 +50,16 @@ VOICE_CATALOG = [
 ]
 
 
-def list_voices(lang: str | None = None) -> list[dict]:
-    """Returns curated voices for character dialogues and narration."""
+def list_voices(lang: str | None = None, extras: bool = False) -> list[dict]:
+    """Returns curated voices for character dialogues and narration.
+    extras: also the offline Kokoro voices (studio/kokoro.py), last. Only the voice picker asks for them, so
+    automatic casting and default narrators never use them."""
+    from studio import kokoro
+    pool = VOICE_CATALOG + (kokoro.catalog() if extras else [])
     if not lang or lang.lower() == "all":
-        return VOICE_CATALOG
+        return pool
     tgt = lang.lower()
-    return [v for v in VOICE_CATALOG if v["lang"].lower() == tgt or tgt in v["id"].lower()]
+    return [v for v in pool if v["lang"].lower() == tgt or tgt in v["id"].lower()]
 
 
 def default_voice_for_lang(lang: str = "en") -> str:
@@ -119,9 +123,16 @@ _FEMALE_VOICE_NAMES = {"neerja", "swara", "jenny", "aria", "ana", "sonia", "elvi
 def usable_voice(voice_id: str) -> str:
     """A voice that exists: this one when it is in the catalogue, else one of the same language and the same
     gender (e.g. the made-up 'hi-IN-NeerjaNeural' → 'hi-IN-SwaraNeural')."""
+    from studio import kokoro
     if any(v["id"] == voice_id for v in VOICE_CATALOG):
         return voice_id
     vid = str(voice_id or "")
+    if kokoro.is_kokoro(vid):   # an offline voice you picked: kept while its model is there, else a voice like it
+        if kokoro.available() and vid[len(kokoro.PREFIX):] in kokoro.VOICES:
+            return vid
+        _sid, lang, gender, _n = kokoro.VOICES.get(vid[len(kokoro.PREFIX):], (0, "hi", "female", ""))
+        same = [v for v in list_voices(lang) if v["gender"] == gender] or list_voices(lang) or list_voices("en")
+        return same[0]["id"]
     name = vid.split("-")[-1].replace("Neural", "").lower()
     gender = "female" if name in _FEMALE_VOICE_NAMES else "male"
     cands = [v for v in VOICE_CATALOG if v["id"].startswith(vid[:5])] or list_voices(vid[:2]) or list_voices("en")
@@ -201,6 +212,15 @@ def synthesize_scene_voice(text: str, voice_id: str, out_audio: Path, rate: str 
     """Synchronous wrapper to synthesize speech and extract word boundaries."""
     if not text.strip():
         return []
+    from studio import kokoro
+    if kokoro.is_kokoro(voice_id):
+        voice_id = usable_voice(voice_id)   # the model folder may have been removed since the voice was picked
+        if kokoro.is_kokoro(voice_id):
+            try:
+                return kokoro.synthesize(text, voice_id, out_audio, rate=_pct(rate), pitch=_hz(pitch))
+            except Exception as e:  # noqa: BLE001
+                log.error("Kokoro voice %s failed: %s", voice_id, e)
+                return []
     try:
         return asyncio.run(_stream_tts(text, voice_id, out_audio, rate=_pct(rate), pitch=_hz(pitch)))
     except UnknownVoice:

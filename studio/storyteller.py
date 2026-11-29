@@ -341,7 +341,7 @@ MANDATORY RULES FOR LONG-FORM VIDEO & SCENE LENGTH:
 3. Assign the correct 'voice_id' for each speaker based on the character vault (default narrator voice: '{def_narrator_voice}').
 3c. 'set' on EVERY scene, describing where it happens so the 3D set fits the story:
     {{"place": "temple courtyard", "kit": one of {_kit_list()} (pick the closest: inside a train is
-    train_interior, not station; an old mansion or its courtyard is haveli; a fair is mela), "era": ancient|modern|future, "culture": indian|western|japanese, "time": dawn|morning|noon|golden|
+    train_interior, not station; inside a bus is bus_interior, not bus_stop; an old mansion or its courtyard is haveli; a fair is mela), "era": ancient|modern|future, "culture": indian|western|japanese, "time": dawn|morning|noon|golden|
     dusk|night|midnight, "weather": clear|overcast|rain|storm|fog|snow, "mood": one or two words,
     "landmarks": 1-3 things seen there, "location_name": a short name for a place that may come back (e.g. "Dadi's
     house", "Lord's", "the old temple"), the SAME name every time the story returns there}}.
@@ -369,7 +369,10 @@ MANDATORY RULES FOR LONG-FORM VIDEO & SCENE LENGTH:
     elephant_trumpet, crow_caw, rooster, frog_croak, wolf_howl, snake_hiss, monkey, owl_hoot.
     An animal character's own noises are written in its line as the sound itself ("भौं-भौं!", "म्याऊँ!", "Woof!"),
     and the animation plays the real animal sound for them; stage directions go in brackets "(...)" and are not read.
-    Use them only where the story needs them (a knock at the door, a car arriving), at most two per scene.
+    Stage directions also move the characters: "(अंदर आते हुए)" / "(walks in)" on someone's first line brings them
+    in then, "(पास आकर)" steps closer, "(पीछे हटते हुए)" steps back, "(टहलते हुए)" paces, "(X के कंधे पर हाथ रखते
+    हुए)" goes up to X, "(जाते हुए)" on their last line walks them off. Use a few where the story moves.
+    Use the sound effects only where the story needs them (a knock at the door, a car arriving), at most two per scene.
 4g. The animation shows what the lines talk about. Write lines that name concrete things and happenings the viewer
     can see (falling stars, rain, lightning, fireworks, a rainbow, the moon, birds, butterflies, magic sparkles,
     wind, a ghost, a car, a bicycle, a ball, a cake, a gift, a box, a treasure chest, a book, a letter, a map, a

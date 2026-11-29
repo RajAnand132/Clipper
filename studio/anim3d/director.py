@@ -7,9 +7,11 @@ who stands where, who walks in, gestures and reactions, faces, lip-sync words, t
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 
 from studio.anim3d import characters as toon
+from studio.anim3d import blocking
 from studio.anim3d import story as storyfx
 
 MIN_SHOT = 1.5
@@ -60,20 +62,6 @@ def _cast_for(sc: dict, series: dict, fmt: dict) -> list[dict]:
     return cast
 
 
-def _place(cast: list[dict]) -> None:
-    n = len(cast)
-    widths = [1.9 * float(c["design"].get("scale", 1)) + 0.7 for c in cast]
-    total = sum(widths)
-    x = -total / 2
-    for i, c in enumerate(cast):
-        c["x"] = round(x + widths[i] / 2, 3)
-        x += widths[i]
-        c["z"] = round(-0.25 * abs(i - (n - 1) / 2), 3)
-    cx = 0.0
-    for c in cast:   # face the middle, cheated towards the camera like TV cartoons do
-        c["yaw"] = 0.0 if n == 1 else (0.75 if c["x"] < cx - 0.2 else (-0.75 if c["x"] > cx + 0.2 else 0.0))
-
-
 GREET = re.compile(r"hello|hi\b|hey|bye|goodbye|welcome|namaste|नमस्ते|नमस्कार|हेलो|हाय|अलविदा|टाटा|स्वागत", re.I)
 QUESTION = re.compile(r"\?|क्या |कैसे|क्यों|कौन|कहाँ|कब ")
 EMPHASIS = re.compile(r"!|wow|yay|hurray|amazing|वाह|अरे|हुर्रे|शाबाश|ज़बरदस्त|कमाल")
@@ -83,7 +71,8 @@ def build_spec(sc: dict, series: dict, fmt: dict, lang: str, spans: list, words:
                aspect: str, seed_key: str = "", size: tuple[int, int] = (1920, 1080), fps: int = 30) -> dict:
     seed = _h(seed_key, idx)
     cast = _cast_for(sc, series, fmt)
-    _place(cast)
+    world = pick_world(sc, fmt, series, seed)
+    blocking.arrange(cast, str(world.get("preset") or ""), seed)   # who stands where: shuffled, not always the speaker on the left
     ids = {c["name"].lower(): c["id"] for c in cast}
     lines = []
     for ln, sp in zip(sc.get("lines", []), spans):
@@ -94,12 +83,10 @@ def build_spec(sc: dict, series: dict, fmt: dict, lang: str, spans: list, words:
                "who": next((l["who"] for l in lines if l["s"] - 0.02 <= w["s"] <= l["e"] + 0.02), None)} for w in words]
     spoken = [w for w in spoken if w["who"]]
 
-    # entrance: the first scene of an episode, and about a third of the others, start with someone walking in
-    first_talker = next((l["who"] for l in lines if l["who"]), cast[0]["id"])
-    if idx == 1 or seed % 3 == 0:
-        c = next(x for x in cast if x["id"] == first_talker)
-        side = -1 if c["x"] <= 0 else 1
-        c["enter"] = {"from_x": round(c["x"] + side * 7.5, 2), "t0": 0.0, "t1": round(min(2.4, max(1.4, total * 0.25)), 2)}
+    # who walks in (from where the set allows), who arrives later, who steps or paces while talking, who leaves
+    trails = blocking.plan(cast, lines, total, world, seed, idx)
+    if trails:
+        world = dict(world, paths=trails)
 
     actions, emotions = [], []
     for i, l in enumerate(lines):
@@ -159,9 +146,14 @@ def build_spec(sc: dict, series: dict, fmt: dict, lang: str, spans: list, words:
         s["t0"], s["t1"] = round(s["t0"], 3), round(s["t1"], 3)
     shots = [s for s in shots if s["t1"] - s["t0"] > 0.05]
 
-    world = pick_world(sc, fmt, series, seed)
+    _keep_on_set(shots, cast)
     # what the narration talks about, on screen at the word (studio/anim3d/story.py, web/studio3d/story.js)
     story, shots = _story(sc, cast, lines, spans, words, total, shots, emotions, actions, world)
+    # someone arriving later, or walking off: a wide shot, so we see them come in or go
+    comings = [{"kind": "wide", "t0": w["t0"] + 0.3, "t1": min(total, w["t1"] + 0.4)}
+               for c in cast for w in c.get("walk", []) if (w["kind"] == "in" and w["t0"] > 1.0) or w["kind"] == "out"]
+    if comings:
+        shots = _overlay(shots, comings, total)
 
     from studio.anim3d import sets as _sets   # rain, snow or a storm over the whole scene
     have = {f["name"] for f in story.get("fx", [])}
@@ -172,11 +164,32 @@ def build_spec(sc: dict, series: dict, fmt: dict, lang: str, spans: list, words:
         "w": w, "h": h, "fps": fps, "duration": round(total, 3), "seed": seed,
         "world": world,
         "cast": [{"id": c["id"], "name": c["name"], "design": c["design"], "x": c["x"], "z": c["z"], "yaw": c["yaw"],
-                  "enter": c.get("enter"), "night_rim": night} for c in cast],
+                  "walk": c.get("walk") or [], "show": c.get("show"), "hide": c.get("hide"), "night_rim": night}
+                 for c in cast],
         "lines": [{"who": l["who"], "s": l["s"], "e": l["e"]} for l in lines],
         "words": spoken, "actions": actions, "emotions": emotions, "shots": shots, "story": story,
         "fov": 36 if aspect == "16:9" else 50,
+        # the camera finish (depth of field, glow, film grade): PEAKCUT_3D_FINISH=0 turns it off on slow machines
+        "finish": os.environ.get("PEAKCUT_3D_FINISH", "1") != "0",
     }
+
+
+def _keep_on_set(shots: list, cast: list) -> None:
+    """A shot never points at someone who has not walked in yet, or has already left."""
+    for sh in shots:
+        here = [c["id"] for c in cast if blocking.visible_at(c, sh["t0"] + 0.3)]
+        if not here:
+            continue
+        for key in ("target", "other"):
+            if sh.get(key) and sh[key] not in here:
+                rest = [i for i in here if i != sh.get("target" if key == "other" else "other")]
+                if rest:
+                    sh[key] = rest[0]
+                elif key == "other":
+                    sh.pop("other")
+                else:
+                    sh["kind"] = "wide"
+                    sh.pop("target")
 
 
 def _story(sc: dict, cast: list, lines: list, spans: list, words: list, total: float, shots: list,
@@ -191,6 +204,8 @@ def _story(sc: dict, cast: list, lines: list, spans: list, words: list, total: f
     ids = [c["id"] for c in cast]
     free = [cx - 3.0, cx + 3.0, cx]          # spots in front of the cast for things nobody in particular names
     lo, hi = min(xs), max(xs)
+    from studio.anim3d.sets import INDOOR
+    indoor = (world or {}).get("preset") in INDOOR
     for k, c in enumerate(cues):
         li = c["line"]
         who = lines[li]["who"] if 0 <= li < len(lines) else None
@@ -224,6 +239,8 @@ def _story(sc: dict, cast: list, lines: list, spans: list, words: list, total: f
             for o in others:
                 emotions.append({"who": o, "t0": t0 + 0.2, "t1": min(t1, t0 + 1.8), "emo": "surprised"})
         else:
+            if indoor and (c["name"] in storyfx.SKY_FX or c["name"] in ("rain", "snowfall")):
+                continue   # inside a train or a room the rain is heard (studio/sfx.py), not falling through the ceiling
             f = {"name": c["name"], "t0": t0, "t1": t1}
             if c["name"] == "sparkles":
                 f["who"] = who

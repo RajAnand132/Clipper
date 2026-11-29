@@ -34,6 +34,12 @@ function walls(K, wallC, floorC, opts = {}) {   // an indoor room: floor, back a
   const back = new THREE.Mesh(new THREE.PlaneGeometry(30, 9), K.mat(wallC, 0.95)); back.position.set(0, 4.5, -5); back.receiveShadow = true; K.scene.add(back);
   for (const s of [-1, 1]) { const side = new THREE.Mesh(new THREE.PlaneGeometry(20, 9), K.mat(wallC, 0.95)); side.position.set(s * 11, 4.5, 3); side.rotation.y = -s * Math.PI / 2; K.scene.add(side); }
   const skirting = box(K, 30, 0.25, 0.08, opts.trim || 0x8a6a4a, 0, 0.12, -4.95);
+  for (const s of [-1, 1]) {   // a door in each side wall, near the front: the way in and out (studio/anim3d/blocking.py)
+    const door = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 2.6), K.mat(opts.door || 0x8a5a2b, 0.7)); door.position.set(s * 10.96, 1.3, 3.3); door.rotation.y = -s * Math.PI / 2; K.scene.add(door);
+    for (const dz of [-0.8, 0.8]) box(K, 0.1, 2.75, 0.12, opts.trim || 0x8a6a4a, s * 10.92, 1.37, 3.3 + dz);
+    box(K, 0.1, 0.12, 1.72, opts.trim || 0x8a6a4a, s * 10.92, 2.68, 3.3);
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), K.mat(0xd9b24a, 0.3, { metalness: 0.6 })); knob.position.set(s * 10.9, 1.15, 3.3 - 0.5); K.scene.add(knob);
+  }
   if (opts.window !== false) {
     const night = ["night", "midnight", "dusk"].includes(K.w.time) || K.w.mood === "night" || K.w.mood === "dark";
     const win = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 2.2), glow(night ? 0x1b2650 : 0x9fd3ff)); win.position.set(opts.winX ?? -3.5, 3.6, -4.98); K.scene.add(win);
@@ -411,12 +417,47 @@ Object.assign(KITS, {
     for (const s of [-1, 1]) {
       const wall = new THREE.Mesh(new THREE.PlaneGeometry(40, 4), K.mat(0x2f5f8a, 0.8, { side: THREE.DoubleSide })); wall.position.set(s * 5.5, 2, -6); wall.rotation.y = Math.PI / 2; K.scene.add(wall);
       for (let k = 0; k < 7; k++) { const win = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.0), glow(night ? 0x14204a : 0x9fd3ff)); win.position.set(s * 5.48, 2.2, -1 - k * 3); win.rotation.y = -s * Math.PI / 2; K.scene.add(win); }
-      for (let k = 0; k < 6; k++) { const z = -2 - k * 3; box(K, 2.2, 0.45, 1.1, 0x8a3a2a, s * 4.2, 0.6, z); box(K, 2.2, 1.1, 0.25, 0x8a3a2a, s * 4.2, 1.2, z - 0.55); box(K, 2.4, 0.08, 0.9, 0x9aa4b4, s * 4.4, 3.2, z, 0.4); }
+      for (let k = 0; k < 6; k++) { const z = -3 - k * 3; box(K, 2.2, 0.45, 1.1, 0x8a3a2a, s * 4.2, 0.6, z); box(K, 2.2, 1.1, 0.25, 0x8a3a2a, s * 4.2, 1.2, z - 0.55); box(K, 2.4, 0.08, 0.9, 0x9aa4b4, s * 4.4, 3.2, z, 0.4); }
     }
     const ceil = new THREE.Mesh(new THREE.PlaneGeometry(11, 40), K.mat(0xe8e2d4, 0.9, { side: THREE.DoubleSide })); ceil.rotation.x = Math.PI / 2; ceil.position.set(0, 4, -6); K.scene.add(ceil);
     for (let k = 0; k < 5; k++) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.06, 1.6), glow(0xfff6d8)); l.position.set(0, 3.96, -1 - k * 4); K.scene.add(l); }
     const back = new THREE.Mesh(new THREE.PlaneGeometry(11, 4), K.mat(0x2f5f8a, 0.8)); back.position.set(0, 2, -24); K.scene.add(back); box(K, 1.2, 2.6, 0.1, 0x9aa4b4, 0, 1.3, -23.9, 0.4);
+    // the partition between this part of the coach and the next, with an open doorway in the middle
+    for (const sd of [-1, 1]) box(K, 4.6, 4, 0.15, 0x2a5378, sd * 3.2, 2, -10.1, 0.8);
+    box(K, 1.8, 1.3, 0.15, 0x2a5378, 0, 3.35, -10.1, 0.8);
+    for (const sd of [-1, 1]) box(K, 0.12, 2.75, 0.22, 0x9aa4b4, sd * 0.92, 1.37, -10, 0.4);
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.25), glow(0x7affc8)); sign.position.set(0, 3.15, -9.99); K.scene.add(sign);
     const lamp = new THREE.PointLight(0xfff0d0, 1.6, 18); lamp.position.set(0, 3.6, 0); K.scene.add(lamp);
+  } },
+  bus_interior: { indoor: true, build(K) {
+    const night = isNight(K), sky = night ? 0x16224a : 0x9fd3ff;
+    plane(K, 11, 30, 0x3e4048, 0, 0, -5, 0.9); plane(K, 1.8, 30, 0x5a4e44, 0, 0.01, -5, 0.9);
+    for (const s of [-1, 1]) {
+      box(K, 0.12, 1.4, 30, 0xf2c12e, s * 5.5, 0.7, -5, 0.6);                 // the yellow side, below the windows
+      const band = new THREE.Mesh(new THREE.PlaneGeometry(30, 1.4), glow(sky)); band.position.set(s * 5.44, 2.1, -5); band.rotation.y = -s * Math.PI / 2; K.scene.add(band);
+      for (let k = 0; k < 12; k++) box(K, 0.14, 1.45, 0.18, 0xd9a81e, s * 5.42, 2.1, 3 - k * 2.4);   // window posts
+      box(K, 0.12, 1.3, 30, 0xf2ead2, s * 5.5, 3.45, -5, 0.8);
+      cyl(K, 0.04, 0.04, 30, 0xc7cdd6, s * 1.3, 3.55, -5, 8).rotation.x = Math.PI / 2;     // grab rails
+      for (let k = 0; k < 6; k++) {   // seats facing the front of the bus, from a step behind the people onward
+        const z = -2.6 - k * 2.2, x = s * 3.6;
+        box(K, 2.6, 0.4, 1.0, 0x2f7f6a, x, 0.7, z, 0.7); box(K, 2.6, 1.1, 0.2, 0x2f7f6a, x, 1.3, z + 0.5, 0.7);
+        box(K, 2.4, 0.08, 0.08, 0xc7cdd6, x, 1.88, z + 0.55, 0.3);
+        if (k % 2 === 0) cyl(K, 0.035, 0.035, 3.5, 0xc7cdd6, s * 2.2, 1.75, z + 0.6, 8);
+      }
+    }
+    const roof = new THREE.Mesh(new THREE.PlaneGeometry(11, 30), K.mat(0xf2ead2, 0.9, { side: THREE.DoubleSide })); roof.rotation.x = Math.PI / 2; roof.position.set(0, 4.1, -5); K.scene.add(roof);
+    for (let k = 0; k < 5; k++) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.05, 1.8), glow(0xfff6d8)); l.position.set(0, 4.06, 1 - k * 3.4); K.scene.add(l); }
+    // the front: windscreen, dashboard, the driver's seat and wheel
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(11, 2.4), glow(sky)); screen.position.set(0, 2.4, -18.9); K.scene.add(screen);
+    box(K, 11, 1.2, 1.2, 0x2a2a30, 0, 0.6, -18.3, 0.7); box(K, 11, 0.5, 0.1, 0x1a1a1a, 0, 3.85, -18.85);
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 0.35), glow(0xffb347)); sign.position.set(0, 3.85, -18.78); K.scene.add(sign);
+    box(K, 1.4, 0.5, 1.2, 0x1a1a1a, 3.4, 0.75, -16.6); box(K, 1.4, 1.3, 0.2, 0x1a1a1a, 3.4, 1.4, -16.0);
+    const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.06, 8, 24), K.mat(0x1a1a1a, 0.5)); wheel.position.set(3.4, 1.7, -17.4); wheel.rotation.x = -0.9; K.scene.add(wheel);
+    // the side door, near the front of the picture, where people get on and off
+    const door = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 3.2), K.mat(0x6a8aa0, 0.3, { transparent: true, opacity: 0.6, side: THREE.DoubleSide })); door.position.set(5.42, 1.7, 2.0); door.rotation.y = -Math.PI / 2; K.scene.add(door);
+    for (const dz of [-1.05, 1.05]) box(K, 0.16, 3.3, 0.14, 0xd9a81e, 5.38, 1.65, 2.0 + dz);
+    for (const st of [0, 1]) box(K, 0.6 - st * 0.3, 0.12, 1.9, 0x9aa4b4, 5.1 + st * 0.15, 0.06 + st * 0.12, 2.0, 0.4);
+    const lamp = new THREE.PointLight(0xfff0d0, 1.5, 18); lamp.position.set(0, 3.6, 0); K.scene.add(lamp);
   } },
   office: { indoor: true, build(K) {
     walls(K, 0xe8ecef, 0x9aa4b4, { window: false, trim: 0x6a7480 });

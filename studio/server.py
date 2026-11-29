@@ -2590,7 +2590,7 @@ def _studio_providers():
 def _get_series_voices(lang: str = None):
     return {
         "languages": tts.SUPPORTED_LANGUAGES,
-        "voices": tts.list_voices(lang)
+        "voices": tts.list_voices(lang, extras=True)   # the picker also offers the offline voices, at the end
     }
 
 
@@ -2913,6 +2913,57 @@ def _regenerate_character_avatar(sid: str, cid: str, body: dict | None = Body(No
         "avatar_url": f"/api/series/{sid}/characters/{cid}/avatar.jpg?t={int(time.time())}",
         "has_previous": bool(hist), "visual_anchor": char.get("visual_anchor", ""),
     }
+
+
+def _voice_choice(s: dict, cid: str, body: dict) -> tuple[dict, str, str, str]:
+    """The character, and the voice, speed and pitch asked for (the character's own where not given). A voice that
+    does not exist is refused instead of being saved."""
+    char = next((c for c in s.get("characters", []) if c.get("id") == cid), None)
+    if not char:
+        raise HTTPException(404, "Character not found")
+    voice = str(body.get("voice_id") or char.get("voice_id") or "").strip()
+    if not voice or tts.usable_voice(voice) != voice:
+        raise HTTPException(400, "That voice is not available")
+    rate = tts._pct(body.get("voice_rate", char.get("voice_rate", "+0%")))
+    pitch = tts._hz(body.get("voice_pitch", char.get("voice_pitch", "+0Hz")))
+    return char, voice, rate, pitch
+
+
+@app.post("/api/series/{sid}/characters/{cid}/voice/sample")
+def _character_voice_sample(sid: str, cid: str, body: dict | None = Body(None)):
+    """A short line in the voice, speed and pitch being tried, to hear before saving."""
+    s = memory.get_series(sid)
+    if not s:
+        raise HTTPException(404, "Series not found")
+    char, voice, rate, pitch = _voice_choice(s, cid, body or {})
+    name = str(char.get("name") or "")[:40]
+    lang = str(s.get("default_language") or "en").lower()
+    text = (f"नमस्ते! मेरा नाम {name} है। चलो, आज एक नया कारनामा करते हैं!" if lang == "hi"
+            else f"Hi! I'm {name}. Let's go on a new adventure today!")
+    out = config.TMP_DIR / f"voice_sample_{int(time.time() * 1000)}_{os.urandom(3).hex()}.mp3"
+    try:
+        tts.synthesize_scene_voice(text, voice, out, rate=rate, pitch=pitch)
+    except tts.VoiceServiceError:
+        raise HTTPException(503, "The voice service could not be reached. Check the internet and try again.")
+    if not out.is_file() or out.stat().st_size < 500:
+        out.unlink(missing_ok=True)
+        raise HTTPException(500, "This voice made no sound")
+    data = out.read_bytes()
+    out.unlink(missing_ok=True)
+    return Response(data, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/series/{sid}/characters/{cid}/voice")
+def _set_character_voice(sid: str, cid: str, body: dict | None = Body(None)):
+    """Give a character another voice (and its speed and pitch). Used from the next scenes voiced; episodes already
+    made keep their sound until they are made again."""
+    s = memory.get_series(sid)
+    if not s:
+        raise HTTPException(404, "Series not found")
+    _char, voice, rate, pitch = _voice_choice(s, cid, body or {})
+    memory.add_character(sid, {"id": cid, "voice_id": voice, "voice_rate": rate, "voice_pitch": pitch})
+    ctx.bump()
+    return {"voice_id": voice, "voice_rate": rate, "voice_pitch": pitch}
 
 
 @app.get("/api/series/{sid}/episodes/{ep_num}/master")

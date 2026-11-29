@@ -22839,39 +22839,84 @@
       return (pitch?.featured_characters || []).filter(n => vault.has(String(n).toLowerCase()));
     }
 
-    function openCharPreviewModal(cid) {
+    // a speed or pitch picker (the same searchable picker as the voice), with the character's own value in it even
+    // when it is not one of the steps
+    function voiceSteps(id, steps, cur, unit, name, low, high) {
+      const n = parseInt(String(cur || 0).replace(/[^-\d]/g, "")) || 0;
+      const all = [...new Set([...steps, n])].sort((a, b) => a - b);
+      // values as words ("minus5", "plus5"): the picker ignores dashes when matching, so -5 and 5 would be the same
+      const word = v => (v < 0 ? "minus" : "plus") + Math.abs(v);
+      return modalPick(id, name, all.map(v => ({
+        v: word(v), label: v === 0 ? "Normal" : (v > 0 ? "+" : "") + v + unit, sub: v === 0 ? "as the voice is" : v < 0 ? low : high,
+      })), word(n), "Search...");
+    }
+    const voiceStepValue = id => { const w = $("#" + id)?.value || "plus0"; return (w.startsWith("minus") ? -1 : 1) * (parseInt(w.replace(/\D/g, "")) || 0); };
+    async function openCharPreviewModal(cid) {
       const s = S.activeSeries;
       const c = (s?.characters || []).find(x => x.id === cid || (x.name && slugify(x.name) === cid));
       if (!c) return;
       const charId = c.id || slugify(c.name || 'character');
+      // every voice of the series' language, with the character's own first in mind (an older voice still shows)
+      let voices = [];
+      try { voices = (await api("/api/series/voices?lang=" + encodeURIComponent(s?.default_language || "en"))).voices || []; } catch { }
+      if (c.voice_id && !voices.some(v => v.id === c.voice_id)) voices.unshift({ id: c.voice_id, name: c.voice_id });
       const d = $("#formdlg");
       const avatarUrl = `/api/series/${encodeURIComponent(s.id)}/characters/${encodeURIComponent(charId)}/avatar.jpg?t=${Date.now()}`;
-      d.innerHTML = `<form method="dialog" class="dlg" style="max-width:620px;width:95vw;text-align:center;border-radius:18px;padding:24px">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+      // two columns: the character and its look on the left, its voice and personality on the right (one column
+      // under the other on a narrow screen)
+      d.innerHTML = `<form method="dialog" class="dlg" style="max-width:980px;width:95vw;text-align:left;border-radius:18px;padding:22px 24px">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
       <div style="display:flex;align-items:center;gap:8px">
         <span style="font-size:20px">🧸</span>
         <h2 style="font-size:18px;margin:0;font-weight:700">${esc(c.name)} (${esc(c.species || 'Character')})</h2>
       </div>
       <button type="button" class="btn sm icon ghost" data-act="dlg-close">${ic("x")}</button>
     </div>
-    <div style="position:relative;border-radius:14px;overflow:hidden;background:#141624;margin-bottom:16px;max-height:380px;border:1px solid var(--line);box-shadow:inset 0 0 20px rgba(0,0,0,0.4);display:flex;align-items:center;justify-content:center">
-      <img id="char_modal_img" src="${avatarUrl}" alt="${esc(c.name)}" style="width:100%;max-height:380px;object-fit:contain;display:block" onerror="this.onerror=null;this.src='/brand/favicon.svg'" />
-    </div>
-    <div style="text-align:left;background:var(--muted);padding:14px 18px;border-radius:12px;margin-bottom:18px;border:1px solid var(--line);display:grid;gap:8px">
-      <div style="font-size:13px;display:flex;align-items:center;justify-content:space-between">
-        <span><b>🎙️ Neural Voice Actor:</b> ${esc(c.voice_id || 'Default')}</span>
-        <span class="pill ok sm">Active</span>
+    <div style="display:flex;flex-wrap:wrap;gap:18px;align-items:stretch">
+      <div style="flex:1 1 300px;min-width:0;display:grid;gap:10px;align-content:start">
+        <div style="border-radius:14px;overflow:hidden;background:#141624;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;aspect-ratio:1/1;max-height:420px">
+          <img id="char_modal_img" src="${avatarUrl}" alt="${esc(c.name)}" style="width:100%;height:100%;object-fit:contain;display:block" onerror="this.onerror=null;this.src='/brand/favicon.svg'" />
+        </div>
+        <label class="f" style="font-size:12px;margin:0">🎨 3D Visual Anchor (DNA): what the 3D look is made from. Change it and press New look.
+          <textarea id="char_dna_edit" rows="3" style="font-size:12px;font-weight:500">${esc(c.visual_anchor || '')}</textarea>
+        </label>
+        <div class="row" style="gap:8px">
+          <button type="button" class="btn sm primary" data-act="ser-char-regen" data-cid="${esc(charId)}" data-mode="new" title="A different look each time (from the description above)" style="display:flex;align-items:center;gap:6px">🔄 New look</button>
+          <button type="button" class="btn sm ghost" data-act="ser-char-regen" data-cid="${esc(charId)}" data-mode="previous" ${(c.look_history || []).length ? "" : "disabled"} title="Bring back the look before">↩ Previous look</button>
+        </div>
       </div>
-      <div style="font-size:13px"><b>🧠 Personality & Traits:</b> ${esc(c.personality || 'Friendly, curious and kind')}</div>
-      <label class="f" style="font-size:12px;margin:0">🎨 3D Visual Anchor (DNA): what the 3D look is made from. Change it and press New look.
-        <textarea id="char_dna_edit" rows="2" style="font-size:12px;font-weight:500">${esc(c.visual_anchor || '')}</textarea>
-      </label>
-    </div>
-    <div class="row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-      <div class="row" style="gap:8px">
-        <button type="button" class="btn sm primary" data-act="ser-char-regen" data-cid="${esc(charId)}" data-mode="new" title="A different look each time (from the description above)" style="display:flex;align-items:center;gap:6px">🔄 New look</button>
-        <button type="button" class="btn sm ghost" data-act="ser-char-regen" data-cid="${esc(charId)}" data-mode="previous" ${(c.look_history || []).length ? "" : "disabled"} title="Bring back the look before">↩ Previous look</button>
+      <div style="flex:1 1 340px;min-width:0;display:grid;gap:12px;align-content:start">
+        <div style="background:var(--muted);padding:14px 16px;border-radius:12px;border:1px solid var(--line);display:grid;gap:10px">
+          <div style="font-size:13px"><b>🎙️ Voice</b></div>
+          <div style="font-size:12px;color:var(--faint)">Pick a voice, set its speed and pitch, press Listen, then Save voice.
+            Episodes already made keep their sound until they are made again.</div>
+          <div class="f" style="font-size:12px;margin:0">Voice actor
+            ${modalPick("char_voice_pick", "Voice actor", voices.map(v => {
+              const m = String(v.name || v.id).match(/^([^(]+?)\s*\((.+)\)\s*$/);
+              const female = v.gender ? v.gender === "female" : /female|woman|girl|motherly/i.test(v.name || "");
+              return { v: v.id, label: m ? m[1] : (v.name || v.id), sub: m ? m[2] : v.id, badge: female ? "👩" : "👨" };
+            }), c.voice_id || voices[0]?.id, "Search voices...")}
+          </div>
+          <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px">
+            <div class="f" style="font-size:12px;margin:0">Speed
+              ${voiceSteps("char_voice_rate", [-20, -15, -10, -5, 0, 5, 10, 15, 20], c.voice_rate, "%", "Speed", "slower", "faster")}
+            </div>
+            <div class="f" style="font-size:12px;margin:0">Pitch
+              ${voiceSteps("char_voice_pitch", [-30, -20, -14, -7, 0, 7, 14, 20, 30], c.voice_pitch, " Hz", "Pitch", "deeper", "higher")}
+            </div>
+          </div>
+          <div class="row" style="gap:8px;align-items:center">
+            <button type="button" class="btn sm ghost" data-act="ser-char-voice-try" data-cid="${esc(charId)}">▶ Listen</button>
+            <button type="button" class="btn sm" data-act="ser-char-voice-save" data-cid="${esc(charId)}">Save voice</button>
+            <audio id="char_voice_audio" preload="none" style="display:none"></audio>
+          </div>
+        </div>
+        <div style="background:var(--muted);padding:14px 16px;border-radius:12px;border:1px solid var(--line);font-size:13px">
+          <b>🧠 Personality & Traits:</b> ${esc(c.personality || 'Friendly, curious and kind')}
+        </div>
       </div>
+    </div>
+    <div class="row" style="justify-content:flex-end;margin-top:16px">
       <button type="button" class="btn sm" data-act="dlg-close" style="padding:6px 20px">Done</button>
     </div>
   </form>`;
@@ -24865,6 +24910,32 @@
           const epNum = +d.ep;
           S.narrativeEp = S.narrativeEp === epNum ? null : epNum;
           return drawSeriesStudio();
+        }
+        if (a === "ser-char-voice-try" || a === "ser-char-voice-save") {
+          // Listen: a short line in the voice as set now (nothing saved); Save voice: the character keeps it
+          const body = {
+            voice_id: $("#char_voice_pick")?.value || "",
+            voice_rate: voiceStepValue("char_voice_rate") + "%",
+            voice_pitch: voiceStepValue("char_voice_pitch") + "Hz",
+          };
+          const url = `/api/series/${encodeURIComponent(S.activeSeriesId)}/characters/${encodeURIComponent(d.cid)}/voice`;
+          if (a === "ser-char-voice-save") {
+            const done = busy(b, "Saving…");
+            try { await send(url, body); } catch (err) { done(); return toast(err.message, "bad"); }
+            done();
+            toast("Voice saved. New scenes use it.", "ok");
+            await loadSeriesData(true);
+            return drawSeriesStudio();
+          }
+          const done = busy(b, "Making a sample…");
+          try {
+            const res = await fetch(url + "/sample", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+            if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || "Could not make a sample");
+            const au = $("#char_voice_audio");
+            if (au) { au.src = URL.createObjectURL(await res.blob()); au.play().catch(() => { }); }
+          } catch (err) { toast(err.message, "bad"); }
+          finally { done(); }
+          return;
         }
         if (a === "ser-char-regen") {
           // New look: a different design each press (the description in the preview box is used when it changed);

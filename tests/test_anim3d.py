@@ -60,7 +60,7 @@ spec = director.build_spec(sc, series, fmt, "en", spans, words, 9.5, 1, "16:9", 
 ids = [c["id"] for c in spec["cast"]]
 check("the cast is the speakers (the narrator is not on screen)", ids == ["chintu", "bhalu"])
 check("the world follows the setting", spec["world"]["preset"] == "forest_autumn")
-check("the first scene starts with someone walking in", any(c.get("enter") for c in spec["cast"]))
+check("the first scene starts with someone walking in", any(w["kind"] == "in" for c in spec["cast"] for w in c["walk"]))
 check("a greeting makes the speaker wave", any(a["type"] == "wave" and a["who"] == "chintu" for a in spec["actions"]))
 check("listeners share a surprise", any(e["who"] == "chintu" and e["emo"] == "surprised" for e in spec["emotions"]))
 check("a happy ending makes everyone jump", sum(a["type"] == "jump" for a in spec["actions"]) == 2)
@@ -77,6 +77,76 @@ check("hindi settings pick worlds", director.pick_world({"setting": "गाँ�
 check("narrated scenes still show the stars", [c["id"] for c in director.build_spec(
     production.normalize_scene({"dialogue": "Once upon a time."}, series, fmt), series, fmt, "en", [(0, 2)], [], 3, 2, "16:9")["cast"]]
     == ["bhalu", "chintu"])
+
+
+# ---------------------------------------------------------------- blocking: where people come in from, and moving
+from studio.anim3d import blocking  # noqa: E402
+
+
+def spec_for(setting, lines, idx=2, key="b", d=2.6):
+    spans, t = [], 0.3
+    for _ in lines:
+        spans.append((t, t + d))
+        t += d + 0.4
+    sc = {"setting": setting, "lines": [{"speaker": w, "emotion": e, "text": x} for w, e, x in lines]}
+    return director.build_spec(sc, series, fmt, "hi", spans, [], t + 0.5, idx, "16:9", key)
+
+
+chat = [("Chintu", "happy", "Bhalu, chalo khelte hain!"), ("Bhalu", "calm", "Haan, kyon nahin."),
+        ("Chintu", "excited", "Wah, kitna maza!"), ("Bhalu", "happy", "Bilkul.")]
+lefts = set()
+for k in range(12):
+    sp = spec_for("forest", chat, key=f"left{k}")
+    lefts.add(min(sp["cast"], key=lambda c: c["x"])["id"])
+check("the first speaker is not always the one on the left", lefts == {"chintu", "bhalu"})
+starts = set()
+for k in range(30):
+    sp = spec_for("ट्रेन के डिब्बे के अंदर", chat, idx=1, key=f"train{k}")
+    for c in sp["cast"]:
+        for w in c["walk"]:
+            if w["kind"] == "in":
+                starts.add(tuple(w["pts"][0]))
+check("inside a train, people come in by the coach door or from the camera's side, never through the wall",
+      starts and all(abs(x) < 5 for x, z in starts) and any(z < -9 for x, z in starts))
+rooms = set()
+for k in range(30):
+    sp = spec_for("school classroom", chat, idx=1, key=f"room{k}")
+    rooms |= {tuple(w["pts"][0]) for c in sp["cast"] for w in c["walk"] if w["kind"] == "in"}
+check("in a room, people come in by a side door (or from the camera's side)",
+      rooms and all((abs(abs(x) - 10.3) < 0.01 and z == 3.3) or z == 10.5 for x, z in rooms))
+sides = set()
+for k in range(40):
+    sp = spec_for("village", chat, idx=1, key=f"out{k}")
+    sides |= {("left" if w["pts"][0][0] < 0 else "right") if w["pts"][0][1] < 10 else "front"
+              for c in sp["cast"] for w in c["walk"] if w["kind"] == "in"}
+check("outdoors, people come in from the left, the right and the front", sides == {"left", "right", "front"})
+arrive = spec_for("village", [("Chintu", "calm", "Bhalu kahan hai?"), ("Chintu", "worried", "Bahut der ho gayi."),
+                              ("Bhalu", "happy", "(पास आकर) Main aa gaya!")])
+b = next(c for c in arrive["cast"] if c["id"] == "bhalu")
+check("'(पास आकर)' on a first line: they walk in as they start to speak", b["show"] and 1.0 <= b["show"] < 6.3 and b["walk"][0]["kind"] == "in")
+check("no shot points at someone before they have walked in",
+      all(not (s.get("target") == "bhalu" or s.get("other") == "bhalu") or s["t0"] + 0.3 >= b["show"] for s in arrive["shots"]))
+check("their arrival gets a wide shot", any(s["kind"] == "wide" and b["show"] <= s["t0"] <= b["walk"][0]["t1"] for s in arrive["shots"]))
+back = spec_for("village", [("Chintu", "calm", "Dekho!"), ("Chintu", "calm", "Wahan dekho!"), ("Bhalu", "scared", "(पीछे हटते हुए) Arre baap re!"), ("Chintu", "calm", "Darro mat.")])
+bb = next(c for c in back["cast"] if c["id"] == "bhalu")
+check("'(पीछे हटते हुए)' steps back", any(w["kind"] == "move" and w["pts"][1][1] < w["pts"][0][1] for w in bb["walk"]))
+bye = spec_for("village", [("Chintu", "happy", "Aaj bahut maza aaya."), ("Bhalu", "happy", "Achha, ab main chalta hoon, alvida!")])
+gone = next(c for c in bye["cast"] if c["id"] == "bhalu")
+check("saying goodbye in the last line, they walk off", gone["hide"] and gone["walk"][-1]["kind"] == "out")
+long = spec_for("forest", [("Chintu", "calm", "Ek baat batao.")] + [("Narrator", "calm", "Dher saari baatein hui.")] * 8, d=4.0)
+check("nobody stands frozen: someone moves in a long scene", sum(len(c["walk"]) for c in long["cast"]) >= 3)
+ok = True
+for sp in [arrive, back, bye, long] + [spec_for("village", chat, idx=1, key=f"x{k}") for k in range(10)]:
+    for c in sp["cast"]:
+        ws = c["walk"]
+        ok &= all(a["t1"] <= b2["t0"] + 1e-6 for a, b2 in zip(ws, ws[1:]))      # one walk at a time
+        ok &= all(abs(a["pts"][-1][0] - b2["pts"][0][0]) < 0.02 and abs(a["pts"][-1][1] - b2["pts"][0][1]) < 0.02
+                  for a, b2 in zip(ws, ws[1:]))                                    # no jumps between walks
+check("walks never overlap and never jump", ok)
+rain = spec_for("ट्रेन के डिब्बे के अंदर", [("Chintu", "scared", "Dekho, kitni tez baarish ho rahi hai!")])
+check("rain named inside a train is not falling inside the coach", not any(f["name"] == "rain" for f in rain["story"]["fx"]))
+check("'बस के अंदर' is inside a bus", director.pick_world({"setting": "स्कूल बस के अंदर"}, fmt, {}, 1)["preset"] == "bus_interior")
+check("stage directions are read from brackets only", blocking.directions("(पास आकर) Hello [waves] *smiles*") == "पास आकर waves smiles")
 
 
 # ---------------------------------------------------------------- a real render

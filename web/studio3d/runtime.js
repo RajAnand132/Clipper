@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { buildStory, updateStory, storyLook, storyCamera } from "./story.js";
 import { applyParts, animateParts } from "./parts.js";
 import { KITS, buildSky, TIMES, weatherize } from "./sets.js";
+import { makePost, skyLight, contactShadow, weave } from "./post.js";
 
 // ====================================================================== small helpers
 const clamp01 = x => Math.max(0, Math.min(1, x));
@@ -411,7 +412,7 @@ function buildWorld(scene, w, seed) {
     for (let i = 0; i < 3; i++) { const pic = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.8), mat([0xf2a23a, 0x6cb648, 0xb57bff][i], 0.6)); pic.position.set(1.5 + i * 1.6, 3.6, -4.97); scene.add(pic); }
   }
   if (!indoor && preset !== "space") buildSky(K, mood);   // clouds, sun or moon, stars (sets.js)
-  return { particles, sun, preset, exp: mood.exp };
+  return { particles, sun, preset, exp: mood.exp, sky: mood.sky, ground: indoor ? 0x8a7a6a : groundColor, indoor };
 }
 
 function updateWorld(world, t) {
@@ -443,11 +444,25 @@ window.setup = async (spec) => {
   document.body.innerHTML = ""; document.body.appendChild(renderer.domElement);
   const scene = new THREE.Scene();
   const world = buildWorld(scene, spec.world || {}, (spec.world && spec.world.seed) || spec.seed || 1);   // a named place keeps its layout
+  for (const path of (spec.world || {}).paths || []) footpath(scene, path, (spec.world || {}).preset);
   renderer.toneMappingExposure = world.exp || (MOODS[(spec.world || {}).mood] || MOODS.day).exp;
   const cast = {};
   (spec.cast || []).forEach((c, i) => {
     const ch = buildCharacter(c.design || {});
-    ch.id = c.id; ch.x = c.x; ch.z = c.z || 0; ch.restYaw = c.yaw || 0; ch.enter = c.enter || null; ch.seed = 0.2 + i * 0.7;
+    const clones = new Map();   // their own copies of the shared materials, with a fine surface
+    ch.root.traverse(o => {
+      if (!o.isMesh || !o.material || !o.material.isMeshStandardMaterial || o.material.roughness < 0.64) return;
+      if (!clones.has(o.material)) { const m = o.material.clone(); m.bumpMap = weave(); m.bumpScale = 0.9; m.roughness = Math.min(1, m.roughness + 0.08); clones.set(o.material, m); }
+      o.material = clones.get(o.material);
+    });
+    contactShadow(ch.root, 0.95);
+    ch.id = c.id; ch.x = c.x; ch.z = c.z || 0; ch.restYaw = c.yaw || 0; ch.seed = 0.2 + i * 0.7;
+    // how they move: walk segments {t0, t1, pts: [[x, z], ...], kind: in|move|out} (studio/anim3d/blocking.py)
+    ch.walk = (c.walk || []).map(w => routeOf(w));
+    ch.show = c.show ?? null; ch.hide = c.hide ?? null;
+    if (c.enter && !ch.walk.length) {   // older scene files: one walk in from the side
+      ch.walk = [routeOf({ t0: c.enter.t0, t1: c.enter.t1, pts: [[c.enter.from_x, ch.z], [c.x, ch.z]], kind: "in" })]; ch.show = c.enter.t0;
+    }
     ch.root.position.set(ch.x, 0, ch.z);
     if (c.night_rim) {   // moonlit rim from behind + a soft key from the front, so faces read in the dark
       const rim = new THREE.PointLight(0xa8c0ff, 6, 7, 1.6); rim.position.set(0, 3.2, -1.6); ch.root.add(rim);
@@ -457,10 +472,28 @@ window.setup = async (spec) => {
   });
   const camera = new THREE.PerspectiveCamera(spec.fov || 36, W / H, 0.1, 300);
   const story = buildStory(scene, spec, cast);   // what the narration talks about (story.js)
-  S = { spec, renderer, scene, world, cast, camera, W, H, story };
+  const sky = world.sky || ["#9fd3ff", "#cfe8ff", "#e8f4ff"];
+  skyLight(renderer, scene, sky[0], sky[1] || sky[0], world.ground || 0x6fae4a);   // light and reflections from the sky
+  const post = makePost(renderer, W, H);
+  S = { spec, renderer, scene, world, cast, camera, W, H, story, post, look: { focus: 8, aperture: 0 } };
   renderer.render(scene, camera);
   return { ok: true, gpu: (() => { const gl = renderer.getContext(); const x = gl.getExtension("WEBGL_debug_renderer_info"); return x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : ""; })() };
 };
+
+// a worn footpath on the ground along the way someone walked in, so they come from somewhere
+function footpath(scene, pts, preset) {
+  const col = { snow: 0xdfe6ee, desert: 0xd4b070, temple: 0xc9b089, castle: 0xb8ad98, palace: 0xc9b089, graveyard: 0x8a7a5a }[preset] || 0xa88e62;
+  const m = mat(col, 1);
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const [ax, az] = pts[i], [bx, bz] = pts[i + 1], L = Math.hypot(bx - ax, bz - az);
+    if (L < 0.3) continue;
+    const seg = new THREE.Mesh(new THREE.PlaneGeometry(1.25, L + 1.1), m);
+    seg.rotation.x = -Math.PI / 2; seg.rotation.z = Math.atan2(bx - ax, bz - az);   // lie flat, long side along the walk
+    seg.rotation.order = "XYZ";
+    seg.position.set((ax + bx) / 2, 0.015 + i * 0.001, (az + bz) / 2); seg.receiveShadow = true; scene.add(seg);
+    const end = new THREE.Mesh(new THREE.CircleGeometry(0.9, 20), m); end.rotation.x = -Math.PI / 2; end.position.set(bx, 0.016, bz); scene.add(end);
+  }
+}
 
 function speaking(t, who) {
   for (const w of S.spec.words || []) if (w.who === who && t >= w.s && t <= w.e) {
@@ -500,21 +533,72 @@ function faceFor(c, t, emo) {
 }
 function yawTo(c, x, z) { return Math.atan2(x - c.root.position.x, z - c.root.position.z); }
 
+// ---------------------------------------------------------------- walking: along a path of floor points
+function routeOf(w) {
+  const pts = w.pts || [], lens = [];
+  let L = 0;
+  for (let i = 0; i + 1 < pts.length; i++) { const d = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]); lens.push(d); L += d; }
+  return { ...w, lens, len: L };
+}
+// how far along the path at u (0..1): an even walking pace that slows into the last step; short steps ease in and out
+function pace(u, len) {
+  if (len < 2) return ease(u);
+  const v = 1 / 0.925;
+  return u < 0.85 ? v * u : v * (0.85 + (u - 0.85) - (u - 0.85) * (u - 0.85) / 0.3);
+}
+function pointOn(w, f) {
+  let d = f * w.len;
+  for (let i = 0; i < w.lens.length; i++) {
+    if (d <= w.lens[i] || i === w.lens.length - 1) {
+      const a = w.pts[i], b = w.pts[i + 1], k = w.lens[i] ? Math.min(1, d / w.lens[i]) : 1;
+      return { x: lerp(a[0], b[0], k), z: lerp(a[1], b[1], k), dir: Math.atan2(b[0] - a[0], b[1] - a[1]) };
+    }
+    d -= w.lens[i];
+  }
+  const p = w.pts[w.pts.length - 1]; return { x: p[0], z: p[1], dir: 0 };
+}
+// where a character is at time t, which way the walk points them, and whether they are walking
+function whereAt(c, t) {
+  let cur = null;
+  for (const w of c.walk) { if (t >= w.t0) cur = w; else break; }
+  if (!cur) {
+    if (!c.walk.length) return { x: c.x, z: c.z, moving: false };
+    const p = c.walk[0].pts[0]; return { x: p[0], z: p[1], moving: false };
+  }
+  if (t >= cur.t1) { const p = pointOn(cur, 1); return { ...p, moving: false, since: t - cur.t1, last: cur }; }
+  const u = clamp01((t - cur.t0) / Math.max(0.05, cur.t1 - cur.t0));
+  return { ...pointOn(cur, clamp01(pace(u, cur.len))), moving: true, u, last: cur };
+}
+
 function animateCharacter(c, t) {
   resetPose(c);
   const emo = emotionAt(t, c.id), spk = speakerAt(t);
-  // where, and which way it faces
+  // where, and which way it faces: walking turns them along the path (a long walk), then back to the others
   let yaw = c.restYaw;
-  if (c.enter && t < c.enter.t1) {
-    const u = clamp01((t - c.enter.t0) / (c.enter.t1 - c.enter.t0));
-    c.root.position.x = lerp(c.enter.from_x, c.x, ease(u));
-    if (t >= c.enter.t0) { walkPose(c, t * 11, u < 0.88 ? 1 : (1 - u) / 0.12); yaw = c.enter.from_x < c.x ? Math.PI / 2 : -Math.PI / 2; }
-    else { c.root.visible = false; }
-  } else {
-    c.root.visible = true; c.root.position.x = c.x;
-    if (c.enter) { const u = clamp01((t - c.enter.t1) / 0.45); yaw = lerp(c.enter.from_x < c.x ? Math.PI / 2 : -Math.PI / 2, c.restYaw, ease(u)); }
+  const P = whereAt(c, t);
+  c.root.position.x = P.x; c.root.position.z = P.z;
+  c.root.visible = (c.show == null || t >= c.show) && (c.hide == null || t < c.hide);
+  c.leaving = !!(P.last && P.last.kind === "out" && t >= P.last.t0);
+  c.frameX = P.moving && P.last.kind === "in" ? P.last.pts[P.last.pts.length - 1][0] : P.x;   // the camera frames where they are going
+  const turns = w => w && w.len >= 1.2;
+  if (P.moving) {
+    const amt = Math.min(1, P.last.len / 1.4) * (P.u < 0.88 ? 1 : (1 - P.u) / 0.12);
+    walkPose(c, (t - P.last.t0) * (P.last.len < 2 ? 9 : 11), amt);
+    if (turns(P.last)) yaw = P.dir;
+  } else if (P.last && turns(P.last) && P.since < 0.5) {
+    let d = c.restYaw - P.dir; d = Math.atan2(Math.sin(d), Math.cos(d));   // the short way round
+    yaw = P.dir + d * ease(P.since / 0.5);
   }
-  if (c.enter && t >= c.enter.t0) c.root.visible = true;
+  if (!P.moving) {   // listening: turn the whole body a little towards whoever talks (the head does the rest)
+    const sp = S.cast[spk];
+    if (sp && sp !== c && sp.root.visible) {
+      const ln = (S.spec.lines || []).find(l => t >= l.s - 0.05 && t <= l.e + 0.2);
+      const k = ln ? ease(clamp01((t - ln.s) / 0.5)) * ease(clamp01((ln.e + 0.2 - t) / 0.4)) : 0;
+      let d = Math.atan2(sp.root.position.x - P.x, sp.root.position.z - P.z) - yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
+      yaw += Math.max(-0.45, Math.min(0.45, d * 0.35)) * k;
+    }
+    c.body.rotation.z += Math.sin(t * 0.8 + c.seed * 3) * 0.022;   // standing: a slow shift of weight
+  }
   c.root.rotation.y = yaw;
   c.body.scale.y = 1 + Math.sin(t * 2.2 + c.seed) * 0.012;   // breathing
   const open = faceFor(c, t, emo);
@@ -556,45 +640,71 @@ function animateCharacter(c, t) {
 
 function headPos(c) { return new THREE.Vector3(c.root.position.x, (c.headY * c.scale) + c.root.position.y, c.root.position.z); }
 
+// a smooth, never-repeating wobble from a few slow waves: the hand of a camera operator
+function wobble(t, k) { return Math.sin(t * 0.71 + k * 1.3) * 0.5 + Math.sin(t * 1.37 + k * 2.1) * 0.3 + Math.sin(t * 2.63 + k * 0.7) * 0.2; }
+const APERTURE = { close: 0.95, ots: 0.85, two: 0.55, wide: 0.28, establish: 0.2, pull: 0.22 };
+
 function placeCamera(t) {
+  const sh = placeShot(t);
+  const cam = S.camera;
+  // focus: on whoever the shot is about (their face), else the middle of the group
+  const tgt = sh && S.cast[sh.target], oth = sh && S.cast[sh.other];
+  let fp = null;
+  if (tgt && (sh.kind === "close" || sh.kind === "ots")) fp = headPos(tgt);
+  else if (tgt && oth && sh.kind === "two") fp = headPos(tgt).add(headPos(oth)).multiplyScalar(0.5);
+  else {
+    const vis = Object.values(S.cast).filter(c => c.root.visible && !c.leaving);
+    if (vis.length) fp = new THREE.Vector3(vis.reduce((a, c) => a + c.root.position.x, 0) / vis.length, 1.2, vis.reduce((a, c) => a + c.root.position.z, 0) / vis.length);
+  }
+  const story = sh && !(sh.kind in APERTURE);   // a story shot (the sky, a thing, a place): keep it all sharp
+  S.look.focus = fp ? cam.position.distanceTo(fp) : 10;
+  S.look.aperture = story || !fp ? 0.06 : APERTURE[sh.kind];
+  // handheld: a slight, slow drift of aim and a little roll; a touch more on close shots, like a real operator
+  const k = sh && sh.kind === "close" ? 1.25 : sh && sh.kind === "establish" ? 0.6 : 1;
+  cam.rotateY(wobble(t, 1) * 0.0045 * k); cam.rotateX(wobble(t, 2) * 0.0035 * k); cam.rotateZ(wobble(t, 3) * 0.003 * k);
+}
+
+function placeShot(t) {
   const cam = S.camera, shots = S.spec.shots || [];
   const sh = shots.find(s => t >= s.t0 && t < s.t1) || shots[shots.length - 1] || { kind: "wide", t0: 0, t1: 1 };
   const u = clamp01((t - sh.t0) / Math.max(0.1, sh.t1 - sh.t0));
-  const ids = Object.keys(S.cast).filter(id => S.cast[id].root.visible || (S.cast[id].enter && t >= S.cast[id].enter.t0 - 0.5));
+  const ids = Object.keys(S.cast).filter(id => S.cast[id].root.visible && !S.cast[id].leaving);   // walking off: let them go
   const chars = (ids.length ? ids : Object.keys(S.cast)).map(id => S.cast[id]);
   const hfov = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * cam.aspect);
   const fitDist = halfW => halfW / Math.tan(hfov / 2);
-  if (!chars.length) { cam.position.set(0, 2.5, 9); cam.lookAt(0, 1.5, 0); return; }
-  const xs = chars.map(c => c.root.position.x), minX = Math.min(...xs), maxX = Math.max(...xs);
+  if (!chars.length) { cam.position.set(0, 2.5, 9); cam.lookAt(0, 1.5, 0); return sh; }
+  const xs = chars.map(c => c.frameX ?? c.root.position.x), minX = Math.min(...xs), maxX = Math.max(...xs);
   const cx = (minX + maxX) / 2, topY = Math.max(...chars.map(c => c.top * c.scale));
-  if (storyCamera(S.story, sh, u, cam, cx, S.cast)) return;
+  if (storyCamera(S.story, sh, u, cam, cx, S.cast)) return sh;
   const tgt = S.cast[sh.target], oth = S.cast[sh.other];
+  const arc = ((Math.floor(sh.t0 * 7.3) % 2) ? 1 : -1) * (u - 0.5);   // -0.5..0.5 across the shot
   if ((sh.kind === "close" || sh.kind === "ots") && tgt) {
     const hp = headPos(tgt);
     const side = oth ? Math.sign(oth.root.position.x - tgt.root.position.x) || 1 : (tgt.root.position.x <= cx ? 1 : -1);
     if (sh.kind === "close") {
       const d = Math.max(2.6, fitDist(1.0 * tgt.scale + 0.4));
-      cam.position.set(hp.x + side * d * 0.42 + u * side * 0.15, hp.y + 0.12, hp.z + d * 0.9 - u * 0.35);
+      cam.position.set(hp.x + side * d * 0.42 + u * side * 0.15 + arc * 0.35, hp.y + 0.12, hp.z + d * 0.9 - u * 0.45);
       cam.lookAt(hp.x, hp.y - 0.18 * tgt.scale, hp.z);
     } else {
       const op = headPos(oth || tgt);
-      cam.position.set(op.x + side * 0.9 + (op.x - hp.x) * 0.35, op.y + 0.25, op.z + 2.6 - u * 0.3);
+      cam.position.set(op.x + side * 0.9 + (op.x - hp.x) * 0.35 + arc * 0.25, op.y + 0.25, op.z + 2.6 - u * 0.4);
       cam.lookAt(hp.x, hp.y - 0.15, hp.z);
     }
   } else if (sh.kind === "two" && tgt && oth) {
     const a = headPos(tgt), b = headPos(oth), mx = (a.x + b.x) / 2, half = Math.abs(a.x - b.x) / 2 + 1.4;
     const d = fitDist(half);
-    cam.position.set(mx, Math.max(a.y, b.y) * 0.8 + 0.4, d - u * 0.5);
+    cam.position.set(mx + arc * 1.2, Math.max(a.y, b.y) * 0.8 + 0.4, d - u * 0.7);
     cam.lookAt(mx, Math.max(a.y, b.y) * 0.62, 0);
   } else {
     const half = (maxX - minX) / 2 + 2.2;
     let d = Math.max(6.5, fitDist(half));
-    let y = topY * 0.55 + 1.2, dz = -u * 0.8, dx = 0;
+    let y = topY * 0.55 + 1.2, dz = -u * 1.0, dx = arc * 1.6;
     if (sh.kind === "establish") { d *= 1.35; y += 0.8; dz = -u * 1.6; dx = lerp(-1.2, 0, ease(u)); }
     if (sh.kind === "pull") { dz = u * 3.5; y += u * 1.2; }
     cam.position.set(cx + dx, y, d + dz);
     cam.lookAt(cx, topY * 0.45, 0);
   }
+  return sh;
 }
 
 window.renderAt = (t) => {
@@ -603,7 +713,8 @@ window.renderAt = (t) => {
   for (const id in S.cast) animateCharacter(S.cast[id], t);
   updateStory(S.story, t);
   placeCamera(t);
-  S.renderer.render(S.scene, S.camera);
+  if (S.spec.finish === false) S.renderer.render(S.scene, S.camera);   // turned off: the plain render
+  else S.post.render(S.scene, S.camera, t, S.look);   // the camera finish (post.js)
   return S.renderer.domElement.toDataURL("image/jpeg", 0.9);
 };
 window.peakcut3dReady = true;

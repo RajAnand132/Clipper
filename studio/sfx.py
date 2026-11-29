@@ -62,12 +62,46 @@ def _norm(x: np.ndarray, peak: float = 0.8) -> np.ndarray:
 
 # ---------------------------------------------------------------- the effects
 def _step(rng, kind="grass"):
-    n = int(0.16 * SR)
-    lo, hi, body = {"grass": (900, 7000, 0.5), "wood": (200, 3000, 1.0), "snow": (1500, 9000, 0.3),
-                    "sand": (700, 5000, 0.35)}.get(kind, (900, 7000, 0.5))
-    x = _noise(n, rng, lo, hi) * _env(n, 0.004, 0.035)
-    x += body * np.sin(2 * np.pi * 85 * _t(0.16)) * _env(n, 0.002, 0.025)
-    return _norm(x, 0.6)
+    """One footstep: the heel lands, then the ball of the foot, with the sound of the ground under it.
+
+    Made of soft, shaped noise only. An earlier version had a low hum and a sharp click in every step, and the same
+    step repeated, which sounded like "ping ping". Each call gives a slightly different step (rng), so a walk varies.
+    """
+    sec = 0.3
+    n = int(sec * SR)
+    t = _t(sec)
+    # (heel top Hz, how heavy, texture band, texture length s, texture amount)
+    heel_hi, weight, tex_lo, tex_hi, tex_len, tex_amt = {
+        "grass": (2200, 0.8, 2500, 8000, 0.07, 0.45),   # a soft thump and a rustle
+        "wood":  (1800, 1.0, 400, 2500, 0.03, 0.25),    # a firm knock on a floor
+        "sand":  (1500, 0.6, 900, 4500, 0.10, 0.55),    # a soft scrunch
+        "snow":  (3000, 0.5, 1800, 7000, 0.12, 0.8),    # a crunch
+    }.get(kind, (2200, 0.8, 2500, 8000, 0.07, 0.45))
+    heel_hi *= rng.uniform(0.85, 1.15)
+    out = np.zeros(n)
+
+    def burst(at, lo, hi, attack, decay, gain, tilt=1.2):
+        a0 = int(at * SR)
+        m = n - a0
+        if m <= 0:
+            return
+        out[a0:] += gain * _noise(m, rng, lo, hi, tilt=tilt) * _env(m, attack, decay)
+
+    burst(0.0, 40, heel_hi, 0.004, 0.022, weight)                                    # heel
+    burst(0.0, 40, 220, 0.006, 0.03, weight * 0.9, tilt=0.0)                         # the body's weight, felt low
+    toe = rng.uniform(0.05, 0.08)
+    burst(toe, 60, heel_hi * 1.2, 0.003, 0.016, weight * rng.uniform(0.45, 0.65))   # ball of the foot
+    if kind == "snow":   # crunch: many tiny grains breaking
+        for _ in range(int(rng.integers(14, 24))):
+            burst(rng.uniform(0.0, tex_len), tex_lo, tex_hi, 0.0005, 0.004, tex_amt * rng.uniform(0.3, 1.0), tilt=0.3)
+    else:
+        burst(0.004, tex_lo, tex_hi, 0.008, tex_len * 0.45, tex_amt, tilt=0.6)
+    # roll off the very top so nothing clicks, and fade the tail to silence
+    spec = np.fft.rfft(out)
+    f = np.fft.rfftfreq(n, 1 / SR)
+    spec *= 1 / (1 + (f / 7000) ** 4)
+    out = np.fft.irfft(spec, n) * np.clip((sec - t) / 0.05, 0, 1)
+    return _norm(out, 0.55)
 
 
 def _whoosh(rng):
@@ -263,7 +297,42 @@ def _rimshot(rng):
     return _norm(x, 0.6)
 
 
+def _swish(rng):
+    """A modern transition swish: air that rushes past, rising in pitch, quick in and quicker out."""
+    sec = 0.55
+    n = int(sec * SR)
+    t = _t(sec)
+    u = t / sec
+    lo = _noise(n, rng, 300, 1800, tilt=0.5)
+    hi = _noise(n, rng, 2000, 9000, tilt=0.5)
+    shape = np.where(u < 0.7, (u / 0.7) ** 2.2, np.exp(-(u - 0.7) * 14))
+    x = (lo * (1 - u) + hi * u) * shape
+    return _norm(x, 0.5)
+
+
+def _boom(rng):
+    """A deep cinematic hit for a reveal: a falling sub tone, a soft thump and a dark tail."""
+    sec = 2.2
+    n = int(sec * SR)
+    t = _t(sec)
+    sub = np.sin(2 * np.pi * np.cumsum(36 + 46 * np.exp(-t * 5)) / SR) * np.exp(-t * 1.7)
+    thump = _noise(n, rng, 40, 900, tilt=1.0) * _env(n, 0.002, 0.08)
+    tail = _noise(n, rng, 150, 2500, tilt=1.2) * _env(n, 0.05, 0.7) * 0.35
+    return _norm(np.tanh(1.6 * sub) + 0.6 * thump + tail, 0.7)
+
+
+def _riser(rng):
+    """A short build-up: noise and a tone rising for a second and a half."""
+    sec = 1.5
+    n = int(sec * SR)
+    u = _t(sec) / sec
+    x = (_noise(n, rng, 400, 1500) * (1 - u) + _noise(n, rng, 2500, 10000) * u) * u ** 2
+    x += 0.3 * np.sin(2 * np.pi * np.cumsum(220 * 2 ** (u * 2)) / SR) * u ** 2
+    return _norm(x, 0.5)
+
+
 EFFECTS = {
+    "swish": _swish, "boom": _boom, "riser": _riser,
     "step_grass": lambda r: _step(r, "grass"), "step_wood": lambda r: _step(r, "wood"),
     "step_snow": lambda r: _step(r, "snow"), "step_sand": lambda r: _step(r, "sand"),
     "whoosh": _whoosh, "thud": _thud, "pop": _pop, "boing": _boing, "slide_whistle": _slide_whistle,
@@ -480,8 +549,13 @@ def effect(name: str) -> np.ndarray | None:
         own = next((p for p in sorted(USER_DIR.iterdir()) if p.stem.lower() == name and p.suffix.lower() in AUDIO_EXT), None)
         if own:
             x = _decode(own)
-    if x is None and name in EFFECTS:
-        x = EFFECTS[name](np.random.default_rng(zlib.crc32(name.encode()) % 1000))   # same sound on every run
+    base = name.split("~")[0]   # "step_grass~3": the third take of a step on grass (a walk is not one sound repeated)
+    if x is None and base != name and USER_DIR.is_dir():
+        own = next((p for p in sorted(USER_DIR.iterdir()) if p.stem.lower() == base and p.suffix.lower() in AUDIO_EXT), None)
+        if own:
+            x = _decode(own)
+    if x is None and base in EFFECTS:
+        x = EFFECTS[base](np.random.default_rng(zlib.crc32(name.encode()) % 1000))   # same sound on every run
     if x is not None:
         _cache[name] = x
     return x
@@ -575,6 +649,15 @@ def screen_sfx(spec: dict | None) -> list[tuple[float, str, float]]:
         name = PROP_HOW_SFX.get(str(p.get("how")))
         if name:
             ev.append((float(p.get("t0", 0)), name, 0.4))
+    # modern transitions: a swish as the scene starts and as the camera cuts to what the story shows,
+    # a deep boom when a place is revealed
+    ev.append((0.0, "swish", 0.22))
+    for sh in spec.get("shots") or []:
+        k, t0 = sh.get("kind"), float(sh.get("t0", 0))
+        if k in ("landmark", "sky", "insert", "bubble") and t0 > 0.4:
+            ev.append((max(0.0, t0 - 0.35), "swish", 0.3))
+            if k == "landmark":
+                ev.append((t0 + 0.05, "boom", 0.4))
     return ev
 
 
@@ -607,6 +690,8 @@ def scene_beds(world: dict | None, fallback: str = "") -> list[tuple[str, float,
         beds.append(("wind", 0.45 if weather == "snow" else 0.3, False))
     if kit == "train_interior":
         beds.append(("train", 0.9, False))
+    elif kit == "bus_interior":   # the road outside, heard through the bus
+        beds.append(("traffic", 0.8, True))
     elif kit in ("underwater",):
         beds.append(("underwater", 0.9, False))
     elif kit in ("space", "space_station", "lab"):
@@ -643,14 +728,31 @@ def plan_scene(spec: dict | None, words: list[dict], lines: list[dict], spans: l
     stings = theme.get("stings", {})
     # 1. what the characters do in the 3D scene
     if spec:
-        step = GROUND.get(str(spec.get("world", {}).get("preset", "")), "step_grass")
+        from studio.anim3d.sets import INDOOR
+        kit = str(spec.get("world", {}).get("preset", ""))
+        hard = kit in INDOOR or kit in ("city_street", "bazaar", "bus_stop", "highway", "station", "rooftop", "palace", "castle", "temple")
+        step = GROUND.get(kit) or ("step_wood" if hard else "step_sand" if kit == "desert" else "step_grass")   # floors and stone sound hard
         for c in spec.get("cast", []):
-            e = c.get("enter")
-            if e and theme.get("steps", True):
-                t, k = float(e.get("t0", 0)), 0
-                while t < float(e.get("t1", 0)) - 0.1:
-                    ev.append((t, step, 0.5 if k % 2 else 0.42))
-                    t += 0.42
+            walks = list(c.get("walk") or [])
+            if c.get("enter"):   # older scene files
+                walks.append({"t0": c["enter"].get("t0", 0), "t1": c["enter"].get("t1", 0), "kind": "in"})
+            who = zlib.crc32(str(c.get("id", "")).encode())
+            for e in walks if theme.get("steps", True) else []:
+                # in time with the feet: the runtime swings the legs at 11 (a walk) or 9 (a short step) a second,
+                # a foot lands at every half swing (web/studio3d/runtime.js walkPose)
+                t0, t1 = float(e.get("t0", 0)), float(e.get("t1", 0))
+                pts = e.get("pts") or []
+                length = sum(((pts[i + 1][0] - pts[i][0]) ** 2 + (pts[i + 1][1] - pts[i][1]) ** 2) ** 0.5
+                             for i in range(len(pts) - 1)) if pts else 7.0
+                rate = 9.0 if length < 2 else 11.0
+                soft = e.get("kind") == "move" or length < 2   # a step on the spot is quieter
+                k = 0
+                t = t0 + (np.pi / 2) / rate
+                while t < t1 - 0.08:
+                    take = (who + k) % 5 + 1
+                    g = (0.16 if soft else 0.26) * (0.85 + 0.3 * ((who * 7 + k * 13) % 10) / 10)
+                    ev.append((t, f"{step}~{take}", round(g, 3)))
+                    t += np.pi / rate
                     k += 1
         for a in spec.get("actions", []):
             t0, t1 = float(a.get("t0", 0)), float(a.get("t1", 0))

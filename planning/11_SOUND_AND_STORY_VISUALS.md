@@ -180,6 +180,52 @@ word.
   - **Elsewhere, outdoors**, the place rises into view in the distance, bigger so it stands over the roofs, with a
     high shot over the treetops. It stays in the background for the rest of the scene.
   - **Indoors, by water, or when remembered**, it appears in the speaker's thought bubble.
+- Blocking: where people come in from and how they move (`studio/anim3d/blocking.py`, played by `runtime.js`).
+  Before, the first speaker always stood on the left and walked in sideways from the left, even through a train's
+  wall, and nobody moved after that. Now:
+  - The order people stand in is shuffled per scene.
+  - Each set has its own ways in: outdoors from the left, the right, a path from behind (with a worn footpath drawn
+    on soft ground) or from the camera's side. In a room, by a door in a side wall. In a train, by the doorway in the
+    coach. In a bus (the new `bus_interior` set), by the side door.
+  - Sometimes several people walk in, one after another. Sometimes someone arrives later, just before their first
+    line, with a wide shot so it is seen.
+  - Stage directions in brackets move people: "(अंदर आते हुए)" / "(पास आकर)" on a first line brings them in then,
+    "(पास आकर)" later steps closer, "(पीछे हटते हुए)" steps back, "(टहलते हुए)" paces, "(X के कंधे पर हाथ)" goes up to
+    X, "(जाते हुए)" on their last line walks them off.
+  - Feelings move people too: a step in when excited, angry or asking, pacing when worried, the others flinching
+    back from a scare. Someone shifts to a new spot during narration, and nobody stands frozen for more than ten
+    seconds.
+  - Saying goodbye in the last line walks that person off.
+  - While standing, people turn a little towards whoever talks and shift their weight. Footsteps are heard for every
+    walk, softer for a step on the spot, on hard floors indoors and in town.
+  - Rain, snow and sky effects named in a line are no longer drawn inside a train or a room. The sound stays.
+- Footsteps rebuilt (`sfx._step`): heel, ball of the foot and the ground's texture, made only of shaped noise, with
+  five takes per ground ("step_grass~3"), in time with the legs, and quieter. The old step had a low tone and a
+  click, repeated the same each time, which sounded like "ping ping".
+- Camera finish (`web/studio3d/post.js`):
+  - depth of field focused on whoever the shot is about;
+  - glow on lights;
+  - an ACES tone curve with a gentle grade, a vignette and fine film grain;
+  - light and reflections from the sky on every surface;
+  - woven or furry surfaces on clothes and fur;
+  - a contact shadow under each character.
+
+  Every shot also moves slowly (a push in plus a sideways arc), with a slight handheld drift. Renders are about 40%
+  slower. `PEAKCUT_3D_FINISH=0` turns the finish off.
+- Music (`studio/music.py`): an arranged track per mood, about a minute or more:
+  - sections: A, B, a break with a riser and a drum roll, then a drop with an impact;
+  - modern drums, a deep bass, pads that pump with the kick, and arpeggios with echo and reverb;
+  - a style per mood (lo-fi, pop, cinematic, music box, trap-style tension, synthwave, chiptune, pizzicato, brushed
+    jazz, dark drones).
+
+  It replaces the short 8-bar loops and is cached as `music2_<mood>_<n>.wav`.
+- Transitions: a swish at each scene start and on cuts to story shots, and a deep boom when a place is revealed.
+  Real recordings can stand in: `data/music/sfx/swish.wav` and `boom.wav` (Pixabay, through the HyperFrames sound
+  library) replace the built-in ones of those names.
+- Extra offline voices (`studio/kokoro.py`): Kokoro's four Hindi and four English voices, run through sherpa-onnx.
+  They show at the end of the voice picker when the model folder is there, and automatic casting never picks them.
+  Hindi words are turned into sounds by Devanagari rules (with the dropped short "a"), since the engine only knows
+  English and Chinese words. Slower than the usual voices: about three seconds of work per second of speech.
 - The script writer is given all 47 sets. A general set an older script chose ("station" for a train compartment,
   "ruins" for a haveli) gives way to the place its words name, unless the owner fixed the place in the Location Vault.
 

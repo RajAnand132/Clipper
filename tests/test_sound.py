@@ -67,7 +67,8 @@ spans = [(2.0, 4.0), (6.5, 7.5)]
 words = [{"w": "door?", "s": 3.5, "e": 3.9}]
 ev = sfx.plan_scene(spec, words, lines, spans, k, 9.0, last_scene=True)
 got = [n for _t, n, _g in ev]
-check("walking in on snow makes snowy footsteps", got.count("step_snow") >= 4)
+check("walking in on snow makes snowy footsteps", sum(n.startswith("step_snow") for n in got) >= 4)
+check("a walk is not one step sound repeated", len({n for n in got if n.startswith("step_")}) >= 3)
 check("a jump makes a whoosh and a landing", "whoosh" in got and "thud" in got
       and next(t for t, n, _ in ev if n == "thud") > next(t for t, n, _ in ev if n == "whoosh"))
 check("a kids bounce pops", "pop" in got)
@@ -145,4 +146,62 @@ check("every animal sound is made", all(sfx.effect(n) is not None and float(np.m
        "elephant_trumpet", "crow_caw", "rooster", "frog_croak", "wolf_howl", "snake_hiss", "monkey", "pig_oink", "owl_hoot", "donkey"]))
 check("a narrator saying the dog barked makes it bark", [n for _t, n in sfx.words_to_sfx([{"w": "भौंका", "s": 1.0}])] == ["dog_bark"])
 check("an animal's own noise is not doubled by the word reader", sfx.words_to_sfx([{"w": "भौंक", "s": 1.0, "fx": True}]) == [])
+
+# ---------------------------------------------------------------- the arranged music and modern transitions
+from studio import music  # noqa: E402
+tr = music.compose("upbeat", 1)
+bar = 60 / music.STYLES["upbeat"]["bpm"] * 4
+rms = lambda a, b: float(np.sqrt(np.mean(tr[int(a * bar * music.SR): int(b * bar * music.SR)] ** 2)))   # noqa: E731
+check("the music is an arranged track, not a short loop", len(tr) / music.SR > 40 and not np.isnan(tr).any())
+low = lambda a, b: (lambda seg: np.sum(np.abs(np.fft.rfft(seg))[np.fft.rfftfreq(len(seg), 1 / music.SR) < 150] ** 2) / np.sum(np.abs(np.fft.rfft(seg)) ** 2))(tr[int(a * bar * music.SR): int(b * bar * music.SR)])  # noqa: E731
+check("the drums drop out in the break and come back in the drop", low(16, 20) < 0.1 and low(20, 28) > 0.2)
+check("the low end does not swamp the music", low(20, 28) < 0.6)
+check("the track builds: the drop is fuller than the start", rms(20, 28) > rms(0, 2))
+check("every mood composes", all(len(music.compose(m, 0)) > music.SR * 20 for m in ("calm", "lullaby", "horror", "chiptune")))
+fx_spec = {"duration": 20, "world": {"preset": "village"}, "story": {"fx": []},
+           "shots": [{"kind": "wide", "t0": 0}, {"kind": "landmark", "t0": 6.0}, {"kind": "close", "t0": 9}]}
+names = [(round(t, 2), n) for t, n, _g in sfx.screen_sfx(fx_spec)]
+check("a scene starts with a swish, a place reveal swishes and booms",
+      (0.0, "swish") in names and (5.65, "swish") in names and (6.05, "boom") in names)
+x = sfx.effect("step_grass~2")
+
+
+def peakiness(y):
+    """How much the loudest narrow frequency stands out from its neighbours: a tone (a "ping") stands out."""
+    sp = np.abs(np.fft.rfft(y, 1 << 15))
+    return max(sp[i] / (np.median(sp[max(0, i - 150): i + 150]) + 1e-9) for i in range(10, len(sp) - 200, 3))
+
+
+check("a footstep is soft noise, not a tone (no 'ping')", x is not None and all(peakiness(sfx.effect(f"step_{k}~1")) < 6 for k in ("grass", "wood", "sand", "snow")))
+
+# ---------------------------------------------------------------- the extra offline voices (Kokoro)
+from studio import kokoro, tts  # noqa: E402
+check("Hindi words become their sounds, the short 'a' dropped where Hindi drops it",
+      [kokoro.hindi_sounds(w) for w in ("कमल", "समझना", "धड़कन", "चाँद", "घंटी", "ज़रूर", "क्या")]
+      == ["kˈəməl", "sˈəməʤʰnaː", "dʰˈəɽkən", "ʧˈaː̃d", "ɡʰˈəɳʈiː", "zˈəɾuːɾ", "kjˈaː"])
+check("every Hindi sound is one the model knows",
+      set("".join(kokoro.hindi_sounds(w) for w in "अरे चिंटू देखो आसमान में चाँद कितना बड़ा और चमकीला है ज्ञान संगीत".split()))
+      <= set("kˈəmlsʤʰnaːdɽʧ̃ɡɳʈiːzɾujɪeːtbɔːhɛːpʃʋfqxɣoʊŋɲ"))
+real_dir = kokoro.MODEL_DIR
+kokoro.MODEL_DIR = data / "no-kokoro"
+check("without the model there are no extra voices", tts.list_voices("hi", extras=True) == tts.list_voices("hi"))
+check("a picked offline voice whose model is gone falls back to a voice like it",
+      tts.usable_voice("kokoro:hm_omega") == "hi-IN-MadhurNeural" and tts.usable_voice("kokoro:hf_beta") == "hi-IN-SwaraNeural")
+kokoro.MODEL_DIR = data / "fake-kokoro"
+kokoro.MODEL_DIR.mkdir()
+(kokoro.MODEL_DIR / "model.int8.onnx").write_bytes(b"x")
+(kokoro.MODEL_DIR / "voices.bin").write_bytes(b"x")
+extra = [v["id"] for v in tts.list_voices("hi", extras=True) if v.get("extra")]
+check("with the model, the picker offers the offline Hindi voices, after the usual ones",
+      extra == ["kokoro:hf_alpha", "kokoro:hf_beta", "kokoro:hm_omega", "kokoro:hm_psi"]
+      and not tts.list_voices("hi", extras=True)[0].get("extra"))
+check("automatic casting never picks an offline voice",
+      not any(kokoro.is_kokoro(tts.cast_voice("hi", h, [])["voice_id"]) for h in ("girl", "old man", "bear", "mouse"))
+      and not kokoro.is_kokoro(tts.default_voice_for_lang("hi")))
+check("a picked offline voice is kept", tts.usable_voice("kokoro:hf_alpha") == "kokoro:hf_alpha")
+kokoro.MODEL_DIR = real_dir
+words = kokoro._word_times("अरे चिंटू! देखो, चाँद।", 3.0)
+check("each spoken word gets its own time, in order, inside the line",
+      [w["w"] for w in words] == ["अरे", "चिंटू!", "देखो,", "चाँद।"] and all(a["e"] <= b["s"] for a, b in zip(words, words[1:]))
+      and 2.9 < words[-1]["e"] <= 3.0)
 print("ALL PASS")
