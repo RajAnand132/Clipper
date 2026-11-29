@@ -291,9 +291,17 @@ def plan(cast: list[dict], lines: list[dict], total: float, world: dict, seed: i
     directed: set[int] = set()
     for i, l in enumerate(lines):
         who, d = l["who"], dirs[i]
-        if not (who in by_id and d) or (who in arrivals and l["s"] == arrivals[who]):
+        if not d:
             continue
-        c, t = by_id[who], l["s"]
+        if who not in by_id:
+            c = named(d, None)
+            if not c or not present(c["id"], l["s"]):
+                continue
+        else:
+            if who in arrivals and l["s"] == arrivals[who]:
+                continue
+            c = by_id[who]
+        t = l["s"]
         dur = l["e"] - l["s"]
         others = [o for o in cast if o is not c and present(o["id"], t)]
         near = named(d, c) or (min(others, key=lambda o: math.dist(spot(o, t), spot(c, t))) if others else None)

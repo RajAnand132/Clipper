@@ -134,4 +134,26 @@ if worker.available():
                                      for i, (n, _r, _k) in enumerate(story.PLACES)], "fx": [], "looks": []}}
         ok = ok and b.snapshot(every, 1.5, data / "all_places.jpg")
     check(f"all {len(story.PLACES)} places build and render", ok)
+
+# Color + size modifiers & character-mention reaction shots
+pb = story.find_cues([{"speaker": "Narrator", "text": "गुलाबी केला और बड़ा सुनहरा ताज"}], [(0.0, 4.0)],
+                     [{"w": "गुलाबी", "s": 0.4, "e": 0.8}, {"w": "केला", "s": 0.9, "e": 1.3},
+                      {"w": "बड़ा", "s": 1.8, "e": 2.1}, {"w": "सुनहरा", "s": 2.2, "e": 2.5}, {"w": "ताज", "s": 2.6, "e": 3.0}], 6.0)
+check("pink banana ('गुलाबी केला') gets pink color override",
+      any(c["name"] == "banana" and c.get("color") == 0xff69b4 for c in pb))
+check("big golden crown ('बड़ा सुनहरा ताज') gets scale and gold color",
+      any(c["name"] == "crown" and c.get("color") == 0xf2c14e and c.get("scale") == 1.45 for c in pb))
+
+sc_react = {"setting": "village, morning",
+            "lines": [{"speaker": "Chiku", "text": "What a lovely morning in the village!"},
+                      {"speaker": "Chiku", "text": "Look at Pinky running over there!"},
+                      {"speaker": "Pinky", "text": "I am coming!"}]}
+words_react = [{"w": "lovely", "s": 0.6, "e": 1.0}, {"w": "Look", "s": 4.5, "e": 4.8},
+               {"w": "Pinky", "s": 5.0, "e": 5.4}, {"w": "I", "s": 7.5, "e": 7.8}]
+sp_react = director.build_spec(sc_react, {"default_language": "en", "characters": [{"name": "Chiku"}, {"name": "Pinky"}]},
+                               kids, "en", [(0.4, 2.8), (3.0, 7.2), (7.4, 9.5)], words_react, 10.0, 2, "16:9", "react",
+                               size=(320, 180), fps=12)
+check("mentioning a character inserts a close-up reaction shot",
+      any(s["kind"] == "close" and s.get("target") == "pinky" and 4.5 <= s["t0"] <= 5.5 for s in sp_react["shots"]))
+check("render_style is passed in spec", sp_react.get("render_style") == "toon")
 print("ALL PASS")

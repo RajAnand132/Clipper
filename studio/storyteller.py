@@ -371,13 +371,17 @@ MANDATORY RULES FOR LONG-FORM VIDEO & SCENE LENGTH:
     and the animation plays the real animal sound for them; stage directions go in brackets "(...)" and are not read.
     Stage directions also move the characters: "(अंदर आते हुए)" / "(walks in)" on someone's first line brings them
     in then, "(पास आकर)" steps closer, "(पीछे हटते हुए)" steps back, "(टहलते हुए)" paces, "(X के कंधे पर हाथ रखते
-    हुए)" goes up to X, "(जाते हुए)" on their last line walks them off. Use a few where the story moves.
+    हुए)" goes up to X, "(जाते हुए)" on their last line walks them off. Include 2-4 physical stage directions per scene
+    so characters actively move, approach each other, react, and explore instead of standing still.
     Use the sound effects only where the story needs them (a knock at the door, a car arriving), at most two per scene.
 4g. The animation shows what the lines talk about. Write lines that name concrete things and happenings the viewer
-    can see (falling stars, rain, lightning, fireworks, a rainbow, the moon, birds, butterflies, magic sparkles,
-    wind, a ghost, a car, a bicycle, a ball, a cake, a gift, a box, a treasure chest, a book, a letter, a map, a
-    key, a phone, a clock, a lantern, a candle, a campfire, flowers, an apple, laddoos, honey, ice cream, an egg,
-    an umbrella, a drum, a crown, a kite, balloons, a glowing orb, a bell, a boat, a rocket).
+    can see — including colors or sizes when descriptive (e.g. "गुलाबी केला" / "pink banana", "सुनहरा सेब" / "golden apple"):
+    falling stars, rain, lightning, fireworks, a rainbow, the moon, birds, butterflies, magic sparkles, wind, a ghost,
+    a car, a bicycle, a ball, a cake, a gift, a box, a treasure chest, a book, a letter, a map, a key, a phone, a clock,
+    a lantern, a candle, a campfire, flowers, an apple, a banana, a coconut, laddoos, honey, ice cream, an egg, an
+    umbrella, a drum, a crown, a kite, balloons, a glowing orb, a bell, a boat, a rocket, a monkey, a dog, a cat, an
+    elephant, a parrot, a snake, a horse, a sword, a magic wand, a broom, coins, a rope, a stick, a jewel, a net, a
+    torch, a shield, an arrow.
     A line may also say what to show in "show": [{{"thing": "kite", "how": "enter" or "bubble"}}]; "bubble" puts
     it in a thought bubble (memories, wishes, imagination). At most two per scene.
 5. COMPLETE EPISODIC STORY ARC (DO NOT CUT OFF IN BETWEEN):

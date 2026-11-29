@@ -266,7 +266,8 @@ function buildWorld(scene, w, seed) {
   Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 1, far: 60 });
   scene.add(sun);
   const fill = new THREE.DirectionalLight(0xffffff, w.mood === "night" || w.mood === "dark" ? 0.5 : 0.35); fill.position.set(4, 4, 12); scene.add(fill);
-  const particles = [];
+  const particles = [], trees = [];
+  let sea = null, foam = null;
   const addParticles = (n, colors, kind) => {
     const geo = kind === "snow" ? new THREE.SphereGeometry(0.035, 6, 4) : kind === "firefly" ? new THREE.SphereGeometry(0.03, 6, 4) : new THREE.PlaneGeometry(0.14, 0.1);
     for (let i = 0; i < n; i++) {
@@ -296,6 +297,7 @@ function buildWorld(scene, w, seed) {
       for (let k = 0; k < 4; k++) { const c = sph((0.8 + R() * 0.5) * s, mat(c0, 0.8), (R() - 0.5) * 1.1 * s, (2.6 + R() * 0.9) * s, (R() - 0.5) * 1.0 * s); t.add(c); }
     }
     t.position.set(x, 0, z); t.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); scene.add(t);
+    trees.push({ t, ph: R() * 6.28 });
   };
   const forest = (palette, n = 55, pine = false) => {
     for (let i = 0; i < n; i++) { const x = (R() - 0.5) * 60, z = -5 - R() * 35; if (!keepClear(x, z)) tree(x, z, 0.8 + R() * 0.7, palette, pine); }
@@ -366,8 +368,8 @@ function buildWorld(scene, w, seed) {
     const well = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 0.8, 18), mat(0x9a9488, 0.9)); well.position.set(-5, 0.4, -2.5); well.castShadow = true; scene.add(well);
     tufts(80); flowers(30); addParticles(25, [0xffffff, 0xfff0a0], "leaf");
   } else if (preset === "beach") {
-    const sea = new THREE.Mesh(new THREE.PlaneGeometry(200, 60), mat(0x2fa7d6, 0.25, { metalness: 0.1 })); sea.rotation.x = -Math.PI / 2; sea.position.set(0, 0.03, -38); sea.userData.sea = true; scene.add(sea);
-    const foam = new THREE.Mesh(new THREE.PlaneGeometry(200, 1.2), mat(0xffffff, 0.6)); foam.rotation.x = -Math.PI / 2; foam.position.set(0, 0.04, -8.4); foam.userData.foam = true; scene.add(foam);
+    sea = new THREE.Mesh(new THREE.PlaneGeometry(200, 60), mat(0x2fa7d6, 0.25, { metalness: 0.1 })); sea.rotation.x = -Math.PI / 2; sea.position.set(0, 0.03, -38); sea.userData.sea = true; scene.add(sea);
+    foam = new THREE.Mesh(new THREE.PlaneGeometry(200, 1.2), mat(0xffffff, 0.6)); foam.rotation.x = -Math.PI / 2; foam.position.set(0, 0.04, -8.4); foam.userData.foam = true; scene.add(foam);
     for (const [x, z, s] of [[-8, -3, 1.2], [8.5, -4, 1.1], [-12, 0, 1.0], [12, 1, 1.3]]) {
       const g = new THREE.Group();
       for (let k = 0; k < 6; k++) { const seg = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.6, 10), mat(0x9a6a3a, 0.9)); seg.position.set(k * 0.07, 0.3 + k * 0.55, 0); g.add(seg); }
@@ -412,10 +414,13 @@ function buildWorld(scene, w, seed) {
     for (let i = 0; i < 3; i++) { const pic = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.8), mat([0xf2a23a, 0x6cb648, 0xb57bff][i], 0.6)); pic.position.set(1.5 + i * 1.6, 3.6, -4.97); scene.add(pic); }
   }
   if (!indoor && preset !== "space") buildSky(K, mood);   // clouds, sun or moon, stars (sets.js)
-  return { particles, sun, preset, exp: mood.exp, sky: mood.sky, ground: indoor ? 0x8a7a6a : groundColor, indoor };
+  return { particles, trees, sea, foam, sun, preset, exp: mood.exp, sky: mood.sky, ground: indoor ? 0x8a7a6a : groundColor, indoor };
 }
 
 function updateWorld(world, t) {
+  for (const tr of world.trees || []) tr.t.rotation.z = Math.sin(t * 0.45 + tr.ph) * 0.025;
+  if (world.sea) world.sea.position.y = 0.03 + Math.sin(t * 1.1) * 0.015;
+  if (world.foam) world.foam.position.z = -8.4 + Math.sin(t * 1.1) * 0.35;
   for (const p of world.particles) {
     const d = p.userData;
     if (d.kind === "firefly") {
@@ -449,10 +454,11 @@ window.setup = async (spec) => {
   const cast = {};
   (spec.cast || []).forEach((c, i) => {
     const ch = buildCharacter(c.design || {});
-    const clones = new Map();   // their own copies of the shared materials, with a fine surface
+    const clones = new Map();   // their own copies of the shared materials, with a subtle surface
+    const toonMode = (spec.render_style || "toon") === "toon";
     ch.root.traverse(o => {
       if (!o.isMesh || !o.material || !o.material.isMeshStandardMaterial || o.material.roughness < 0.64) return;
-      if (!clones.has(o.material)) { const m = o.material.clone(); m.bumpMap = weave(); m.bumpScale = 0.9; m.roughness = Math.min(1, m.roughness + 0.08); clones.set(o.material, m); }
+      if (!clones.has(o.material)) { const m = o.material.clone(); if (!toonMode) { m.bumpMap = weave(); m.bumpScale = 0.55; } m.roughness = Math.min(1, m.roughness + 0.08); clones.set(o.material, m); }
       o.material = clones.get(o.material);
     });
     contactShadow(ch.root, 0.95);
@@ -474,7 +480,7 @@ window.setup = async (spec) => {
   const story = buildStory(scene, spec, cast);   // what the narration talks about (story.js)
   const sky = world.sky || ["#9fd3ff", "#cfe8ff", "#e8f4ff"];
   skyLight(renderer, scene, sky[0], sky[1] || sky[0], world.ground || 0x6fae4a);   // light and reflections from the sky
-  const post = makePost(renderer, W, H);
+  const post = makePost(renderer, W, H, spec.render_style || "toon");
   S = { spec, renderer, scene, world, cast, camera, W, H, story, post, look: { focus: 8, aperture: 0 } };
   renderer.render(scene, camera);
   return { ok: true, gpu: (() => { const gl = renderer.getContext(); const x = gl.getExtension("WEBGL_debug_renderer_info"); return x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : ""; })() };
@@ -658,7 +664,8 @@ function placeCamera(t) {
   }
   const story = sh && !(sh.kind in APERTURE);   // a story shot (the sky, a thing, a place): keep it all sharp
   S.look.focus = fp ? cam.position.distanceTo(fp) : 10;
-  S.look.aperture = story || !fp ? 0.06 : APERTURE[sh.kind];
+  const dofScale = (S.spec.render_style || "toon") === "toon" ? 0.0 : 1.0;
+  S.look.aperture = story || !fp ? 0.06 : APERTURE[sh.kind] * dofScale;
   // handheld: a slight, slow drift of aim and a little roll; a touch more on close shots, like a real operator
   const k = sh && sh.kind === "close" ? 1.25 : sh && sh.kind === "establish" ? 0.6 : 1;
   cam.rotateY(wobble(t, 1) * 0.0045 * k); cam.rotateX(wobble(t, 2) * 0.0035 * k); cam.rotateZ(wobble(t, 3) * 0.003 * k);
@@ -715,6 +722,6 @@ window.renderAt = (t) => {
   placeCamera(t);
   if (S.spec.finish === false) S.renderer.render(S.scene, S.camera);   // turned off: the plain render
   else S.post.render(S.scene, S.camera, t, S.look);   // the camera finish (post.js)
-  return S.renderer.domElement.toDataURL("image/jpeg", 0.9);
+  return S.renderer.domElement.toDataURL("image/jpeg", 0.96);
 };
 window.peakcut3dReady = true;

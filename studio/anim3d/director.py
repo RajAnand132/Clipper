@@ -169,6 +169,7 @@ def build_spec(sc: dict, series: dict, fmt: dict, lang: str, spans: list, words:
         "lines": [{"who": l["who"], "s": l["s"], "e": l["e"]} for l in lines],
         "words": spoken, "actions": actions, "emotions": emotions, "shots": shots, "story": story,
         "fov": 36 if aspect == "16:9" else 50,
+        "render_style": fmt.get("render_style", "toon"),
         # the camera finish (depth of field, glow, film grade): PEAKCUT_3D_FINISH=0 turns it off on slow machines
         "finish": os.environ.get("PEAKCUT_3D_FINISH", "1") != "0",
     }
@@ -197,7 +198,34 @@ def _story(sc: dict, cast: list, lines: list, spans: list, words: list, total: f
     """Props, sky effects, looks and cut-in shots for the things the scene's lines talk about."""
     cues = storyfx.find_cues(sc.get("lines", []), spans, words, total)
     props, fx, looks, extra = [], [], [], []
-    if not cues:
+    # character name mentions -> brief close-up reaction shot of the mentioned character
+    mentions = 0
+    for l in lines:
+        if mentions >= 2:
+            break
+        txt = (l.get("text") or "").lower()
+        for c in cast:
+            cname = (c.get("name") or "").strip().lower()
+            if not cname or len(cname) < 2 or c["id"] == l["who"]:
+                continue
+            if re.search(rf"(?<!\w){re.escape(cname)}(?!\w)", txt) and blocking.visible_at(c, l["s"] + 0.3):
+                w_hit = next((w["s"] for w in words if l["s"] - 0.05 <= w["s"] <= l["e"] + 0.05 and cname in w["w"].lower()), None)
+                tm = float(w_hit) if w_hit is not None else l["s"] + 0.4
+                if tm + 1.6 <= total:
+                    host = next((s for s in shots if s["t0"] <= tm < s["t1"]), None)
+                    if host:
+                        rt0, rt1 = round(tm, 3), round(tm + 1.6, 3)
+                        if rt0 - host["t0"] < MIN_SHOT:
+                            rt0, rt1 = host["t0"], round(host["t0"] + 1.6, 3)
+                        if host["t1"] - rt1 < MIN_SHOT:
+                            rt1 = host["t1"]
+                        if rt1 - rt0 >= MIN_SHOT and (rt0 == host["t0"] or rt0 - host["t0"] >= MIN_SHOT) and (rt1 == host["t1"] or host["t1"] - rt1 >= MIN_SHOT):
+                            extra.append({"kind": "close", "t0": rt0, "t1": rt1, "target": c["id"]})
+                            actions.append({"who": c["id"], "type": "look_around" if l["who"] is None else "nod",
+                                            "t0": rt0, "t1": rt1})
+                            mentions += 1
+                            break
+    if not cues and not extra:
         return {"props": [], "fx": [], "looks": []}, shots
     xs = [c["x"] for c in cast] or [0.0]
     cx = sum(xs) / len(xs)
@@ -222,7 +250,7 @@ def _story(sc: dict, cast: list, lines: list, spans: list, words: list, total: f
                 if others:
                     looks.append({"t0": t0 + 0.2, "t1": min(t1, t0 + 2.4), "prop": pid, "who": others})
                 continue
-            big = c["name"] in ("car", "bicycle", "boat", "rocket")
+            big = c["name"] in ("car", "bicycle", "boat", "rocket", "horse", "elephant")
             if who:   # on the outer side of whoever names it, a little in front: never between the characters
                 me = next(x for x in cast if x["id"] == who)
                 out = -1 if me["x"] <= cx else 1
@@ -230,8 +258,13 @@ def _story(sc: dict, cast: list, lines: list, spans: list, words: list, total: f
             else:
                 x = free.pop(0) if free else cx
             how = c["how"]
-            props.append({"id": pid, "name": c["name"], "how": how, "t0": t0, "t1": t1, "x": round(x, 2),
-                          "z": 2.2 if big else 1.6, "who": who})
+            prop_spec = {"id": pid, "name": c["name"], "how": how, "t0": t0, "t1": t1, "x": round(x, 2),
+                         "z": 2.2 if big else 1.6, "who": who}
+            if "color" in c:
+                prop_spec["color"] = c["color"]
+            if "scale" in c:
+                prop_spec["scale"] = c["scale"]
+            props.append(prop_spec)
             show_at = t0 + (0.7 if how == "drive" else 0.15)
             extra.append({"kind": "insert", "t0": show_at, "t1": min(total, show_at + (2.2 if how == "fly" else 1.8)),
                           "target": pid})

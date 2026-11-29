@@ -1,13 +1,13 @@
 # Engineering Plan 14 — Show What Is Said, and Make Scenes Feel Real
 
 > **Plan ID**: `PLAN-14`
-> **Status**: **Proposed**, waiting for "go" (see section 9 for the owner's decisions)
+> **Status**: **Stages agreed** (section 8); models downloaded; waiting for "go" on Stage 1
 > **Builds on**: story visuals (plan 11), sets (plan 12), the 3D engine (plan 09), the blocking planner
 > (`studio/anim3d/blocking.py`)
 > **Modules**: `studio/anim3d/story.py`, `studio/anim3d/director.py`, `studio/anim3d/blocking.py`,
 > `studio/storyteller.py`, `studio/memory.py`, `web/studio3d/story.js`, `web/studio3d/runtime.js`,
 > `web/studio3d/sets.js`, `web/studio3d/parts.js`, `web/index.html`
-> **Estimated effort**: about 3 weeks in five parts. Each part can be used as soon as it is finished.
+> **Estimated effort**: about 4 weeks in six parts. Each part can be used as soon as it is finished.
 
 ---
 
@@ -23,6 +23,8 @@ Jungle Jadoo, episode 1, scene 1:
 | Balu: "…किसी शरारती **बंदर** की करतूत?" ("…the work of some naughty monkey?") | A quick cut to Chiki (the monkey), who shrugs | The camera stays on Balu |
 | Narrator: "हवा के एक झोंके से वे **केले धीरे-धीरे हिलने लगे**…" ("A gust of wind made the bananas sway slowly…") | Wind, leaves and the bananas swaying | Nothing |
 | Chiki, scene 2: "**जमीन पर गुलाबी रंग के छोटे-छोटे निशान**!" ("little pink marks on the ground!") | Pink marks on the ground, the camera tilts down to them | Nothing |
+| Narrator: "चिकी **पेड़ के पास गया**, एक **केला तोड़ा**, उसे **टोकरी में रखा**, फिर एक केला **छीलकर खाने लगा**।" ("Chiki went to the tree, picked a banana, put it in the basket, then peeled one and started eating.") | Chiki walks to the tree, reaches up and picks a banana, walks to the basket and puts it in, then peels one, the skin opening in strips, and eats it bite by bite, each step at its word | Chiki stands still |
+| Chiki, peeling while talking: "(केला छीलते हुए) वाह, कितना मीठा है!" ("(peeling a banana) Wow, how sweet it is!") | Chiki keeps peeling while the lips move, then takes a bite after the line | Only the lips move |
 
 ## 2. What the app does today (checked in the code)
 
@@ -39,6 +41,52 @@ Jungle Jadoo, episode 1, scene 1:
   look around, bounce.
 - **Sets are still.** Trees, grass and water don't move, there's no one in the background, and the surfaces are
   plain colours.
+
+## 2b. Part 0 — The script writer also writes the acting (about 2 days, done first)
+
+The AI already writes every scene, line and narration. Today it only writes **who speaks and what they say**
+(plus an emotion, sound effects and a bare "show: thing"). Everything else is guessed later from the words,
+which is why the videos are mostly talking. Instead, the script writer will write the **acting**, like a real
+animation script, and the engine will carry it out. Reading the words stays as a safety net for older scripts.
+
+**What the script will hold (new fields, filled in by the AI):**
+
+- **For each scene, the setup:** the things in the place at the start, each with its colour, number, size
+  and where it is (for example "bunch of pink bananas ×6, hanging on the big tree"; "wooden basket, empty, on
+  the ground by the tree"), where each character starts, and what they are doing ("Balu sitting on a rock").
+- **For each line, the actions, `"do"`:** who does what, with which thing or person, starting at which word.
+  - Example: `{"who": "Chiki", "act": "walk_to", "target": "big tree", "at": "पेड़"}`, then
+    `{"who": "Chiki", "act": "pick", "thing": "banana", "from": "pink bananas", "at": "तोड़ा"}`, then
+    `{"act": "put_in", "thing": "banana", "target": "basket"}`, then `{"act": "peel"}`, then `{"act": "eat"}`.
+  - Actions can run while the character talks (`"while_talking": true`).
+  - Listeners get actions too (Tinku keeps eating while Balu talks).
+- **For each line, the camera, `"camera"`:** what to look at ("Chiki's hands", "the pink bananas", "everyone's
+  faces") and the kind of shot (wide, close, over the shoulder, low, from above). The automatic camera follows
+  it where it can.
+- **For each line, reactions:** who looks at whom or what, and with what face.
+- **Changes of time and mood:** "night falls", "a gust of wind", "a few days later".
+
+**The AI may only use what the engine can do.**
+- The prompt lists the exact actions, camera shots and ways things move, taken from the engine's own catalogue
+  at the moment the prompt is built. As the engine learns new actions (Parts A, B and D), the script writer can
+  use them straight away.
+- Anything outside that list is turned into the closest action that exists, or dropped and shown in "What's on
+  screen" (Part E).
+
+**The engine checks every action before rendering:**
+- a target that doesn't exist (no basket in the scene) is added to the scene, or the step is dropped;
+- the steps of one character never overlap;
+- each walk has enough time to finish before the next step;
+- a character can't do something while off set.
+
+**You can edit it.** The script approval screen shows the actions under each line in plain words ("Chiki: walks
+to the big tree → picks a banana → puts it in the basket"), and you can change or remove them before
+production.
+
+**This needs Parts A to D.** Writing "Chiki peels the banana" only helps once the engine can peel a banana, so
+Part 0 and the engine work go together: Part 0 decides what happens, and Parts A to D make it possible to show.
+On its own, Part 0 already improves things the engine can do today: walking to a place, pointing, waving,
+jumping, looking at someone, emotions, camera choices, and the 43 things it can already show.
 
 ## 3. Part A — Any thing that is named, shown properly (about 5 days)
 
@@ -75,7 +123,7 @@ scenes in the same place. It only comes in with its entrance (drop, roll, drive,
 - "खा लिया" (ate it) has it bitten, getting smaller until it's gone.
 - "टूट गया" (broke) breaks it into pieces.
 
-## 4. Part B — The narrator's words, acted out (about 4 days)
+## 4. Part B — The narrator's words, acted out (about 7 days)
 
 **B1. Narration shots.** While the narrator speaks, the camera shows what is being described: a slow push in on
 the thing, a wide shot of the place, or the characters doing what is told. A narrator line never cuts to a
@@ -90,6 +138,39 @@ English):
 "तीनों दोस्त हैरान होकर देखने लगे" ("the three friends looked on in surprise") gives everyone a look at the
 bananas and a surprised face. "चिकी पेड़ पर चढ़ गया" ("Chiki climbed the tree") has Chiki climb the nearest
 tree.
+
+**B2b. Chains of actions with things, step by step.** When the narrator (or a stage direction) tells what a
+character does, one step after another, each step happens on screen at its word, in order. The character
+really goes to the thing, and their hands really use it:
+
+| Step in the words | What you see |
+|---|---|
+| "पेड़ के पास गया / गई" (went to the tree), "टोकरी की ओर" (towards the basket) | Walks to **that** tree or basket in the set, the nearest one if there are several, and turns to face it. The walk is timed so the next step starts at its word. |
+| "केला तोड़ा" (picked a banana) | Reaches up, the banana comes off the bunch on the tree, and it is now in the hand (there is one fewer on the tree). |
+| "उठाया" (picked up), "पकड़ा" (held) | Bends or reaches down and the thing is in the hand. |
+| "टोकरी / ट्रे में रखा" (put it in the basket / tray) | Carries it there, puts it in, and it stays in the basket or tray. |
+| "दिया" (gave it to someone) | Walks to the other character and hands it over; the other character now holds it. |
+| "छीला" (peeled) | Both hands on the banana; the skin opens in strips over about 1.5 s. |
+| "खाया / खाने लगा" (ate / started eating) | Bites: the thing gets shorter with each bite, with chewing, and a crunch or munch sound. |
+| "फेंका" (threw) | Throws it in an arc; it lands and stays where it fell. |
+| "खोला / बंद किया" (opened / closed) | A box lid, door or book opens or closes. |
+| "पानी डाला" (poured water), "हिलाया" (shook), "धकेला" (pushed) | Those motions, and the thing reacts. |
+
+- **Order and timing.** Steps follow the order of the words. If a step's word comes before the walk can
+  finish, the walk is quicker. If the narration is fast, the steps are spread over the next line too, so
+  nothing is skipped.
+- **What the camera does.** It follows the walk wide, cuts close for the hands (picking, peeling, eating), and
+  comes back for the faces.
+- **Things know what can be done with them.** The Prop Vault notes, for each thing, whether it can be picked
+  from somewhere (a banana from its bunch), peeled, eaten, opened, poured, or put in or on something.
+- **Hands.** Characters get proper hand poses for holding, pinching, carrying with two hands and giving. Today
+  they can only hold a thing with a fixed grip.
+
+**B2c. Doing something while talking.** A stage direction such as "(केला छीलते हुए)" ("peeling a banana") or
+"(टोकरी उठाकर)" ("picking up the basket"), or a `"do"` on the line, makes the character keep doing it while
+they speak. The body and hands do the action and the face does the lip-sync and the expression, at the same
+time. Unfinished steps carry on after the line ("…then takes a bite"). Listeners can do things too: someone
+can keep eating while someone else talks.
 
 **B3. Time and mood from the narration.**
 - "रात हो गई" (night fell) fades the light to night.
@@ -161,27 +242,129 @@ furniture, vehicles and animals, kept inside the app so they work offline.
   - the bananas are pink and hang on the tree;
   - the narrator's line has everyone looking at them;
   - "बंदर" cuts to Chiki;
-  - the marks are on the ground.
+  - the marks are on the ground;
+  - Chiki walks to the tree, picks a banana (one fewer on the tree), puts it in the basket (it stays there),
+    and peels and eats one, each step at its word and in order;
+  - "(केला छीलते हुए)" keeps the peeling going while Chiki talks.
 - **Still frames are rendered and checked** for each of these.
 
-## 8. Cost and order
+## 7b. Problems found in the check of 29 November (fixed in Stage 1)
+
+| # | What you see | Why (checked in the code and in your episodes) |
+|---|---|---|
+| 1 | Every character "dances" | When a scene's last line is happy or excited, **everyone jumps with arms up, over and over, until the scene ends**: 39 of 84 scenes. Happy lines with "!" or "वाह" also make the speaker bounce. |
+| 2 | Narration looks wrong | 101 of 390 lines are narration. They get a wide shot of everyone standing, with half the cast looking around and the other half in a "thinking" pose. |
+| 3 | "नीली चमक" (blue sparkle) shows white | Colour words only work on things, not on effects (sparkles, light, glow, smoke). Glowing things aren't recoloured at all. "नीली रोशनी" (blue light) appears 25 times and is always white. Recolouring also paints a thing's stalk or eyes. |
+| 4 | The pink bananas aren't pink | The script's own request said "banana" without the colour. It is handled first, so the spoken "गुलाबी केले" (pink bananas) is skipped as a repeat, and its colour with it. |
+| 5 | Naming a character doesn't move the camera (Hindi) | Names are stored as "Chiki" but the lines say "चिकी": 0 matches. |
+| 6 | "बंदर" (monkey) adds a second monkey | A cast member's animal kind isn't matched, so a new animal appears next to Chiki (the same for dog, cat, elephant, parrot). |
+| 7 | The music is the same in every episode | 4 versions per mood. The version is picked from the **series name**, so every episode gets the same track. Kids scenes are mostly "upbeat". The script can't say what the music should be like. |
+| 8 | The same place for every scene | The **script writer puts the whole episode in one place** ("jungle" ×4, "clouds" ×4, "train_interior" ×4). Some places don't exist at all: a futuristic city, a sky or cloud world, an airport, an aeroplane, a ship, a mall, an office tower. |
+| 9 | Kids shows lost the real-video finish | A newer change switches kids formats to a "toon" look: no background blur, no grain, no cloth texture. |
+
+## 8. Final stages (agreed 29 November)
+
+**Agreed:**
+- The free CC0 3D model packs are downloaded.
+- **Old episodes are not made again.** Everything here applies to **new series and new episodes**; old episodes
+  stay exactly as they are until you choose to remake them later.
+
+Each stage ends with:
+- the tests;
+- a short preview render of a test scene, so you can see and hear the result;
+- your review before the next stage.
+
+### Stage 1 — Fix what is wrong today (about 2 days)
+1. **No more dancing.** At most one short celebration, by one or two characters, once, and fewer bounces.
+   Listeners stay calm and natural.
+2. **Narration shows what it describes:** the place, the thing being talked about and slow camera moves, never
+   a wide shot of people posing.
+3. **Colour everywhere:** colour words also apply to sparkles, light, glow, smoke, fire and magic. Glowing
+   things take the colour, and stalks, eyes and other details keep theirs.
+4. **Script requests keep the colour and size** said in the line.
+5. **Names in Hindi and by kind:** "चिकी" and "बंदर" both mean Chiki. The camera goes to Chiki, and no duplicate
+   animal appears.
+6. **Music that fits each episode:**
+   - more versions per mood, chosen per episode and per scene;
+   - the script writer picks each scene's music (chase, mystery, sad, celebration, festival, travel);
+   - no track repeats within an episode.
+7. **Places that change with the story:** the script writer moves each episode through **3–5 different places**
+   that fit the story.
+8. **The look:** a per-series choice, **Real** (the film finish) or **Toon**, with Real as the default for new
+   series.
+
+### Stage 2 — The model library (about 3 days)
+1. **Unpack the downloaded packs** (Kenney, CC0) into a library in the data folder, with a list of every model:
+   name, kind (tree, building, vehicle, furniture, food...), size and tags in English and Hindi.
+2. **The 3D engine loads real models** (the GLTF loader for the vendored Three.js r160). Anything without a model
+   is still built from shapes, as today, so nothing breaks offline or when a model is missing.
+3. **Existing places get real models** for trees, rocks, houses, shops, street lights, vehicles and furniture.
+4. **New places:**
+   - a futuristic, high-tech city;
+   - a sky or cloud world;
+   - an airport and the inside of an aeroplane;
+   - a ship's deck;
+   - a mall and a modern market;
+   - an office tower;
+   - a castle town and a pirate cove, from the packs.
+
+### Stage 3 — The script writes the acting (Part 0, about 2 days)
+- **For each scene:** the setup (things with colour, number and place; where characters start), and the place
+  and music.
+- **For each line:** actions (`"do"`), camera and reactions.
+- **Limits:** only actions the engine can do. Every action is checked before rendering, and you can see and edit
+  them on the script approval screen.
+
+### Stage 4 — Any thing, kept in place; the camera goes to who is named (Parts A + C, about 5 days)
+- **Prop Vault:** a library model first, then a built-in recipe, then an AI design from shapes. Each thing keeps
+  its colour, number and size.
+- **Things are placed:** hanging on a tree, on the ground, in a hand or in a basket, and they stay there.
+- **Mentions:** naming a character cuts to them, "everyone" gives a group shot, and reaction shots follow
+  surprising lines.
+
+### Stage 5 — Actions with things and hands (Part B, about 7 days)
+- **Actions:** walk to, pick, pick up, carry, put in, give, peel, eat, throw, open, pour, push, climb, sit,
+  sleep, hide, fall, clap, hug.
+- **Doing while talking.**
+- **The narrator's actions are acted out, step by step at their words.**
+- **Time and mood changes:** night falls, morning, "a few days later", "suddenly".
+
+### Stage 6 — Living, real-looking scenes (Part D, about 4 days with the library)
+- **Wind:** grass, leaves and water move.
+- **Background people and animals** go about their day (villagers, shopkeepers, traffic, birds).
+- **Light:** golden hour, rays through trees, lanterns at night.
+- **Character life:** tails, ears and clothes move, eyes follow the speaker, they blink and breathe.
+
+### Stage 7 — The check, and a full new episode (Part E, about 2 days)
+- **"What's on screen":** for each scene, everything mentioned, marked as shown or not shown, with the reason.
+- **A brand-new test series and episode** made from start to finish to try everything together. Old episodes are
+  not touched.
+
+**Total: about 4 weeks.** Each stage works on its own as soon as it is finished.
+
+## 8b. Cost and order (the parts, for reference)
 
 | Part | What it fixes | Effort | Effect on render time |
 |---|---|---|---|
+| **0** The script writer writes the acting (setup, actions, camera, reactions), checked by the engine and editable before production | "We have every scene written, but only talking is shown" | ~2 days | None |
 | **A** Any thing, with colour, place and behaviour | "Pink bananas aren't shown" | ~5 days | Small |
 | **C** The camera goes to who or what is named | "The monkey is mentioned but not shown" | ~2 days | None |
-| **B** The narrator's words acted out | "The narration only shows talking" | ~4 days | Small |
+| **B** The narrator's words acted out, chains of actions with things (go to the tree, pick, put in the tray, peel, eat), actions while talking | "The narration only shows talking; what a character does isn't visible" | ~7 days | Small |
 | **D** A living, detailed set | "It doesn't look real" | ~6 days | About +10–20% |
 | **E** The "What's on screen" check | Being able to see what's missing | ~1 day | None |
 
-Recommended order: **A and C first** (they fix exactly what was reported), then **B**, then **D**. **E** is
-built alongside each of them.
+Recommended order: **Part 0 first** (the script carries the acting), then **A and C** (things and the camera),
+then **B** (action chains and hands), then **D** (a living set). **E** is built alongside each of them.
+Reading the words (sections 3–5) stays as the safety net for older scripts and for anything the script writer
+leaves out.
 
 ## 9. Decisions for the owner
 
-1. **Order:** A + C first, then B, then D (recommended)? Or another order?
-2. **Free CC0 3D models (D6):** download them (a few hundred MB, one time), or keep everything made by the app?
-3. **Narration cards:** for lines that can't be shown, such as a feeling or the moral at the end, add a short
+1. **Order:** the stages in section 8. (Proposed. Say if you want another order.)
+2. **Free CC0 3D models (D6):** **decided: downloaded.** No old episodes are remade.
+3. **The look for kids shows:** Real (the film finish) as the default for new series, with Toon as a per-series
+   choice? (Proposed.)
+4. **Narration cards:** for lines that can't be shown, such as a feeling or the moral at the end, add a short
    illustrated card with text on screen? Or never put text on screen?
-4. **Background people and animals (D2):** on for every scene, or only for busy places (bazaar, village,
+5. **Background people and animals (D2):** on for every scene, or only for busy places (bazaar, village,
    station)?

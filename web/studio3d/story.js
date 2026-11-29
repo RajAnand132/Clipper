@@ -151,6 +151,152 @@ export const PROPS = {
       mesh(new THREE.SphereGeometry(0.09, 8, 6), B(0x111111), 0, 1.25, 0.38));
     return { g, size: 1.8 };
   },
+  banana() {
+    const m = M(0xf7d02c, 0.45);
+    const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(-0.32, 0.22, 0), new THREE.Vector3(0, 0.08, 0), new THREE.Vector3(0.32, 0.28, 0)]);
+    const body = mesh(new THREE.TubeGeometry(curve, 14, 0.09, 10, false), m, 0, 0.15, 0);
+    const tip = mesh(new THREE.ConeGeometry(0.04, 0.12, 8), M(0x5a3a22, 0.8), 0.35, 0.46, 0); tip.rotation.z = -0.6;
+    return { g: grp(body, tip), size: 0.7 };
+  },
+  coconut() {
+    const g = grp(mesh(new THREE.SphereGeometry(0.32, 18, 14), M(0x6b4423, 0.85), 0, 0.32, 0));
+    for (const [x, y] of [[-0.08, 0.42], [0.08, 0.42], [0, 0.32]]) g.add(mesh(new THREE.SphereGeometry(0.035, 6, 6), M(0x2a180e), x, y, 0.29));
+    return { g, size: 0.7 };
+  },
+  monkey() {
+    const fur = M(0x8a5228, 0.75), face = M(0xe8be96, 0.65);
+    const g = grp(mesh(new THREE.SphereGeometry(0.32, 16, 12), fur, 0, 0.48, 0),
+      mesh(new THREE.SphereGeometry(0.26, 16, 12), fur, 0, 0.96, 0.04),
+      mesh(new THREE.SphereGeometry(0.18, 14, 10), face, 0, 0.92, 0.18));
+    for (const s of [-1, 1]) {
+      g.add(mesh(new THREE.SphereGeometry(0.09, 10, 8), face, s * 0.26, 0.98, 0.02));
+      g.add(mesh(new THREE.SphereGeometry(0.035, 6, 6), B(0x111111), s * 0.08, 0.98, 0.34));
+      g.add(mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.32, 8), fur, s * 0.14, 0.16, 0));
+    }
+    const tail = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0.35, -0.25), new THREE.Vector3(0, 0.75, -0.5), new THREE.Vector3(0.15, 1.05, -0.35)]);
+    g.add(mesh(new THREE.TubeGeometry(tail, 12, 0.04, 8, false), fur));
+    return { g, size: 1.2 };
+  },
+  dog() {
+    const fur = M(0xc68642, 0.75), dark = M(0x3a2414, 0.6);
+    const body = mesh(new THREE.CapsuleGeometry(0.24, 0.5, 6, 12), fur, 0, 0.45, 0); body.rotation.x = Math.PI / 2;
+    const g = grp(body, mesh(new THREE.SphereGeometry(0.24, 16, 12), fur, 0, 0.72, 0.38),
+      mesh(new THREE.SphereGeometry(0.12, 10, 8), fur, 0, 0.66, 0.58),
+      mesh(new THREE.SphereGeometry(0.05, 8, 6), B(0x111111), 0, 0.7, 0.69));
+    for (const s of [-1, 1]) {
+      g.add(mesh(new THREE.BoxGeometry(0.07, 0.22, 0.12), dark, s * 0.2, 0.66, 0.35));
+      g.add(mesh(new THREE.SphereGeometry(0.035, 6, 6), B(0x111111), s * 0.09, 0.78, 0.59));
+      for (const z of [-0.22, 0.22]) g.add(mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.34, 8), fur, s * 0.14, 0.17, z));
+    }
+    g.add(mesh(new THREE.CylinderGeometry(0.035, 0.05, 0.3, 8), fur, 0, 0.62, -0.45)).rotation.x = -0.7;
+    return { g, size: 1.0 };
+  },
+  cat() {
+    const fur = M(0xf2a23a, 0.7);
+    const body = mesh(new THREE.CapsuleGeometry(0.2, 0.42, 6, 12), fur, 0, 0.38, 0); body.rotation.x = Math.PI / 2;
+    const g = grp(body, mesh(new THREE.SphereGeometry(0.21, 16, 12), fur, 0, 0.62, 0.32),
+      mesh(new THREE.SphereGeometry(0.04, 6, 6), M(0xff8fa3), 0, 0.58, 0.52));
+    for (const s of [-1, 1]) {
+      g.add(mesh(new THREE.ConeGeometry(0.08, 0.18, 6), fur, s * 0.13, 0.84, 0.3));
+      g.add(mesh(new THREE.SphereGeometry(0.035, 6, 6), B(0x2ecc71), s * 0.08, 0.66, 0.5));
+      for (const z of [-0.18, 0.18]) g.add(mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.28, 8), fur, s * 0.11, 0.14, z));
+    }
+    return { g, size: 0.85 };
+  },
+  elephant() {
+    const sk = M(0x7c8691, 0.8);
+    const body = mesh(new THREE.SphereGeometry(0.75, 18, 14), sk, 0, 1.05, 0); body.scale.set(0.9, 0.9, 1.25);
+    const head = mesh(new THREE.SphereGeometry(0.52, 18, 14), sk, 0, 1.35, 0.85);
+    const trunk = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 1.2, 1.3), new THREE.Vector3(0, 0.75, 1.55), new THREE.Vector3(0, 0.55, 1.35)]);
+    const g = grp(body, head, mesh(new THREE.TubeGeometry(trunk, 12, 0.11, 8, false), sk));
+    for (const s of [-1, 1]) {
+      g.add(mesh(new THREE.BoxGeometry(0.08, 0.65, 0.5), sk, s * 0.55, 1.4, 0.75));
+      g.add(mesh(new THREE.ConeGeometry(0.05, 0.35, 8), M(0xfdf6e3), s * 0.2, 1.08, 1.35)).rotation.x = 1.1;
+      for (const z of [-0.45, 0.45]) g.add(mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.7, 10), sk, s * 0.36, 0.35, z));
+    }
+    return { g, size: 2.0 };
+  },
+  parrot() {
+    const gr = M(0x2ecc71, 0.55), g = grp(mesh(new THREE.SphereGeometry(0.22, 14, 10), gr, 0, 0.45, 0),
+      mesh(new THREE.SphereGeometry(0.15, 14, 10), gr, 0, 0.72, 0.08),
+      mesh(new THREE.ConeGeometry(0.06, 0.16, 8), M(0xe74c3c), 0, 0.7, 0.25).rotateX(1.3));
+    for (const s of [-1, 1]) g.add(mesh(new THREE.BoxGeometry(0.32, 0.04, 0.18), M(0x27ae60), s * 0.24, 0.48, 0));
+    return { g, size: 0.9 };
+  },
+  snake() {
+    const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(-0.6, 0.06, 0), new THREE.Vector3(-0.2, 0.06, 0.3), new THREE.Vector3(0.2, 0.06, -0.25), new THREE.Vector3(0.55, 0.35, 0.1)]);
+    const g = grp(mesh(new THREE.TubeGeometry(curve, 24, 0.07, 10, false), M(0x3f9a3a, 0.55)),
+      mesh(new THREE.SphereGeometry(0.1, 12, 8), M(0x3f9a3a, 0.55), 0.58, 0.38, 0.12),
+      mesh(new THREE.SphereGeometry(0.025, 6, 6), B(0xffd23f), 0.64, 0.42, 0.06),
+      mesh(new THREE.SphereGeometry(0.025, 6, 6), B(0xffd23f), 0.64, 0.42, 0.18));
+    return { g, size: 0.8 };
+  },
+  horse() {
+    const br = M(0x8a4b24, 0.65), mk = M(0x3a2010, 0.8);
+    const body = mesh(new THREE.CapsuleGeometry(0.32, 0.9, 6, 12), br, 0, 0.95, 0); body.rotation.x = Math.PI / 2;
+    const neck = mesh(new THREE.CylinderGeometry(0.15, 0.22, 0.65, 10), br, 0, 1.35, 0.52); neck.rotation.x = 0.45;
+    const head = mesh(new THREE.BoxGeometry(0.24, 0.26, 0.52), br, 0, 1.62, 0.78); head.rotation.x = 0.35;
+    const g = grp(body, neck, head, mesh(new THREE.CylinderGeometry(0.06, 0.09, 0.6, 8), mk, 0, 0.85, -0.7));
+    for (const s of [-1, 1]) for (const z of [-0.4, 0.4]) g.add(mesh(new THREE.CylinderGeometry(0.07, 0.06, 0.78, 8), br, s * 0.18, 0.39, z));
+    return { g, size: 1.8 };
+  },
+  sword() {
+    const m = M(0xd8e0e8, 0.2, { metalness: 0.85 }), gd = M(0xf2c14e, 0.3, { metalness: 0.7 });
+    return { g: grp(mesh(new THREE.BoxGeometry(0.1, 1.1, 0.03), m, 0, 0.85, 0),
+      mesh(new THREE.ConeGeometry(0.07, 0.22, 4), m, 0, 1.5, 0),
+      mesh(new THREE.BoxGeometry(0.42, 0.07, 0.09), gd, 0, 0.3, 0),
+      mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.26, 8), M(0x5a3a22), 0, 0.14, 0)), size: 1.5 };
+  },
+  wand() {
+    const g = grp(mesh(new THREE.CylinderGeometry(0.025, 0.04, 0.9, 8), M(0x6b4423, 0.6), 0, 0.45, 0),
+      mesh(new THREE.OctahedronGeometry(0.14), B(0xffe066), 0, 0.96, 0));
+    const l = new THREE.PointLight(0xffe066, 2, 4); l.position.y = 0.96; g.add(l);
+    return { g, size: 1.0, light: l };
+  },
+  broom() {
+    return { g: grp(mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.3, 8), M(0x8a5a2b, 0.7), 0, 0.75, 0),
+      mesh(new THREE.ConeGeometry(0.22, 0.45, 12), M(0xd9b45a, 0.85), 0, 0.22, 0)), size: 1.3 };
+  },
+  coin() {
+    const m = M(0xf2c14e, 0.2, { metalness: 0.85 }), g = new THREE.Group();
+    for (const [x, y, z] of [[0, 0.04, 0], [-0.24, 0.04, 0.14], [0.22, 0.04, -0.12], [0.04, 0.12, 0.02]]) {
+      g.add(mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.06, 18), m, x, y, z));
+    }
+    return { g, size: 0.6 };
+  },
+  rope() {
+    const m = M(0xc8a468, 0.9), g = new THREE.Group();
+    for (let k = 0; k < 4; k++) { const t = mesh(new THREE.TorusGeometry(0.32 - k * 0.02, 0.045, 8, 22), m, 0, 0.05 + k * 0.07, 0); t.rotation.x = Math.PI / 2; g.add(t); }
+    return { g, size: 0.7 };
+  },
+  stick() { return { g: grp(mesh(new THREE.CylinderGeometry(0.04, 0.055, 1.3, 10), M(0x6e4224, 0.85), 0, 0.65, 0)), size: 1.3 }; },
+  jewel() {
+    const g = grp(mesh(new THREE.OctahedronGeometry(0.28), M(0x5ae0ff, 0.1, { metalness: 0.3, emissive: 0x2a88cc, emissiveIntensity: 0.4 }), 0, 0.3, 0));
+    const l = new THREE.PointLight(0x5ae0ff, 2.5, 4); l.position.y = 0.3; g.add(l);
+    return { g, size: 0.7, light: l };
+  },
+  net() {
+    const rim = mesh(new THREE.TorusGeometry(0.3, 0.025, 8, 20), M(0x5a3a22), 0, 1.1, 0); rim.rotation.x = Math.PI / 2;
+    return { g: grp(mesh(new THREE.CylinderGeometry(0.025, 0.03, 1.1, 8), M(0x8a5a2b), 0, 0.55, 0.3), rim,
+      mesh(new THREE.ConeGeometry(0.29, 0.45, 16, 1, true), M(0xffffff, 0.8, { transparent: true, opacity: 0.55, side: THREE.DoubleSide }), 0, 0.88, 0).rotateX(Math.PI)), size: 1.3 };
+  },
+  torch() {
+    const g = grp(mesh(new THREE.CylinderGeometry(0.05, 0.04, 1.1, 10), M(0x6b4423, 0.85), 0, 0.55, 0),
+      mesh(new THREE.ConeGeometry(0.14, 0.35, 10), B(0xff9a2e), 0, 1.25, 0));
+    const l = new THREE.PointLight(0xff9a2e, 3.5, 7); l.position.y = 1.3; g.add(l);
+    return { g, size: 1.4, light: l, flames: [g.children[1]] };
+  },
+  shield() {
+    const s = mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.08, 20), M(0xc0392b, 0.45), 0, 0.5, 0); s.rotation.x = Math.PI / 2;
+    const b = mesh(new THREE.SphereGeometry(0.14, 12, 8), M(0xf2c14e, 0.25, { metalness: 0.7 }), 0, 0.5, 0.05);
+    return { g: grp(s, b), size: 0.9 };
+  },
+  arrow() {
+    const g = grp(mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.9, 8), M(0x6b4423), 0, 0.45, 0),
+      mesh(new THREE.ConeGeometry(0.06, 0.18, 6), M(0xc0c8d0, 0.3, { metalness: 0.7 }), 0, 0.98, 0),
+      mesh(new THREE.BoxGeometry(0.14, 0.16, 0.01), M(0xe74c3c), 0, 0.1, 0));
+    return { g, size: 1.0 };
+  },
 };
 
 
@@ -394,6 +540,18 @@ function updateFx(fx, t, story) {
   }
 }
 
+function tintProp(g, hex) {
+  const c = new THREE.Color(hex);
+  g.traverse(o => {
+    if (!o.isMesh || !o.material || o.material.isMeshBasicMaterial) return;
+    const old = o.material.color;
+    // keep very dark details (eyes, tires, stems) untouched when tinting
+    if (old && old.r < 0.12 && old.g < 0.12 && old.b < 0.12) return;
+    o.material = o.material.clone();
+    o.material.color.copy(c);
+  });
+}
+
 // ====================================================================== the story of a scene
 export function buildStory(scene, spec, cast) {
   const st = spec.story || {}, R = rng((spec.seed || 1) + 991);
@@ -401,6 +559,7 @@ export function buildStory(scene, spec, cast) {
   for (const p of st.props || []) try {   // one thing that fails to build is left out; the scene still renders
     const make = PROPS[p.name] || PROPS.orb, built = make();
     const g = built.g; g.visible = false;
+    if (p.color != null) tintProp(g, p.color);
     let holder = g;
     if (p.how === "bubble") {   // the thing, small, inside a thought bubble over the speaker
       holder = new THREE.Group(); const cloud = bubbleCloud(); holder.add(cloud);
@@ -440,7 +599,7 @@ export function updateStory(story, t) {
     else if (p.how === "far") { const u = backOut(dt / 0.9); g.visible = true; g.position.set(x, 0, z); g.scale.set(FAR, FAR * Math.max(0.001, u), FAR);
       if (b.light) b.light.intensity = 0; continue; }   // a place over there rises into view and stays
     else if (p.how === "fly") { s = backOut(dt / 0.4); const up = Math.max(0, dt - 0.5); y = Math.min(9, up * up * 0.9 + up * 1.2); x = p.x + Math.sin(t * 1.2) * 0.4 * clamp01(up); if (p.name === "kite") { y += 0.8; g.rotation.z = Math.sin(t * 2) * 0.25; } }
-    g.visible = true; g.position.set(x, y, z); g.scale.setScalar(Math.max(0.001, s));
+    g.visible = true; g.position.set(x, y, z); g.scale.setScalar(Math.max(0.001, s * (p.scale || 1)));
     if (b.light) b.light.intensity = (b.light.userData.base ??= b.light.intensity) * (0.8 + 0.25 * Math.sin(t * 17) * Math.sin(t * 7.3));
     if (b.flames) b.flames.forEach((f, i) => { f.scale.set(1, 0.85 + 0.25 * Math.sin(t * (11 + i * 3) + i), 1); });
     if (b.glow) b.glow.scale.setScalar(1 + 0.15 * Math.sin(t * 4));

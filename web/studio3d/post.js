@@ -89,8 +89,9 @@ function quadPass(fs, uniforms) {
   return { scene: s, mat: m };
 }
 
-export function makePost(renderer, W, H) {
-  const main = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 2 });
+export function makePost(renderer, W, H, style = "cinematic") {
+  const toon = style === "toon";
+  const main = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4 });
   main.depthTexture = new THREE.DepthTexture(W, H);
   const bw = Math.max(64, Math.round(W / 4)), bh = Math.max(36, Math.round(H / 4));
   const a = new THREE.WebGLRenderTarget(bw, bh, { type: THREE.HalfFloatType });
@@ -102,7 +103,7 @@ export function makePost(renderer, W, H) {
     tColor: { value: main.texture }, tDepth: { value: main.depthTexture }, tBloom: { value: a.texture },
     uPx: { value: new THREE.Vector2(1 / W, 1 / H) }, uNear: { value: 0.1 }, uFar: { value: 300 },
     uFocus: { value: 8 }, uAperture: { value: 0 }, uMaxBlur: { value: 14 * H / 1080 }, uExposure: { value: 1 },
-    uBloom: { value: 0.24 }, uTime: { value: 0 }, uGrain: { value: 0.035 }, uVignette: { value: 0.32 },
+    uBloom: { value: toon ? 0.04 : 0.28 }, uTime: { value: 0 }, uGrain: { value: toon ? 0.0 : 0.035 }, uVignette: { value: toon ? 0.08 : 0.32 },
     uShadowTint: { value: new THREE.Vector3(0.95, 0.99, 1.06) }, uLightTint: { value: new THREE.Vector3(1.04, 1.0, 0.95) },
   });
   return {

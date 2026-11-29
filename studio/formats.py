@@ -55,9 +55,11 @@ def _f(id, name, emoji, category, dimension, description, *, style, negative="",
        moves=_MOVES_GENTLE, shot_sec=5.0, transition="fade", narrator=_NARR_WARM, rate="+0%", pitch="+0Hz",
        music="calm", ambience="", music_db=-12, caption="b-hormozi", caption_pos=0.89, narration="mixed",
        tone="", structure=None, pitch_types=None, audience="general", aspect="16:9", scene_sec=40,
-       examples=""):
+       examples="", render_style=None):
+    rs = render_style or ("cinematic" if any(k in id for k in ("horror", "noir", "scifi", "thriller", "drama", "cyber", "mystery", "cine")) else "toon")
     return {
         "id": id, "name": name, "emoji": emoji, "category": category, "dimension": dimension,
+        "render_style": rs,
         "description": description, "audience": audience, "aspect_ratio": aspect, "examples": examples,
         "visual": {"style": style, "negative": negative or "text, watermark, logo, signature, blurry, deformed, extra limbs"},
         "motion": {"moves": list(moves), "shot_sec": shot_sec, "transition": transition},

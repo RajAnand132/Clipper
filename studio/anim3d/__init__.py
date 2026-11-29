@@ -69,6 +69,7 @@ def portrait(character: dict, fmt: dict, out_jpg: Path) -> bool:
     """A close-up picture of a character's 3D design, for the Character Vault card."""
     d = characters.design_for(character, fmt)
     spec = {"w": 1024, "h": 1024, "fps": 30, "duration": 1, "seed": 5, "fov": 30,
+            "render_style": fmt.get("render_style", "toon"),
             "world": {"preset": "forest_green", "mood": "day"},
             "cast": [{"id": "c", "name": character.get("name", ""), "design": d, "x": 0, "z": 0, "yaw": 0}],
             "lines": [], "words": [], "actions": [], "emotions": [{"who": "c", "t0": 0, "t1": 5, "emo": "happy"}],

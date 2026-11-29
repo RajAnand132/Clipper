@@ -595,3 +595,242 @@ Market: {MARKETS.get(market, market)}.
         return {"error": "Google says the Gemini free tier is not available for this key's project: set up billing at "
                          "aistudio.google.com/billing, or use another AI service on the AI page."}
     return {"error": ai.explain(last) if last is not None else "The AI could not read this idea right now; try again in a minute"}
+
+
+LOCATION_SCHEMA = {
+    "type": "ARRAY",
+    "items": {
+        "type": "OBJECT",
+        "properties": {
+            "name": {"type": "STRING"},
+            "kit": {"type": "STRING"},
+            "era": {"type": "STRING"},
+            "culture": {"type": "STRING"},
+            "landmarks": {"type": "ARRAY", "items": {"type": "STRING"}},
+            "description": {"type": "STRING"},
+        },
+        "required": ["name", "kit", "era", "culture"],
+    },
+}
+
+
+def suggest_locations(series: dict, hint: str = "", count: int = 3, lang_override: str = "") -> dict:
+    """Suggest 3D set locations for this series (from a user description or the series theme).
+    Returns {"locations": [...], "source": "ai" | "builtin"}."""
+    from studio.anim3d import sets as _sets
+    fmt = formats.resolve(series)
+    lang = (lang_override or series.get("default_language") or "en").lower()
+    have = [str(l.get("name") or "") for l in (series.get("locations") or [])]
+    kits_str = ", ".join(_sets.KITS)
+    count = max(1, min(int(count or 3), 5))
+    if ai.ready():
+        prompt = f"""You design 3D recurring locations (sets) for the animated series "{series.get('title', '')}" ({fmt['name']}, {fmt['category']}).
+Language: {lang}. Existing locations (do not repeat): {', '.join(have) or 'none'}.
+User description / request: {hint[:400] or 'suggest fitting places for this series'}
+
+TASK: Return {count} distinct location ideas.
+- name: short memorable place name (e.g. "Dadi's Haveli", "Misty Temple Courtyard", "Jungle Waterfall").
+- kit: MUST be one of: {kits_str}.
+- era: one of ancient | modern | future.
+- culture: one of indian | western | japanese.
+- landmarks: 1-3 concrete visual landmarks seen there.
+- description: 1 short sentence describing the atmosphere and props."""
+        for m in ai.models() or []:
+            try:
+                raw = usage.studio_call(m, prompt, LOCATION_SCHEMA, "Studio: location ideas",
+                                        series.get("title", ""), timeout=40, temperature=0.8)
+                res = raw[0] if isinstance(raw, tuple) else raw
+                if isinstance(res, dict):
+                    res = res.get("locations") or [res]
+                out = []
+                for x in res or []:
+                    if not isinstance(x, dict) or not str(x.get("name") or "").strip():
+                        continue
+                    kit = str(x.get("kit") or "").strip()
+                    if kit not in _sets.KITS:
+                        kit = _sets.scene_set({"setting": f"{x.get('name')} {hint}"}, fmt, series, 1).get("preset", "village")
+                    era = str(x.get("era") or "modern").lower()
+                    era = era if era in ("ancient", "modern", "future") else "modern"
+                    cul = str(x.get("culture") or ("indian" if lang == "hi" else "western")).lower()
+                    cul = cul if cul in ("indian", "western", "japanese") else "indian"
+                    out.append({
+                        "name": str(x["name"]).strip()[:80],
+                        "kit": kit, "era": era, "culture": cul,
+                        "landmarks": [str(k)[:40] for k in (x.get("landmarks") or [])[:3]],
+                        "description": str(x.get("description") or "").strip()[:200],
+                    })
+                if out:
+                    return {"locations": out[:count], "source": "ai"}
+            except Exception as e:  # noqa: BLE001
+                log.warning("location suggest failed with %s: %s", m, e)
+
+    # Built-in fallback using sets.scene_set keyword rules
+    base = hint.strip() or (series.get("genre") or "village")
+    guess = _sets.scene_set({"setting": base}, fmt, series, 1)
+    kit = guess.get("preset") or "village"
+    cul = guess.get("culture") or ("indian" if lang == "hi" else "western")
+    era = guess.get("era") or "modern"
+    alts = [k for k in ("village", "jungle", "temple", "haveli", "bazaar", "river", "waterfall", "mela") if k != kit]
+    out = [{"name": (hint.strip()[:45] if hint.strip() else kit.replace("_", " ").title()),
+            "kit": kit, "era": era, "culture": cul, "landmarks": [], "description": f"3D {kit.replace('_', ' ')} set"}]
+    for k in alts[: max(0, count - 1)]:
+        out.append({"name": k.replace("_", " ").title(), "kit": k, "era": era, "culture": cul,
+                    "landmarks": [], "description": f"3D {k.replace('_', ' ')} set"})
+    return {"locations": out[:count], "source": "builtin"}
+
+
+SCENE_PROMPT_SCHEMA = {
+    "type": "ARRAY",
+    "items": {
+        "type": "OBJECT",
+        "properties": {
+            "label": {"type": "STRING"},
+            "setting": {"type": "STRING"},
+            "kit": {"type": "STRING"},
+            "time": {"type": "STRING"},
+            "weather": {"type": "STRING"},
+            "visual_prompt": {"type": "STRING"},
+        },
+        "required": ["label", "visual_prompt"],
+    },
+}
+
+
+def suggest_scene_prompts(series: dict, scene: dict, hint: str = "", count: int = 3) -> dict:
+    """Generate 3 visual prompt + set suggestions for an episode scene before writing/rendering it."""
+    from studio.anim3d import sets as _sets
+    fmt = formats.resolve(series)
+    chars = ", ".join(f"{c.get('name')} ({c.get('visual_anchor', '')[:60]})" for c in (series.get("characters") or [])[:6])
+    cur_set = scene.get("setting") or ""
+    cur_dlg = str(scene.get("dialogue") or "")[:400]
+    kits_str = ", ".join(_sets.KITS)
+    count = max(1, min(int(count or 3), 4))
+    if ai.ready():
+        prompt = f"""You are the Visual Director for "{series.get('title', '')}" ({fmt['name']}).
+Style DNA: {fmt['visual']['style']}
+Cast: {chars or 'episode characters'}
+Current scene setting: {cur_set or '-'}
+Current dialogue: {cur_dlg or '-'}
+User scene description / idea: {hint[:500] or 'enhance this scene visually'}
+
+TASK: Suggest {count} vivid, ready-to-render 3D scene prompt options.
+Each option has:
+- label: short 2-4 word tag (e.g. "Moonlit Chase", "Sunny Market Reveal").
+- setting: concise scene setting text.
+- kit: one of {kits_str}.
+- time: one of dawn | morning | noon | afternoon | sunset | dusk | night | midnight.
+- weather: one of clear | cloudy | rain | storm | fog | mist.
+- visual_prompt: rich English 3D prompt (20-40 words) naming characters, actions, concrete props/colors, lighting, and camera framing."""
+        for m in ai.models() or []:
+            try:
+                raw = usage.studio_call(m, prompt, SCENE_PROMPT_SCHEMA, "Studio: scene prompt ideas",
+                                        series.get("title", ""), timeout=40, temperature=0.85)
+                res = raw[0] if isinstance(raw, tuple) else raw
+                if isinstance(res, dict):
+                    res = res.get("prompts") or [res]
+                out = []
+                for x in res or []:
+                    if not isinstance(x, dict) or not str(x.get("visual_prompt") or "").strip():
+                        continue
+                    kit = str(x.get("kit") or "").strip()
+                    if kit not in _sets.KITS:
+                        kit = ""
+                    out.append({
+                        "label": str(x.get("label") or "Option").strip()[:40],
+                        "setting": str(x.get("setting") or cur_set).strip()[:100],
+                        "kit": kit,
+                        "time": str(x.get("time") or "").strip().lower(),
+                        "weather": str(x.get("weather") or "").strip().lower(),
+                        "visual_prompt": str(x["visual_prompt"]).strip()[:500],
+                    })
+                if out:
+                    return {"prompts": out[:count], "source": "ai"}
+            except Exception as e:  # noqa: BLE001
+                log.warning("scene prompt suggest failed with %s: %s", m, e)
+
+    desc = hint.strip() or cur_set or "Characters exploring together"
+    guess = _sets.scene_set({"setting": desc}, fmt, series, 1)
+    kit = guess.get("preset") or "village"
+    style = fmt["visual"]["style"]
+    return {
+        "prompts": [
+            {"label": "Wide Action Shot", "setting": desc[:80], "kit": kit, "time": "morning", "weather": "clear",
+             "visual_prompt": f"{style}, wide establishing shot of {desc}, characters moving with expressive gestures, bright clear lighting"},
+            {"label": "Dramatic Close-Up", "setting": desc[:80], "kit": kit, "time": "sunset", "weather": "clear",
+             "visual_prompt": f"{style}, dramatic medium close-up of {desc}, warm golden rim light, vivid props and reactions"},
+            {"label": "Atmospheric Night", "setting": desc[:80], "kit": kit, "time": "night", "weather": "mist",
+             "visual_prompt": f"{style}, cinematic night shot of {desc}, glowing lanterns and moonlight, rich depth of field"},
+        ][:count],
+        "source": "builtin",
+    }
+
+
+_CHAR_DNA_SCHEMA = {
+    "type": "OBJECT",
+    "properties": {"visual_anchor": {"type": "STRING"}},
+    "required": ["visual_anchor"],
+}
+
+
+def suggest_character_dna(series: dict, char: dict, hint: str = "") -> dict:
+    """Generate or enhance a 3D Visual Anchor (DNA) description for an existing character."""
+    fmt = formats.resolve(series)
+    name = char.get("name", "Character")
+    species = char.get("species", "Character")
+    pers = char.get("personality", "")
+    cur = char.get("visual_anchor", "")
+    if ai.ready():
+        prompt = f"""You write concise 3D character design descriptions for "{series.get('title', '')}" ({fmt['name']}).
+Character: {name} ({species}). Personality: {pers or '-'}.
+Current description: {cur or '-'}
+User hint / request: {hint[:300] or 'make a vivid, distinct, memorable 3D cartoon design'}
+
+Write ONE plain English visual_anchor (15-28 words) specifying:
+body size/shape, age, skin/fur/feather color, hair or ears, clothing items with colors, and one signature accessory or held item."""
+        for m in ai.models() or []:
+            try:
+                raw = usage.studio_call(m, prompt, _CHAR_DNA_SCHEMA, "Studio: character DNA", name, timeout=30, temperature=0.85)
+                res = raw[0] if isinstance(raw, tuple) else raw
+                txt = str(res.get("visual_anchor") if isinstance(res, dict) else res).strip().strip('"').strip("'")
+                if txt and len(txt.split()) >= 5:
+                    return {"visual_anchor": txt[:300], "source": "ai"}
+            except Exception as e:  # noqa: BLE001
+                log.warning("character DNA suggest failed with %s: %s", m, e)
+    base = hint.strip() or cur or f"cute 3d {species.lower()}, bright colorful outfit, friendly smile"
+    return {"visual_anchor": f"{base}, expressive eyes, signature scarf, vibrant colors"[:300], "source": "builtin"}
+
+
+_LOC_DESC_SCHEMA = {
+    "type": "OBJECT",
+    "properties": {"description": {"type": "STRING"}},
+    "required": ["description"],
+}
+
+
+def suggest_location_description(series: dict, name: str = "", kit: str = "", era: str = "",
+                                 culture: str = "", hint: str = "", lang_override: str = "") -> dict:
+    """Generate a fresh 3D Set Description combining the location's title, set kit, era, culture and user hint."""
+    fmt = formats.resolve(series)
+    lang = (lang_override or series.get("default_language") or "en").lower()
+    if ai.ready():
+        prompt = f"""You describe 3D sets for the animated series "{series.get('title', '')}" ({fmt['name']}).
+Language: {lang}.
+Location Title: {name or '-'}
+Set Type: {kit or 'auto'}
+Era: {era or 'modern'}
+Culture: {culture or 'indian'}
+Current / user note: {hint[:300] or '-'}
+
+Write a FRESH, vivid 1-2 sentence 3D set description in {lang} that combines the Location Title, Set Type ({kit}), Era ({era}), and Culture ({culture}), naming visible architecture, props, and lighting. Make it distinct from the current note."""
+        for m in ai.models() or []:
+            try:
+                raw = usage.studio_call(m, prompt, _LOC_DESC_SCHEMA, "Studio: location description",
+                                        name or kit or "Location", timeout=30, temperature=0.9)
+                res = raw[0] if isinstance(raw, tuple) else raw
+                txt = str(res.get("description") if isinstance(res, dict) else res).strip().strip('"').strip("'")
+                if txt and len(txt.split()) >= 4:
+                    return {"description": txt[:400], "source": "ai"}
+            except Exception as e:  # noqa: BLE001
+                log.warning("location description suggest failed with %s: %s", m, e)
+    parts = [p for p in (era, culture, (kit or "set").replace("_", " "), name) if p]
+    return {"description": f"3D {' '.join(parts)} with atmospheric lighting and props."[:400], "source": "builtin"}

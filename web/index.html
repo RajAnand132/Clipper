@@ -22563,8 +22563,8 @@
         <div class="nsm-row">
         ${fmtList.length ? `<div class="f">Video Format
           ${modalPick("modal_ser_format", "Video format", fmtCats.flatMap(cat => fmtList.filter(f => f.category === cat).map(f =>
-            ({ v: f.id, label: f.name, sub: `${f.category} · ${f.dimension === "photoreal" ? "Photoreal" : f.dimension.toUpperCase()}`, badge: f.emoji }))),
-            curFmt, "Search formats: horror, anime, 2D...")}
+        ({ v: f.id, label: f.name, sub: `${f.category} · ${f.dimension === "photoreal" ? "Photoreal" : f.dimension.toUpperCase()}`, badge: f.emoji }))),
+        curFmt, "Search formats: horror, anime, 2D...")}
         </div>` : ""}
           <div class="f">
             <div class="f-head"><span>Series / Show Title</span><button type="button" class="btn sm ghost ai-mini" data-act="ser-ai-title" title="Titles that fit the format and the cast">${ic("sparkle")} Suggest</button></div>
@@ -22602,15 +22602,15 @@
         <div class="nsm-row">
           <div class="f">Aspect Ratio
             ${modalPick("modal_ser_ratio", "Aspect ratio", [
-              { v: "16:9", label: "16:9 Landscape", sub: "Master episode for YouTube", badge: "📺" },
-              { v: "9:16", label: "9:16 Vertical", sub: "Shorts, Reels, TikTok", badge: "📱" }
-            ], curFmtObj?.aspect_ratio || "16:9", "Search...")}
+          { v: "16:9", label: "16:9 Landscape", sub: "Master episode for YouTube", badge: "📺" },
+          { v: "9:16", label: "9:16 Vertical", sub: "Shorts, Reels, TikTok", badge: "📱" }
+        ], curFmtObj?.aspect_ratio || "16:9", "Search...")}
           </div>
           <div class="f">Story Continuity
             ${modalPick("modal_ser_mode", "Story continuity", [
-              { v: "lore_arc", label: "Episodic Continuity Arc", sub: "Each episode follows the last", badge: "🔗" },
-              { v: "standalone", label: "Standalone Adventures", sub: "Every episode stands alone", badge: "🎲" }
-            ], "lore_arc", "Search...")}
+          { v: "lore_arc", label: "Episodic Continuity Arc", sub: "Each episode follows the last", badge: "🔗" },
+          { v: "standalone", label: "Standalone Adventures", sub: "Every episode stands alone", badge: "🎲" }
+        ], "lore_arc", "Search...")}
           </div>
         </div>
       </div>
@@ -22713,12 +22713,21 @@
           <input id="modal_char_species" placeholder="e.g. Lion Cub, Robot, Toddler" value="" />
         </label>
       </div>
-      <div class="f">Voice Actor (${lang.toUpperCase()})
+      <div class="f">
+        <div class="f-head"><span>Voice Actor (${lang.toUpperCase()})</span><button type="button" class="btn sm ghost" data-act="ser-char-cast" style="font-size:11px;padding:3px 9px">${ic("sparkle")} Auto-Match Voice &amp; Pitch</button></div>
         ${modalPick("modal_char_voice", "Voice actor", voices.map(v => {
-          const m = String(v.name || v.id).match(/^([^(]+?)\s*\((.+)\)\s*$/);
-          const female = v.gender ? v.gender === "female" : /female|woman|girl|motherly/i.test(v.name || "");
-          return { v: v.id, label: m ? m[1] : (v.name || v.id), sub: m ? m[2] : v.id, badge: female ? "👩" : "👨" };
-        }), voices[0]?.id, "Search voices...")}
+        const m = String(v.name || v.id).match(/^([^(]+?)\s*\((.+)\)\s*$/);
+        const female = v.gender ? v.gender === "female" : /female|woman|girl|motherly/i.test(v.name || "");
+        return { v: v.id, label: m ? m[1] : (v.name || v.id), sub: m ? m[2] : v.id, badge: female ? "👩" : "👨" };
+      }), voices[0]?.id, "Search voices...")}
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px">
+          <label class="f" style="margin:0;font-size:11.5px">Pitch <span id="modal_char_pitch_lbl" class="sub">+0Hz</span>
+            <input id="modal_char_pitch" type="range" min="-35" max="35" step="1" value="0" oninput="const v=+this.value;document.getElementById('modal_char_pitch_lbl').textContent=(v>=0?'+':'')+v+'Hz'" />
+          </label>
+          <label class="f" style="margin:0;font-size:11.5px">Speed <span id="modal_char_rate_lbl" class="sub">+0%</span>
+            <input id="modal_char_rate" type="range" min="-30" max="30" step="1" value="0" oninput="const v=+this.value;document.getElementById('modal_char_rate_lbl').textContent=(v>=0?'+':'')+v+'%'" />
+          </label>
+        </div>
       </div>
       <label class="f">3D Visual Anchor (Persistent DNA)
         <textarea id="modal_char_visual" rows="2" placeholder="e.g. cute chubby 3d cartoon lion cub, golden fur, tiny red sneakers, expressive large curious eyes" style="font-size:12px"></textarea>
@@ -22736,6 +22745,15 @@
       d.showModal();
     }
 
+    function serSetVoiceTuning(rate, pitch) {
+      const rN = parseInt(String(rate || "0").replace(/[^-\d]/g, ""), 10) || 0;
+      const pN = parseInt(String(pitch || "0").replace(/[^-\d]/g, ""), 10) || 0;
+      if ($("#modal_char_rate")) $("#modal_char_rate").value = rN;
+      if ($("#modal_char_rate_lbl")) $("#modal_char_rate_lbl").textContent = (rN >= 0 ? "+" : "") + rN + "%";
+      if ($("#modal_char_pitch")) $("#modal_char_pitch").value = pN;
+      if ($("#modal_char_pitch_lbl")) $("#modal_char_pitch_lbl").textContent = (pN >= 0 ? "+" : "") + pN + "Hz";
+    }
+
     // fill the Add Character dialog from AI idea i (studio/concepts.py suggest_characters)
     function serCharApply(i) {
       const c = (S.charIdeas || [])[i]; if (!c) return;
@@ -22745,6 +22763,7 @@
       if ($("#modal_char_visual")) $("#modal_char_visual").value = c.visual_anchor || "";
       if ($("#modal_char_pers")) $("#modal_char_pers").value = c.personality || "";
       if (c.voice_id) setPick("modal_char_voice", c.voice_id);
+      serSetVoiceTuning(c.voice_rate, c.voice_pitch);
       const box = $("#modal_char_ideas");
       if (box) box.innerHTML = (S.charIdeas || []).map((x, k) =>
         `<button type="button" class="btn sm ${k === i ? "primary" : "ghost"}" data-act="ser-char-idea" data-i="${k}" style="font-size:11.5px;padding:3px 10px">${esc(x.name)} · ${esc(x.species || "")}</button>`).join("");
@@ -22789,26 +22808,56 @@
     const SER_CULTURES = [["indian", "Indian", "🇮🇳"], ["western", "Western", "🇺🇸"], ["japanese", "Japanese", "🇯🇵"]].map(([v, label, badge]) => ({ v, label, badge }));
     const serAuto = (list, what) => [{ v: "", label: `Auto (${what})`, badge: "✨" }, ...list];
     const serPick = (id, icon, aria, items, val, attrs, w = "150px") => searchPicker(id, icon, aria, items, val, "Search...", {
-      attrs, btnStyle: "height:30px;padding:0 9px;font-size:11.5px;border-radius:8px", width: w, menuMinW: "220px" });
+      attrs, btnStyle: "height:30px;padding:0 9px;font-size:11.5px;border-radius:8px", width: w, menuMinW: "220px"
+    });
+    function serLocIdeasHtml() {
+      return (S.locIdeas || []).map((l, idx) =>
+        `<button type="button" class="btn sm ghost" data-act="ser-loc-add-idea" data-i="${idx}" title="${esc(l.description || '')}" style="font-size:12px;padding:5px 11px;border:1px solid var(--line);background:#fff">📍 <b>${esc(l.name)}</b> <span class="sub">(${esc(l.kit)} · ${esc(l.era)} · ${esc(l.culture)})</span> + Add</button>`).join("");
+    }
     // the Location Vault: every place of the series, the same every time the story comes back to it
     function serPlacesHtml(s) {
       const locs = s.locations || [];
-      if (!locs.length) return `<div class="card" style="padding:32px;text-align:center;background:var(--muted)"><p class="sub">No places yet. They appear here once an episode is made: every place a scene uses is remembered, so it looks the same when the story comes back.</p></div>`;
-      return `<div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:14px"><div><h3 style="font-size:16px;margin:0">📍 Location Vault (${locs.length})</h3><p class="sub" style="font-size:12px;margin:2px 0 0">Places of this series. Change a place's set, era or culture, or give it a new layout: every episode uses it.</p></div></div>
-      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px">${locs.map(l => `
+      const creator = `<div class="card" style="padding:14px 16px;border-radius:14px;border:1px solid var(--line);background:var(--muted);margin-bottom:16px">
+        <div class="f-head" style="margin-bottom:8px"><b style="font-size:13.5px">✨ Create or Suggest Location with AI</b><small class="sub" style="font-size:11.5px">Describe any place (e.g. "purani haveli jangal ke beech raat ko") or let AI suggest sets</small></div>
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <textarea id="loc_ai_hint" rows="2" oninput="S.locHint=this.value" placeholder="Describe the set or scene location..." style="width:100%;font-size:13px;padding:8px 11px;border-radius:8px;border:1px solid var(--line);background:#fff;line-height:1.4;resize:vertical">${esc(S.locHint || "")}</textarea>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <select id="loc_ai_lang" onchange="S.locLang=this.value" title="Language for AI location suggestions & descriptions" style="width:auto;min-width:130px;height:36px;font-size:12px;border-radius:8px;border:1px solid var(--line);padding:0 10px;background:#fff">
+              <option value="en" ${(S.locLang || "en") === "en" ? "selected" : ""}>English (3D)</option>
+              <option value="hi" ${S.locLang === "hi" ? "selected" : ""}>Hindi</option>
+              <option value="" ${S.locLang === "" ? "selected" : ""}>Series (${esc((s.default_language || "en").toUpperCase())})</option>
+            </select>
+            <button type="button" class="btn sm primary" data-act="ser-loc-suggest" style="height:36px;white-space:nowrap">${ic("sparkle")} Suggest with AI</button>
+            <button type="button" class="btn sm ghost" data-act="ser-loc-add" style="height:36px;white-space:nowrap">${ic("plus")} Add Directly</button>
+          </div>
+        </div>
+        <div id="loc_ai_ideas" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">${serLocIdeasHtml()}</div>
+      </div>`;
+      const grid = !locs.length
+        ? `<div class="card" style="padding:32px;text-align:center;background:var(--muted)"><p class="sub">No places yet. Describe a location above or generate an episode: every place a scene uses is remembered here.</p></div>`
+        : `<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px">${locs.map(l => `
         <div class="card" style="padding:12px;border-radius:14px;border:1px solid var(--line);background:var(--muted);display:flex;flex-direction:column;gap:8px">
-          <img src="/api/series/${encodeURIComponent(s.id)}/locations/${encodeURIComponent(l.id)}/image.jpg?v=${l.seed}_${l.kit}" alt="" loading="lazy" style="width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:10px;background:#141624" />
+          <img src="/api/series/${encodeURIComponent(s.id)}/locations/${encodeURIComponent(l.id)}/image.jpg?v=${l.seed}_${l.kit}_${l.era || ''}_${l.culture || ''}" alt="" style="width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:10px;background:#141624" />
           <input id="loc_name_${esc(l.id)}" value="${esc(l.name)}" style="height:34px;font-weight:600;font-size:13px" />
+          <div style="display:flex;flex-direction:column;gap:6px">
+            <label style="font-size:11px;font-weight:600;color:var(--dim);margin:0">🎨 3D Set Description (DNA): change it or use AI, then press New layout.</label>
+            <textarea id="loc_desc_${esc(l.id)}" rows="2" placeholder="Describe this scene/set (e.g. ancient foggy jungle temple with stone steps)..." style="width:100%;font-size:12px;padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:#fff;line-height:1.35;resize:vertical">${esc(l.description || "")}</textarea>
+            <button type="button" class="btn sm ghost" data-act="ser-loc-ai" data-lid="${esc(l.id)}" style="align-self:flex-end;height:28px;white-space:nowrap;border:1px solid var(--line)">${ic("sparkle")} Generate Description</button>
+          </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap">
             ${serPick("loc_kit_" + l.id, "📍", "Set", SER_KITS, l.kit, "", "150px")}
             ${serPick("loc_era_" + l.id, "⏳", "Era", SER_ERAS, l.era || "modern", "", "120px")}
             ${serPick("loc_cul_" + l.id, "🌍", "Culture", SER_CULTURES, l.culture || "indian", "", "110px")}
           </div>
-          <div style="display:flex;justify-content:space-between;gap:6px">
-            <button type="button" class="btn sm ghost" data-act="ser-loc-save" data-lid="${esc(l.id)}" data-relayout="1">🔄 New layout</button>
+          <div style="display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap">
+            <div style="display:flex;gap:6px">
+              <button type="button" class="btn sm ghost" data-act="ser-loc-save" data-lid="${esc(l.id)}" data-relayout="1">🔄 New layout</button>
+              <button type="button" class="btn sm ghost" data-act="ser-loc-save" data-lid="${esc(l.id)}" data-prev="1" ${(l.layout_history || []).length ? "" : "disabled"}>↩ Previous</button>
+            </div>
             <button type="button" class="btn sm primary" data-act="ser-loc-save" data-lid="${esc(l.id)}">${ic("check")} Save</button>
           </div>
         </div>`).join("")}</div>`;
+      return `<div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:14px"><div><h3 style="font-size:16px;margin:0">📍 Location Vault (${locs.length})</h3><p class="sub" style="font-size:12px;margin:2px 0 0">Places of this series. Change a place's set, era or culture, or give it a new layout: every episode uses it.</p></div></div>${creator}${grid}`;
     }
 
     function serCastCardHtml(s, epNum) {
@@ -22880,8 +22929,9 @@
         <label class="f" style="font-size:12px;margin:0">🎨 3D Visual Anchor (DNA): what the 3D look is made from. Change it and press New look.
           <textarea id="char_dna_edit" rows="3" style="font-size:12px;font-weight:500">${esc(c.visual_anchor || '')}</textarea>
         </label>
-        <div class="row" style="gap:8px">
+        <div class="row" style="gap:8px;flex-wrap:wrap">
           <button type="button" class="btn sm primary" data-act="ser-char-regen" data-cid="${esc(charId)}" data-mode="new" title="A different look each time (from the description above)" style="display:flex;align-items:center;gap:6px">🔄 New look</button>
+          <button type="button" class="btn sm ghost" data-act="ser-char-dna-ai" data-cid="${esc(charId)}" title="Generate a 3D Visual Anchor description with AI" style="border:1px solid var(--line)">${ic("sparkle")} Generate Description</button>
           <button type="button" class="btn sm ghost" data-act="ser-char-regen" data-cid="${esc(charId)}" data-mode="previous" ${(c.look_history || []).length ? "" : "disabled"} title="Bring back the look before">↩ Previous look</button>
         </div>
       </div>
@@ -22892,10 +22942,10 @@
             Episodes already made keep their sound until they are made again.</div>
           <div class="f" style="font-size:12px;margin:0">Voice actor
             ${modalPick("char_voice_pick", "Voice actor", voices.map(v => {
-              const m = String(v.name || v.id).match(/^([^(]+?)\s*\((.+)\)\s*$/);
-              const female = v.gender ? v.gender === "female" : /female|woman|girl|motherly/i.test(v.name || "");
-              return { v: v.id, label: m ? m[1] : (v.name || v.id), sub: m ? m[2] : v.id, badge: female ? "👩" : "👨" };
-            }), c.voice_id || voices[0]?.id, "Search voices...")}
+        const m = String(v.name || v.id).match(/^([^(]+?)\s*\((.+)\)\s*$/);
+        const female = v.gender ? v.gender === "female" : /female|woman|girl|motherly/i.test(v.name || "");
+        return { v: v.id, label: m ? m[1] : (v.name || v.id), sub: m ? m[2] : v.id, badge: female ? "👩" : "👨" };
+      }), c.voice_id || voices[0]?.id, "Search voices...")}
           </div>
           <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px">
             <div class="f" style="font-size:12px;margin:0">Speed
@@ -23531,8 +23581,12 @@
               </div>
 
               <div>
-                <label style="font-size:11px;font-weight:600;display:block;margin-bottom:4px;color:var(--dim)">🎨 3D Visual Generation Prompt (Multi-plane Pixar Octane render):</label>
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;gap:8px;flex-wrap:wrap">
+                  <label style="font-size:11px;font-weight:600;color:var(--dim);margin:0">🎨 3D Visual Generation Prompt (Multi-plane Pixar Octane render):</label>
+                  <button type="button" class="btn sm ghost" data-act="ser-scene-prompt-suggest" data-idx="${i}" style="padding:2px 8px;font-size:11px;height:24px">${ic("sparkle")} Suggest Prompt</button>
+                </div>
                 <textarea rows="2" data-ser-scene-field="visual_prompt" data-idx="${i}" style="width:100%;font-size:12px;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:#fff;line-height:1.4;color:var(--text)" placeholder="Visual prompt for 3D generation...">${esc(sn.visual_prompt || '')}</textarea>
+                <div id="ser_prompt_ideas_${i}" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"></div>
               </div>
             </div>`;
           }).join("")}
@@ -23578,9 +23632,8 @@
           return `
           <div class="card" style="padding:16px;background:var(--muted);border-radius:14px;border:1px solid var(--line);display:flex;flex-direction:column;justify-content:space-between">
             <div>
-              <div style="position:relative;width:100%;height:160px;border-radius:10px;overflow:hidden;background:#18181b;margin-bottom:12px;border:1px solid var(--line)">
+              <div style="position:relative;width:100%;height:160px;border-radius:10px;overflow:hidden;background:#18181b;margin-bottom:12px;border:1px solid var(--line);cursor:pointer" data-act="ser-char-preview" data-cid="${esc(charId)}">
                 <img src="/api/series/${encodeURIComponent(s.id)}/characters/${encodeURIComponent(charId)}/avatar.jpg?v=${S.avatarVer || 1}" alt="${esc(c.name)}" style="width:100%;height:100%;object-fit:cover;display:block" onerror="this.onerror=null;this.src='/brand/favicon.svg'" />
-                <button class="btn sm" style="position:absolute;bottom:8px;right:8px;background:rgba(0,0,0,0.7);color:#fff;backdrop-filter:blur(6px);padding:4px 10px;font-size:11px;border-radius:6px;border:1px solid rgba(255,255,255,0.2)" data-act="ser-char-preview" data-cid="${esc(charId)}">👁️ 3D Preview</button>
               </div>
               <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:6px">
                 <div>
@@ -23594,7 +23647,7 @@
               </div>
             </div>
             <div class="row" style="margin-top:12px;justify-content:flex-end">
-              <button class="btn sm ghost" data-act="ser-char-regen" data-cid="${esc(charId)}" style="font-size:11px">🔄 Re-render 3D Look</button>
+              <button class="btn sm ghost" data-act="ser-char-preview" data-cid="${esc(charId)}" style="font-size:11.5px;border:1px solid var(--line)">🎨 Edit Look &amp; Voice</button>
             </div>
           </div>
         `}).join("")}
@@ -24639,9 +24692,11 @@
           done();
           S.serBrief = text; S.serBriefResult = r;
           // format first (its change fills defaults), then everything the AI read from the idea
-          if (r.format) { setPick("modal_ser_format", r.format); S.newShowFormat = r.format;
+          if (r.format) {
+            setPick("modal_ser_format", r.format); S.newShowFormat = r.format;
             const f = (S.videoFormats || []).find(x => x.id === r.format);
-            if (f) { if ($("#ser_looks")) $("#ser_looks").innerHTML = serLooksHtml(f); if ($("#modal_ser_fmt_desc")) $("#modal_ser_fmt_desc").textContent = f.description; setPick("modal_ser_ratio", f.aspect_ratio); } }
+            if (f) { if ($("#ser_looks")) $("#ser_looks").innerHTML = serLooksHtml(f); if ($("#modal_ser_fmt_desc")) $("#modal_ser_fmt_desc").textContent = f.description; setPick("modal_ser_ratio", f.aspect_ratio); }
+          }
           if ($("#modal_ser_title")) $("#modal_ser_title").value = r.title || "";
           if ($("#modal_ser_genre")) $("#modal_ser_genre").value = r.genre || "";
           if (r.language) setPick("modal_ser_lang", r.language);
@@ -24726,6 +24781,21 @@
         if (a === "ser-add-char-dlg") {
           return openNewCharModal();
         }
+        if (a === "ser-char-cast") {
+          const name = $("#modal_char_name")?.value?.trim() || "";
+          const species = $("#modal_char_species")?.value?.trim() || "";
+          const visual_anchor = $("#modal_char_visual")?.value?.trim() || "";
+          const personality = $("#modal_char_pers")?.value?.trim() || "";
+          const done = busy(b, "Matching…");
+          try {
+            const v = await send(`/api/series/${encodeURIComponent(S.activeSeriesId)}/characters/cast-voice`,
+              { name, species, visual_anchor, personality });
+            if (v.voice_id) setPick("modal_char_voice", v.voice_id);
+            serSetVoiceTuning(v.voice_rate, v.voice_pitch);
+          } catch (err) { toast(err.message || "Could not match voice", "bad"); }
+          finally { done(); }
+          return;
+        }
         if (a === "ser-modal-save-char") {
           const name = $("#modal_char_name")?.value?.trim();
           if (!name) return toast("Character name is required", "warn");
@@ -24733,8 +24803,12 @@
           const voice_id = $("#modal_char_voice")?.value || "en-US-ChristopherNeural";
           const visual_anchor = $("#modal_char_visual")?.value?.trim() || "cute 3d cartoon character, friendly smile";
           const personality = $("#modal_char_pers")?.value?.trim() || "";
-          // the AI's voice casting (its own pitch and speed) is kept while the voice picked is still the suggested one
-          const ai = S.charIdea && S.charIdea.voice_id === voice_id ? { voice_rate: S.charIdea.voice_rate, voice_pitch: S.charIdea.voice_pitch } : {};
+          const pN = parseInt($("#modal_char_pitch")?.value || "0", 10) || 0;
+          const rN = parseInt($("#modal_char_rate")?.value || "0", 10) || 0;
+          const voice_pitch = (pN >= 0 ? "+" : "") + pN + "Hz";
+          const voice_rate = (rN >= 0 ? "+" : "") + rN + "%";
+          const ai = (pN !== 0 || rN !== 0) ? { voice_rate, voice_pitch }
+            : (S.charIdea && S.charIdea.voice_id === voice_id ? { voice_rate: S.charIdea.voice_rate, voice_pitch: S.charIdea.voice_pitch } : {});
           // the AI's 3D design goes with it while the look text is still the suggested one (else it is designed again)
           if (S.charIdea && S.charIdea.toon && (S.charIdea.visual_anchor || "") === visual_anchor) ai.toon = S.charIdea.toon;
           // keep the dialog open with a working button until the portrait is made (can take a minute)
@@ -24749,14 +24823,115 @@
           await loadSeriesData(true);
           return drawSeriesStudio();
         }
+        if (a === "ser-loc-suggest") {
+          const hint = $("#loc_ai_hint")?.value?.trim() || "";
+          const lang = document.getElementById("loc_ai_lang")?.value ?? (S.locLang ?? "en");
+          const done = busy(b, "Suggesting…");
+          try {
+            const res = await send(`/api/series/${encodeURIComponent(S.activeSeriesId)}/locations/suggest`, { hint, lang, count: 4 });
+            S.locIdeas = res.locations || [];
+            S.locHint = hint;
+            const box = $("#loc_ai_ideas");
+            if (box) box.innerHTML = serLocIdeasHtml();
+          } catch (e) { toast(e.message || "Could not suggest locations", "bad"); }
+          finally { done(); }
+          return;
+        }
+        if (a === "ser-loc-add-idea" || a === "ser-loc-add") {
+          const idea = a === "ser-loc-add-idea" ? (S.locIdeas || [])[+d.i] : null;
+          const name = idea ? idea.name : ($("#loc_ai_hint")?.value?.trim() || "");
+          if (!name) return toast("Describe a location first", "warn");
+          const body = idea ? { name: idea.name, kit: idea.kit, era: idea.era, culture: idea.culture, description: idea.description || "", landmarks: idea.landmarks || [] }
+            : { name };
+          const done = busy(b, "Adding & rendering…");
+          try { await send(`/api/series/${encodeURIComponent(S.activeSeriesId)}/locations`, body); }
+          catch (e) { done(); return toast(e.message || "Could not add location", "bad"); }
+          done(); toast(`Location "${name}" added to Vault`, "ok");
+          await loadSeriesData(true); return drawSeriesStudio();
+        }
+        if (a === "ser-scene-prompt-suggest") {
+          syncDomToDraftScript();
+          const idx = +d.idx;
+          const sc = S.draftScript?.scenes?.[idx]; if (!sc) return;
+          const done = busy(b, "Suggesting…");
+          try {
+            const res = await send(`/api/series/${encodeURIComponent(S.activeSeriesId)}/scenes/suggest-prompt`,
+              { scene: sc, hint: sc.setting || sc.visual_prompt || "", count: 3 });
+            S.scenePromptIdeas = S.scenePromptIdeas || {};
+            S.scenePromptIdeas[idx] = res.prompts || [];
+            const box = $("#ser_prompt_ideas_" + idx);
+            if (box) box.innerHTML = S.scenePromptIdeas[idx].map((p, k) =>
+              `<button type="button" class="btn sm ghost" data-act="ser-scene-prompt-pick" data-idx="${idx}" data-pi="${k}" title="${esc(p.visual_prompt)}" style="font-size:11.5px;padding:4px 10px;border:1px solid var(--line);background:#fff">✨ <b>${esc(p.label)}</b>${p.kit ? ` · ${esc(p.kit)}` : ""}${p.time ? ` · ${esc(p.time)}` : ""}</button>`).join("");
+          } catch (e) { toast(e.message || "Could not suggest prompts", "bad"); }
+          finally { done(); }
+          return;
+        }
+        if (a === "ser-scene-prompt-pick") {
+          const idx = +d.idx, pi = +d.pi;
+          const p = S.scenePromptIdeas?.[idx]?.[pi];
+          const sc = S.draftScript?.scenes?.[idx];
+          if (!p || !sc) return;
+          sc.visual_prompt = p.visual_prompt || sc.visual_prompt;
+          if (p.setting) sc.setting = p.setting;
+          sc.set = sc.set || {};
+          if (p.kit) sc.set.kit = p.kit;
+          if (p.time) sc.set.time = p.time;
+          if (p.weather) sc.set.weather = p.weather;
+          const card = document.querySelector(`[data-ser-scene-field="visual_prompt"][data-idx="${idx}"]`);
+          if (card) card.value = sc.visual_prompt;
+          const setEl = document.querySelector(`[data-ser-scene-field="setting"][data-idx="${idx}"]`);
+          if (setEl && p.setting) setEl.value = p.setting;
+          if (p.kit) setPick("ser_kit_" + idx, p.kit);
+          if (p.time) setPick("ser_time_" + idx, p.time);
+          if (p.weather) setPick("ser_wx_" + idx, p.weather);
+          toast(`Applied "${p.label}" — click Preview or AI Write Scene`, "ok");
+          return;
+        }
+        if (a === "ser-loc-ai") {
+          const lid = d.lid;
+          const descEl = document.getElementById("loc_desc_" + lid) || b.closest(".card")?.querySelector("textarea");
+          const name = document.getElementById("loc_name_" + lid)?.value?.trim() || "";
+          const kit = document.getElementById("loc_kit_" + lid)?.value || "";
+          const era = document.getElementById("loc_era_" + lid)?.value || "";
+          const culture = document.getElementById("loc_cul_" + lid)?.value || "";
+          const prompt = descEl?.value?.trim() || "";
+          const lang = document.getElementById("loc_ai_lang")?.value ?? (S.locLang ?? "en");
+          const done = busy(b, "Generating…");
+          try {
+            const res = await send(`/api/series/${encodeURIComponent(S.activeSeriesId)}/locations/${encodeURIComponent(lid)}/ai-update`,
+              { name, kit, era, culture, prompt, lang });
+            const loc = res?.location || res || {};
+            const desc = loc.description || "";
+            if (desc) {
+              if (descEl) descEl.value = desc;
+              const cur = (S.activeSeries?.locations || []).find(x => x.id === lid);
+              if (cur) cur.description = desc;
+            }
+            toast("Description generated — press New layout to render", "ok");
+          } catch (e) { toast(e.message || "Could not generate description", "bad"); }
+          finally { done(); }
+          return;
+        }
         if (a === "ser-loc-save") {
           const lid = d.lid;
-          const body = { name: $("#loc_name_" + lid)?.value || "", kit: $("#loc_kit_" + lid)?.value || "", era: $("#loc_era_" + lid)?.value || "",
-                         culture: $("#loc_cul_" + lid)?.value || "", new_layout: !!d.relayout };
-          const done = busy(b, d.relayout ? "New layout…" : "Saving…");
-          try { await send(`/api/series/${encodeURIComponent(S.activeSeriesId)}/locations/${encodeURIComponent(lid)}`, body); }
+          const body = d.prev ? { previous_layout: true } : {
+            name: document.getElementById("loc_name_" + lid)?.value || "",
+            description: (document.getElementById("loc_desc_" + lid) || b.closest(".card")?.querySelector("textarea"))?.value || "",
+            kit: document.getElementById("loc_kit_" + lid)?.value || "",
+            era: document.getElementById("loc_era_" + lid)?.value || "",
+            culture: document.getElementById("loc_cul_" + lid)?.value || "",
+            new_layout: !!d.relayout
+          };
+          const done = busy(b, d.prev ? "Going back…" : (d.relayout ? "New layout…" : "Saving…"));
+          try {
+            const loc = await send(`/api/series/${encodeURIComponent(S.activeSeriesId)}/locations/${encodeURIComponent(lid)}`, body);
+            if (loc && loc.seed != null) {
+              const u = `/api/series/${encodeURIComponent(S.activeSeriesId)}/locations/${encodeURIComponent(lid)}/image.jpg?v=${loc.seed}_${loc.kit}_${loc.era || ''}_${loc.culture || ''}`;
+              await new Promise(ok => { const im = new Image(); im.onload = im.onerror = ok; im.src = u; });
+            }
+          }
           catch (e) { done(); return toast(e.message || "Could not save the place", "bad"); }
-          done(); toast(d.relayout ? "New layout: the picture is being made" : "Place saved", "ok");
+          done(); toast(d.prev ? "Previous layout restored" : (d.relayout ? "New layout ready" : "Place saved"), "ok");
           await loadSeriesData(true); return drawSeriesStudio();
         }
         if (a === "ser-scene-preview") {
@@ -24934,6 +25109,30 @@
             const au = $("#char_voice_audio");
             if (au) { au.src = URL.createObjectURL(await res.blob()); au.play().catch(() => { }); }
           } catch (err) { toast(err.message, "bad"); }
+          finally { done(); }
+          return;
+        }
+        if (a === "ser-char-ai-prompt") {
+          const prompt = $("#char_ai_prompt")?.value?.trim() || "";
+          if (!prompt) return toast("Describe how you want this character to look", "warn");
+          const done = busy(b, "Writing DNA…");
+          try {
+            const res = await send(`/api/series/${encodeURIComponent(S.activeSeriesId)}/characters/${encodeURIComponent(d.cid)}/ai-prompt`, { prompt });
+            if ($("#char_dna_edit") && res.visual_anchor) $("#char_dna_edit").value = res.visual_anchor;
+            toast("Visual Anchor updated — press New look to render it", "ok");
+          } catch (e) { toast(e.message || "Could not update design prompt", "bad"); }
+          finally { done(); }
+          return;
+        }
+        if (a === "ser-char-dna-ai") {
+          const cid = d.cid;
+          const hint = $("#char_dna_edit")?.value?.trim() || "";
+          const done = busy(b, "Generating…");
+          try {
+            const res = await send(`/api/series/${encodeURIComponent(S.activeSeriesId)}/characters/${encodeURIComponent(cid)}/ai-description`, { hint });
+            if (res?.visual_anchor && $("#char_dna_edit")) $("#char_dna_edit").value = res.visual_anchor;
+            toast("Description generated — press New look to render", "ok");
+          } catch (e) { toast(e.message || "Could not generate description", "bad"); }
           finally { done(); }
           return;
         }

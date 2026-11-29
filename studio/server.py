@@ -7,6 +7,7 @@ import hashlib
 import hmac
 import ipaddress
 import json
+import logging
 import os
 import re
 import shutil
@@ -30,6 +31,8 @@ from . import (accounts, ai, alerts, auth, brain, config, creators, ctx, db, job
 
 from . import tools as _tools  # noqa: E402
 
+log = logging.getLogger("peakcut.server")
+
 
 def _quiet(fn):
     try:
@@ -46,7 +49,7 @@ PAGES = {"/": "landing.html", "/login": "auth.html", "/signup": "auth.html", "/r
          "/data-deletion": "legal.html"}
 VIDEO_TYPES = {".mp4", ".mov", ".mkv", ".webm", ".m4v", ".ts", ".flv"}
 CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-       "font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; "
+       "font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; "
        "frame-src https://player.twitch.tv https://www.youtube-nocookie.com https://player.kick.com; "
        "frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://accounts.google.com")
 
@@ -2748,8 +2751,13 @@ def _location_picture(sid: str, loc: dict, out: Path) -> bool:
     s = memory.get_series(sid) or {}
     fmt = video_formats.resolve(s)
     from studio.anim3d import sets as _sets
-    world = _sets.scene_set({"setting": loc.get("name", ""), "set": {"location_name": loc.get("name", "")}}, fmt, s, 1)
-    spec = {"w": 960, "h": 540, "fps": 12, "duration": 2, "seed": 3, "fov": 46, "world": world, "cast": [], "lines": [],
+    set_spec = {"location_name": loc.get("name", "")}
+    for k in ("kit", "era", "culture"):
+        if loc.get(k):
+            set_spec[k] = loc[k]
+    world = _sets.scene_set({"setting": loc.get("name", ""), "set": set_spec}, fmt, s, int(loc.get("seed") or 1))
+    spec = {"w": 640, "h": 360, "fps": 12, "duration": 2, "seed": 3 + int(loc.get("seed") or 0), "fov": 46,
+            "finish": False, "world": world, "cast": [], "lines": [],
             "words": [], "actions": [], "emotions": [], "shots": [{"kind": "wide", "t0": 0, "t1": 2}],
             "story": {"props": [], "fx": _sets.weather_fx(world, 2), "looks": []}}
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -2763,13 +2771,42 @@ def _series_location_image(sid: str, lid: str):
     loc = next((x for x in (s or {}).get("locations", []) if x.get("id") == lid), None)
     if not loc:
         raise HTTPException(404, "Place not found")
-    img = config.DATA_DIR / "series" / sid / "locations" / f"{lid}_{loc.get('seed', 0)}_{loc.get('kit', '')}.jpg"
+    img = config.DATA_DIR / "series" / sid / "locations" / f"{lid}_{loc.get('seed', 0)}_{loc.get('kit', '')}_{loc.get('era', '')}_{loc.get('culture', '')}.jpg"
     if not img.is_file():
         for old in img.parent.glob(f"{lid}_*.jpg") if img.parent.is_dir() else []:
             old.unlink(missing_ok=True)
         if not _location_picture(sid, loc, img):
             return FileResponse(WEB / "brand" / "favicon.svg", media_type="image/svg+xml")
-    return FileResponse(img, media_type="image/jpeg", headers={"Cache-Control": "no-cache"})
+    return FileResponse(img, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+
+
+@app.post("/api/series/{sid}/locations/suggest")
+def _series_locations_suggest(sid: str, body: dict = Body(...)):
+    from studio import concepts
+    s = memory.get_series(sid)
+    if not s:
+        raise HTTPException(404, "Series not found")
+    return concepts.suggest_locations(s, str(body.get("hint") or "")[:400], int(body.get("count") or 3),
+                                      lang_override=str(body.get("lang") or "")[:10])
+
+
+@app.post("/api/series/{sid}/locations")
+def _series_location_create(sid: str, body: dict = Body(...)):
+    name = str((body or {}).get("name") or "").strip()
+    if not name:
+        raise HTTPException(400, "Location name is required")
+    loc = memory.register_location(sid, {
+        "name": name,
+        "kit": str(body.get("kit") or ""),
+        "era": str(body.get("era") or "modern"),
+        "culture": str(body.get("culture") or "indian"),
+        "landmarks": body.get("landmarks") or [],
+    })
+    if not loc:
+        raise HTTPException(404, "Series not found")
+    if body.get("kit") or body.get("era") or body.get("culture"):
+        loc = memory.update_location(sid, loc["id"], body) or loc
+    return loc
 
 
 @app.post("/api/series/{sid}/locations/{lid}")
@@ -2778,6 +2815,39 @@ def _series_location_update(sid: str, lid: str, body: dict = Body(...)):
     if not loc:
         raise HTTPException(404, "Place not found")
     return loc
+
+
+@app.post("/api/series/{sid}/locations/{lid}/ai-update")
+def _series_location_ai_update(sid: str, lid: str, body: dict = Body(...)):
+    """Generate a fresh 3D set description from the location's title, set kit, era, culture and hint."""
+    from studio import concepts
+    s = memory.get_series(sid)
+    if not s:
+        raise HTTPException(404, "Series not found")
+    body = body or {}
+    loc_cur = next((x for x in s.get("locations", []) if x.get("id") == lid), None) or {}
+    name = str(body.get("name") or loc_cur.get("name") or "").strip()
+    kit = str(body.get("kit") or loc_cur.get("kit") or "").strip()
+    era = str(body.get("era") or loc_cur.get("era") or "modern").strip()
+    culture = str(body.get("culture") or loc_cur.get("culture") or "indian").strip()
+    prompt = str(body.get("prompt") or "").strip()
+    lang_ovr = str(body.get("lang") or "")[:10]
+    res = concepts.suggest_location_description(s, name=name, kit=kit, era=era, culture=culture, hint=prompt, lang_override=lang_ovr)
+    desc = res.get("description") or prompt
+    loc = memory.update_location(sid, lid, {"description": desc})
+    if not loc:
+        raise HTTPException(404, "Place not found")
+    return {**loc, "location": loc, "source": res.get("source", "builtin")}
+
+
+@app.post("/api/series/{sid}/scenes/suggest-prompt")
+def _series_scene_suggest_prompt(sid: str, body: dict = Body(...)):
+    from studio import concepts
+    s = memory.get_series(sid)
+    if not s:
+        raise HTTPException(404, "Series not found")
+    return concepts.suggest_scene_prompts(s, dict(body.get("scene") or {}), str(body.get("hint") or "")[:500],
+                                         int(body.get("count") or 3))
 
 
 @app.post("/api/series/{sid}/preview-scene")
@@ -2826,9 +2896,40 @@ def _suggest_series_characters(sid: str, body: dict = Body(...)):
                                        int(body.get("count") or 3))
 
 
+@app.post("/api/series/{sid}/characters/cast-voice")
+def _cast_series_character_voice(sid: str, body: dict = Body(...)):
+    """Suggest a distinct voice_id, voice_rate, and voice_pitch matching this character and differing from the cast."""
+    s = memory.get_series(sid)
+    if not s:
+        raise HTTPException(404, "Series not found")
+    fmt = video_formats.resolve(s)
+    lang = (s.get("default_language") or "en").lower()
+    cast = s.get("characters", []) or []
+    used = [{"voice_id": c.get("voice_id"), "voice_rate": c.get("voice_rate", "+0%"),
+             "voice_pitch": c.get("voice_pitch", "+0Hz")} for c in cast]
+    used.append({"voice_id": video_formats.narrator_voice(fmt, lang), "voice_rate": "+0%", "voice_pitch": "+0Hz"})
+    who = " ".join(str(body.get(k) or "") for k in ("name", "species", "gender", "age", "visual_anchor", "personality"))
+    return tts.cast_voice(lang, who, used, preferred_voice=str(body.get("voice_id") or ""))
+
+
 @app.post("/api/series/{sid}/characters")
 def _add_series_character(sid: str, body: dict = Body(...)):
     s0 = memory.get_series(sid)
+    if s0 and (not body.get("voice_pitch") or not body.get("voice_rate")):
+        fmt = video_formats.resolve(s0)
+        lang = (s0.get("default_language") or "en").lower()
+        cast = s0.get("characters", []) or []
+        used = [{"voice_id": c.get("voice_id"), "voice_rate": c.get("voice_rate", "+0%"),
+                 "voice_pitch": c.get("voice_pitch", "+0Hz")} for c in cast]
+        used.append({"voice_id": video_formats.narrator_voice(fmt, lang), "voice_rate": "+0%", "voice_pitch": "+0Hz"})
+        who = " ".join(str(body.get(k) or "") for k in ("name", "species", "gender", "age", "visual_anchor", "personality"))
+        v = tts.cast_voice(lang, who, used, preferred_voice=str(body.get("voice_id") or ""))
+        if not body.get("voice_id"):
+            body["voice_id"] = v["voice_id"]
+        if not body.get("voice_rate"):
+            body["voice_rate"] = v["voice_rate"]
+        if not body.get("voice_pitch"):
+            body["voice_pitch"] = v["voice_pitch"]
     if s0 and not body.get("toon"):
         try:
             from studio import concepts
@@ -2863,6 +2964,19 @@ def _get_character_avatar(sid: str, cid: str):
     if img_path.is_file():
         return FileResponse(img_path, media_type="image/jpeg", headers={"Cache-Control": "no-cache, no-store, must-revalidate"})
     return FileResponse(WEB / "brand" / "favicon.svg", media_type="image/svg+xml")
+
+
+@app.post("/api/series/{sid}/characters/{cid}/ai-description")
+def _character_ai_description(sid: str, cid: str, body: dict = Body(...)):
+    """Generate or enhance a character's 3D Visual Anchor (DNA) description."""
+    from studio import concepts
+    s = memory.get_series(sid)
+    if not s:
+        raise HTTPException(404, "Series not found")
+    char = next((c for c in s.get("characters", []) if c.get("id") == cid or c.get("name", "").lower() == cid.lower()), None)
+    if not char:
+        raise HTTPException(404, "Character not found")
+    return concepts.suggest_character_dna(s, char, str((body or {}).get("hint") or "")[:300])
 
 
 @app.post("/api/series/{sid}/characters/{cid}/avatar")

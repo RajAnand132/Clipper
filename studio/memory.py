@@ -384,6 +384,21 @@ def update_location(series_id: str, loc_id: str, updates: dict) -> dict | None:
         return None
     for loc in series.get("locations", []) or []:
         if loc.get("id") == loc_id:
+            if updates.get("previous_layout"):
+                hist = loc.get("layout_history") or []
+                if hist:
+                    prev = hist.pop()
+                    for k in ("seed", "kit", "era", "culture", "description"):
+                        if k in prev:
+                            loc[k] = prev[k]
+                    loc["layout_history"] = hist
+                    _save_json(SERIES_DIR / series_id / "series.json", series)
+                return loc
+            if updates.get("new_layout"):
+                hist = loc.setdefault("layout_history", [])
+                hist.append({k: loc.get(k, "") for k in ("seed", "kit", "era", "culture", "description")})
+                if len(hist) > 10:
+                    loc["layout_history"] = hist[-10:]
             new_name = str(updates.get("name") or "").strip()
             if new_name and new_name != loc["name"]:
                 loc.setdefault("aliases", []).append(loc["name"])   # scenes that use the old name still find it
@@ -391,6 +406,8 @@ def update_location(series_id: str, loc_id: str, updates: dict) -> dict | None:
             for k in ("kit", "era", "culture"):
                 if updates.get(k):
                     loc[k] = str(updates[k])[:40]
+            if "description" in updates and updates["description"] is not None:
+                loc["description"] = str(updates["description"]).strip()[:400]
             loc["edited"] = True          # the owner's choice: never changed by the reader again
             if updates.get("new_layout"):
                 loc["seed"] = int(time.time() * 1000) % 2_000_000_000

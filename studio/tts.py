@@ -375,39 +375,62 @@ def pick_voice(lang: str, hint: str = "", taken: set | None = None) -> str:
 
 _OLD = re.compile(r"\b(old|elder|aged|grand\w*)\b|दादा|दादी|नाना|नानी|बूढ़|बुजुर्ग", re.I)
 _BIG = re.compile(r"bear|elephant|lion|tiger|bull|cow|gorilla|giant|dragon|dino|wolf|भालू|हाथी|शेर|बाघ|बैल|गाय|दानव", re.I)
-_SMALL = re.compile(r"mouse|rat|bird|chick|rabbit|bunny|squirrel|kitten|puppy|fairy|spirit|frog|duck|"
-                    r"चूहा|चिड़िया|खरगोश|गिलहरी|परी|मेंढक", re.I)
+_SMALL = re.compile(r"mouse|rat|bird|chick|rabbit|bunny|squirrel|kitten|puppy|fairy|spirit|frog|duck|parrot|monkey|"
+                    r"चूहा|चिड़िया|खरगोश|गिलहरी|परी|मेंढक|तोता|बंदर", re.I)
+_FUN_FAST = re.compile(r"mischievous|playful|funny|hyper|excited|cheeky|silly|energetic|trickster|curious|शरारती|चंचल|मज़ाकिया", re.I)
+_DARK_SCARY = re.compile(r"ghost|villain|evil|scary|monster|witch|vampire|zombie|dark|creepy|demon|भूत|चुड़ैल|राक्षस|डरावना", re.I)
+_WISE_CALM = re.compile(r"wise|king|queen|mentor|teacher|priest|calm|hero|brave|noble|राजा|रानी|गुरु|शांत|बहादुर", re.I)
+_ROBOT = re.compile(r"robot|android|cyborg|ai|bot|रोबोट", re.I)
 
 
-def cast_voice(lang: str, hint: str = "", used: list | None = None) -> dict:
+def cast_voice(lang: str, hint: str = "", used: list | None = None, preferred_voice: str = "") -> dict:
     """Cast a voice for a character: a voice in the language that matches who they are, plus their own pitch and
-    speed (a big bear deeper and slower, a child or a mouse higher and quicker). Languages with few voices
-    (Hindi has two) still give every character a different sound: repeats of a voice are shifted apart.
+    speed (a big bear deeper and slower, a child or a mouse higher and quicker, a ghost eerie and low).
+    Languages with few voices (Hindi has two) still give every character a different sound: repeats of a voice
+    are spaced cleanly apart.
     used: the {voice_id, voice_rate, voice_pitch} already given to the rest of the cast."""
     used = list(used or [])
     voices = list_voices(lang) or list_voices("en")
     want = guess_gender(hint)
     child, old = bool(_CHILD.search(hint or "")), bool(_OLD.search(hint or ""))
     big, small = bool(_BIG.search(hint or "")), bool(_SMALL.search(hint or ""))
-    same_gender = [v for v in voices if v["gender"] == want] or voices
-    if child:   # a child voice when the language has one; otherwise a lifted female voice, as cartoons do
-        kids = [v for v in voices if "Child" in v["name"] or "Boyish" in v["name"]]
-        same_gender = kids or [v for v in voices if v["gender"] == "female"] or same_gender
-    counts = {v["id"]: sum(1 for u in used if u.get("voice_id") == v["id"]) for v in same_gender}
-    voice = min(same_gender, key=lambda v: (counts[v["id"]], same_gender.index(v)))["id"]
+    fun, dark = bool(_FUN_FAST.search(hint or "")), bool(_DARK_SCARY.search(hint or ""))
+    wise, robot = bool(_WISE_CALM.search(hint or "")), bool(_ROBOT.search(hint or ""))
+
+    if preferred_voice and any(v["id"] == preferred_voice for v in voices):
+        voice = preferred_voice
+    else:
+        same_gender = [v for v in voices if v["gender"] == want] or voices
+        if child:   # a child voice when the language has one; otherwise a lifted female voice, as cartoons do
+            kids = [v for v in voices if "Child" in v["name"] or "Boyish" in v["name"]]
+            same_gender = kids or [v for v in voices if v["gender"] == "female"] or same_gender
+        counts = {v["id"]: sum(1 for u in used if u.get("voice_id") == v["id"]) for v in same_gender}
+        voice = min(same_gender, key=lambda v: (counts[v["id"]], same_gender.index(v)))["id"]
+
     rate, pitch = 0, 0
     if big:
-        rate, pitch = -8, -14
+        rate, pitch = -8, -16
+    elif dark:
+        rate, pitch = -10, -14
     elif small:
         rate, pitch = 10, 22
     elif child:
         rate, pitch = 8, 16 if want == "male" else 12
     elif old:
-        rate, pitch = -12, -4
-    taken = {(u.get("voice_id"), u.get("voice_rate"), u.get("voice_pitch")) for u in used}
-    k = 0
-    while (voice, _pct(rate), _hz(pitch)) in taken and k < 8:   # same voice and sound: move it apart
-        k += 1
-        pitch += 7 if k % 2 else -14
-        rate += 3
-    return {"voice_id": voice, "voice_rate": _pct(rate), "voice_pitch": _hz(pitch)}
+        rate, pitch = -12, -6
+    elif robot:
+        rate, pitch = 4, -4
+    elif wise:
+        rate, pitch = -4, -6
+    if fun:
+        rate += 5
+        pitch += 6
+
+    taken = {(u.get("voice_id"), _pct(u.get("voice_rate", "+0%")), _hz(u.get("voice_pitch", "+0Hz"))) for u in used}
+    base_rate, base_pitch = rate, pitch
+    offsets = [(0, 0), (8, 4), (-8, -3), (15, 6), (-15, -5), (22, 8), (-22, -7), (12, -4), (-12, 5)]
+    for dp, dr in offsets:
+        cand = (voice, _pct(base_rate + dr), _hz(base_pitch + dp))
+        if cand not in taken:
+            return {"voice_id": voice, "voice_rate": cand[1], "voice_pitch": cand[2]}
+    return {"voice_id": voice, "voice_rate": _pct(base_rate + 6), "voice_pitch": _hz(base_pitch + 18)}
