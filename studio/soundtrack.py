@@ -241,6 +241,9 @@ def _write_wav(samples: np.ndarray, path: Path) -> Path:
     return path
 
 
+MUSIC_VERSIONS = 8   # different arranged tracks per mood (made once, then kept in the cache)
+
+
 def music_track(mood: str, seed: int = 0) -> Path | None:
     """A loopable music file for a mood: a track from your library, else a synthesised loop."""
     if not mood or mood == "none":
@@ -250,11 +253,12 @@ def music_track(mood: str, seed: int = 0) -> Path | None:
         tracks = sorted(p for p in lib.iterdir() if p.suffix.lower() in AUDIO_EXT)
         if tracks:
             return random.Random(seed).choice(tracks)
-    out = CACHE_DIR / f"music2_{mood}_{seed % 4}.wav"   # music2: the arranged tracks of studio/music.py
+    v = seed % MUSIC_VERSIONS   # each mood has several different tracks; the episode and scene pick one
+    out = CACHE_DIR / f"music2_{mood}_{v}.wav"   # music2: the arranged tracks of studio/music.py
     if not out.is_file():
         try:
             from studio import music
-            _write_wav(music.compose(mood, seed % 4), out)
+            _write_wav(music.compose(mood, v), out)
         except Exception as e:  # noqa: BLE001
             log.warning("music synth %s failed: %s", mood, e)
             return None
@@ -385,12 +389,16 @@ def build_score(segments: list[tuple[float, float, str, int]], total: float, see
     if n <= 0 or not segments:
         return None
     out = np.zeros(n, dtype=np.float32)
-    loops: dict[str, np.ndarray | None] = {}
+    loops: dict[tuple, np.ndarray | None] = {}
     xf = int(1.5 * SR)
+    runs: dict[str, int] = {}   # how many times a mood has started: when it comes back later, it is another track
     for i, (s0, s1, mood, level) in enumerate(segments):
-        if mood not in loops:
-            loops[mood] = _loop(mood, seed)
-        loop = loops[mood]
+        if not (i and segments[i - 1][2] == mood):
+            runs[mood] = runs.get(mood, -1) + 1
+        key = (mood, runs[mood])
+        if key not in loops:
+            loops[key] = _loop(mood, seed + runs[mood])
+        loop = loops[key]
         if loop is None or not len(loop):
             continue
         a0 = max(0, int(s0 * SR) - (xf // 2 if i else 0))

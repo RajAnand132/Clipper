@@ -346,6 +346,11 @@ MANDATORY RULES FOR LONG-FORM VIDEO & SCENE LENGTH:
     "landmarks": 1-3 things seen there, "location_name": a short name for a place that may come back (e.g. "Dadi's
     house", "Lord's", "the old temple"), the SAME name every time the story returns there}}.
     Pick the time and weather that fit the moment (a scary scene at night in fog, a happy one in morning sun).
+    THE STORY TRAVELS: an episode moves through 3 to 5 DIFFERENT places (different "kit"s), the way a real cartoon
+    does: home, then the way there, then where the adventure happens, then somewhere new, then back. Never set every
+    scene in the same place. Choose places that fit the story and the series' world; a modern or futuristic story
+    uses city places (city_street, rooftop, office, cafe, highway, lab, hospital, space_station...), not a jungle. Scenes in a
+    row may share a place only when the action really stays there.
 3b. 'walkthrough' (the showrunner's notes, in the episode's language, 1-2 sentences each, specific to THIS episode and
     its format, never generic): why_this_episode = why viewers will relate to it or care (the real-life feeling,
     question, fear, history or lesson it touches); bridge_from_last = how it follows the previous episode (or, for the
@@ -362,7 +367,9 @@ MANDATORY RULES FOR LONG-FORM VIDEO & SCENE LENGTH:
     Vary framing (wide, medium, close-up, detail). The first shot's visual_prompt equals 'visual_prompt'.
 4d. Set "teaser": true on the ONE scene that would make the best 45-second vertical teaser (the most gripping moment).
 4e. Set "music_mood" for the episode: one of calm|playful|wonder|lullaby|epic|horror|tension|emotional|upbeat|synth|chiptune|quirky|jazz_noir.
-    Each scene may set its own "music" from the same list when its feeling differs (a tense chase, a sad goodbye).
+    EVERY scene sets its own "music" from the same list, chosen for what happens in it (a chase is tension or
+    epic, a mystery is wonder or quirky, a sad goodbye is emotional, a festival or a win is upbeat, a journey is
+    playful, bedtime is lullaby). Change the music when the feeling changes; do not give every scene the same one.
 4f. A line may list sound effects heard as it is said, in "sfx": any of door_creak, knock, car_engine, car_horn,
     phone_ring, bell, thunder, wind_gust, clock_tick, bird, sparkle, heartbeat, horror_hit, whoosh, boing, pop,
     firework, splash, dog_bark, dog_growl, cat_meow, cow_moo, lion_roar, duck_quack, goat_baa, horse_neigh,

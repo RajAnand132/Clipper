@@ -12,9 +12,11 @@ import re
 
 from studio.anim3d import characters as toon
 from studio.anim3d import blocking
+from studio.anim3d import sets as _sets
 from studio.anim3d import story as storyfx
 
 MIN_SHOT = 1.5
+NARRATION = ("scenic", "landmark", "high")   # the shots for the narrator's lines
 
 WORLD_RULES = [  # (pattern on setting/prompt text, preset)
     (r"space|planet|rocket|galaxy|moon base|alien|अंतरिक्ष|ग्रह|रॉकेट", "space"),
@@ -58,8 +60,57 @@ def _cast_for(sc: dict, series: dict, fmt: dict) -> list[dict]:
     cast = []
     for n in names[:4]:
         c = vault.get(n.lower()) or {"name": n, "species": "", "visual_anchor": ""}
-        cast.append({"id": re.sub(r"\W+", "_", n.lower()).strip("_") or "c", "name": n, "design": toon.design_for(c, fmt)})
+        cast.append({"id": re.sub(r"\W+", "_", n.lower()).strip("_") or "c", "name": n, "design": toon.design_for(c, fmt),
+                     "kind": str(c.get("species") or "").lower()})   # what they are: "बंदर" (monkey) means Chiki
     return cast
+
+
+# what a character is, in the words a line uses for it: a cast member who IS that ("Langur Monkey") is the one
+# meant by "बंदर", and no second monkey is brought into the scene
+KIND_WORDS = {
+    "monkey": r"monkeys?|bandar|langur|बंदर|लंगूर", "bear": r"bears?|bhalu|भालू", "elephant": r"elephants?|haathi|hathi|हाथी",
+    "squirrel": r"squirrels?|gilhari|गिलहरी", "parrot": r"parrots?|tota|tote|तोता|तोते|मिट्ठू",
+    "dog": r"dogs?|puppy|kutta|kutte|कुत्ता|कुत्ते|पिल्ला", "cat": r"cats?|kitten|billi|बिल्ली", "rabbit": r"rabbits?|bunny|khargosh|खरगोश",
+    "lion": r"lions?|sher|शेर", "tiger": r"tigers?|baagh|bagh|बाघ", "mouse": r"mouse|mice|rats?|chuha|चूहा|चूहे|चुहिया",
+    "cow": r"cows?|gaay|गाय", "goat": r"goats?|bakri|बकरी|बकरा", "owl": r"owls?|ullu|उल्लू", "fox": r"fox|foxes|lomdi|लोमड़ी",
+    "frog": r"frogs?|medhak|मेंढक", "deer": r"deer|hiran|हिरण|हिरन", "peacock": r"peacocks?|mor|मोर", "duck": r"ducks?|बत्तख",
+    "crow": r"crows?|kauwa|kauaa|कौआ|कौवा", "tortoise": r"tortoises?|turtles?|kachhua|कछुआ", "horse": r"horses?|ghoda|घोड़ा",
+    "snake": r"snakes?|saanp|साँप|सांप", "fish": r"fish|machhli|मछली", "robot": r"robots?|रोबोट", "ghost": r"ghosts?|bhoot|भूत",
+}
+_KIND_RX = {k: re.compile(rf"^(?:{p})$", re.I) for k, p in KIND_WORDS.items()}
+
+
+def _skeleton(word: str) -> str:
+    """A name reduced so its spellings meet: "चिकी" → chiki, "Pinky" → pinki, "Kabeer" / "कबीर" → kabir."""
+    from studio import roman
+    w = roman.to_roman(word) if re.search(r"[ऀ-ॿ]", word) else word
+    w = re.sub(r"[^a-z]", "", w.lower())
+    for a, b in (("ee", "i"), ("oo", "u"), ("aa", "a"), ("w", "v"), ("ph", "f")):
+        w = w.replace(a, b)
+    w = re.sub(r"y$", "i", w)
+    return re.sub(r"(.)\1+", r"\1", w)
+
+
+def _kinds_of(c: dict) -> set:
+    return {k for k in KIND_WORDS if re.search(rf"\b{k}", c.get("kind") or "")}
+
+
+def _who_is_named(word: str, cast: list, speaker) -> dict | None:
+    """The cast member a spoken word names (not the one speaking), by name or by what they are, else None."""
+    key = storyfx._key(word)
+    if len(key) < 2:
+        return None
+    sk = _skeleton(key)
+    others = [c for c in cast if c["id"] != speaker]
+    for c in others:
+        if len(sk) >= 3 and sk == _skeleton(c.get("name") or ""):
+            return c
+    kind = next((k for k, rx in _KIND_RX.items() if rx.match(key) or rx.match(re.sub(r"(ों|ें)$", "", key))), None)
+    if kind:
+        same = [c for c in others if kind in _kinds_of(c)]
+        if len(same) == 1:   # one monkey in the scene: that is who is meant
+            return same[0]
+    return None
 
 
 GREET = re.compile(r"hello|hi\b|hey|bye|goodbye|welcome|namaste|नमस्ते|नमस्कार|हेलो|हाय|अलविदा|टाटा|स्वागत", re.I)
@@ -89,14 +140,17 @@ def build_spec(sc: dict, series: dict, fmt: dict, lang: str, spans: list, words:
         world = dict(world, paths=trails)
 
     actions, emotions = [], []
+    bounced: set = set()   # a happy hop once per character per scene, at most two in a scene: not a dance
     for i, l in enumerate(lines):
         who, emo = l["who"], l["emotion"]
         if who and emo:
             emotions.append({"who": who, "t0": l["s"], "t1": l["e"] + 0.25, "emo": emo})
         if who and GREET.search(l["text"]):
             actions.append({"who": who, "type": "wave", "t0": l["s"], "t1": min(l["e"], l["s"] + 1.4)})
-        elif who and emo in ("happy", "excited") and EMPHASIS.search(l["text"]):
-            actions.append({"who": who, "type": "bounce", "t0": l["s"], "t1": min(l["e"], l["s"] + 1.2)})
+        elif (who and emo in ("happy", "excited") and EMPHASIS.search(l["text"]) and who not in bounced
+              and len(bounced) < 2):
+            bounced.add(who)
+            actions.append({"who": who, "type": "bounce", "t0": l["s"], "t1": min(l["e"], l["s"] + 0.9)})
         elif who and QUESTION.search(l["text"]) and (seed + i) % 2 == 0:
             actions.append({"who": who, "type": "shrug", "t0": l["e"] - 0.8, "t1": l["e"]})
         elif who and emo in ("mysterious", "whisper"):
@@ -112,15 +166,18 @@ def build_spec(sc: dict, series: dict, fmt: dict, lang: str, spans: list, words:
                 actions.append({"who": other["id"], "type": "nod", "t0": l["s"] + 0.4, "t1": l["s"] + 1.4})
             elif emo == "sad":
                 emotions.append({"who": other["id"], "t0": l["s"] + 0.5, "t1": l["e"], "emo": "sad"})
-        if not who and i % 2 == 0:   # narrator speaking: the cast is alive anyway
-            for j, other in enumerate(cast):
-                actions.append({"who": other["id"], "type": "look_around" if j % 2 == 0 else "think",
-                                "t0": l["s"] + 0.2, "t1": min(l["e"], l["s"] + 2.6)})
+        # (while the narrator speaks the cast just lives: breathing, small weight shifts, looking at each other;
+        # no posing. What the narration describes is shown by the camera and the story visuals.)
     tail = lines[-1]["e"] if lines else 0
     last_emo = lines[-1]["emotion"] if lines else ""
     if last_emo in ("happy", "excited") and total - tail > 0.4:
-        for c in cast:
-            actions.append({"who": c["id"], "type": "jump", "t0": tail + 0.05, "t1": total})
+        # one short celebration by whoever spoke last (or the first of the cast), not everyone jumping to the end
+        star = lines[-1]["who"] or (cast[0]["id"] if cast else None)
+        if star:
+            actions.append({"who": star, "type": "jump", "t0": tail + 0.05, "t1": min(total, tail + 1.25)})
+        friend = next((c["id"] for c in cast if c["id"] != star), None)
+        if friend:
+            actions.append({"who": friend, "type": "wave", "t0": tail + 0.2, "t1": min(total, tail + 1.4)})
 
     # shots
     shots: list[dict] = []
@@ -138,7 +195,13 @@ def build_spec(sc: dict, series: dict, fmt: dict, lang: str, spans: list, words:
         elif l["who"]:
             shots.append({"kind": "close" if i % 2 else "wide", "t0": t0, "target": l["who"]})
         else:
-            shots.append({"kind": "wide", "t0": t0})
+            # the narrator: the place itself, not people posing. A slow sweep across the set, the camera rising
+            # over it, or (outdoors) a look at the place's main view; what the words name cuts in on top (_story)
+            narr = sum(1 for s in shots if s["kind"] in NARRATION)
+            view = _sets.FOCUS.get(str(world.get("preset") or "")) if str(world.get("preset") or "") not in _sets.INDOOR else None
+            kinds_n = ["scenic", "landmark", "high"] if view else ["scenic", "high"]
+            k = kinds_n[(narr + seed) % len(kinds_n)]
+            shots.append({"kind": k, "t0": t0, "narr": True, **({"at": view} if k == "landmark" else {})})
     if last_emo in ("happy", "excited") and total - tail > 1.0 and tail - shots[-1]["t0"] >= MIN_SHOT:
         shots.append({"kind": "pull", "t0": tail})
     for i, s in enumerate(shots):
@@ -155,8 +218,8 @@ def build_spec(sc: dict, series: dict, fmt: dict, lang: str, spans: list, words:
     if comings:
         shots = _overlay(shots, comings, total)
 
-    from studio.anim3d import sets as _sets   # rain, snow or a storm over the whole scene
-    have = {f["name"] for f in story.get("fx", [])}
+    # rain, snow or a storm over the whole scene
+    have ={f["name"] for f in story.get("fx", [])}
     story["fx"] = story.get("fx", []) + [f for f in _sets.weather_fx(world, total) if f["name"] not in have]
     night = world["mood"] in ("night", "dark") or world.get("time") in ("night", "midnight")
     w, h = size
@@ -169,7 +232,9 @@ def build_spec(sc: dict, series: dict, fmt: dict, lang: str, spans: list, words:
         "lines": [{"who": l["who"], "s": l["s"], "e": l["e"]} for l in lines],
         "words": spoken, "actions": actions, "emotions": emotions, "shots": shots, "story": story,
         "fov": 36 if aspect == "16:9" else 50,
-        "render_style": fmt.get("render_style", "toon"),
+        # the series' own look ("real" film finish, or "toon"), else the format's (real for every format)
+        "render_style": "toon" if series.get("look") == "toon" else "cinematic" if series.get("look") == "real"
+                        else fmt.get("render_style", "cinematic"),
         # the camera finish (depth of field, glow, film grade): PEAKCUT_3D_FINISH=0 turns it off on slow machines
         "finish": os.environ.get("PEAKCUT_3D_FINISH", "1") != "0",
     }
@@ -198,38 +263,46 @@ def _story(sc: dict, cast: list, lines: list, spans: list, words: list, total: f
     """Props, sky effects, looks and cut-in shots for the things the scene's lines talk about."""
     cues = storyfx.find_cues(sc.get("lines", []), spans, words, total)
     props, fx, looks, extra = [], [], [], []
-    # character name mentions -> brief close-up reaction shot of the mentioned character
+    # someone named in a line, by name in any script ("Chiki", "चिकी") or by what they are ("बंदर" is Chiki the
+    # monkey): a short close-up of them at that word, and they react
     mentions = 0
+    looks_named: list = []
     for l in lines:
-        if mentions >= 2:
+        if mentions >= 3:
             break
-        txt = (l.get("text") or "").lower()
-        for c in cast:
-            cname = (c.get("name") or "").strip().lower()
-            if not cname or len(cname) < 2 or c["id"] == l["who"]:
+        for w in words:
+            if not (l["s"] - 0.05 <= float(w["s"]) <= l["e"] + 0.05):
                 continue
-            if re.search(rf"(?<!\w){re.escape(cname)}(?!\w)", txt) and blocking.visible_at(c, l["s"] + 0.3):
-                w_hit = next((w["s"] for w in words if l["s"] - 0.05 <= w["s"] <= l["e"] + 0.05 and cname in w["w"].lower()), None)
-                tm = float(w_hit) if w_hit is not None else l["s"] + 0.4
-                if tm + 1.6 <= total:
-                    host = next((s for s in shots if s["t0"] <= tm < s["t1"]), None)
-                    if host:
-                        rt0, rt1 = round(tm, 3), round(tm + 1.6, 3)
-                        if rt0 - host["t0"] < MIN_SHOT:
-                            rt0, rt1 = host["t0"], round(host["t0"] + 1.6, 3)
-                        if host["t1"] - rt1 < MIN_SHOT:
-                            rt1 = host["t1"]
-                        if rt1 - rt0 >= MIN_SHOT and (rt0 == host["t0"] or rt0 - host["t0"] >= MIN_SHOT) and (rt1 == host["t1"] or host["t1"] - rt1 >= MIN_SHOT):
-                            extra.append({"kind": "close", "t0": rt0, "t1": rt1, "target": c["id"]})
-                            actions.append({"who": c["id"], "type": "look_around" if l["who"] is None else "nod",
-                                            "t0": rt0, "t1": rt1})
-                            mentions += 1
-                            break
+            c = _who_is_named(w.get("w", ""), cast, l["who"])
+            if c is None or not blocking.visible_at(c, l["s"] + 0.3):
+                continue
+            tm = float(w["s"])
+            host = next((s for s in shots if s["t0"] <= tm < s["t1"]), None) if tm + 1.6 <= total else None
+            if not host:
+                continue
+            rt0, rt1 = round(tm, 3), round(tm + 1.6, 3)
+            if rt0 - host["t0"] < MIN_SHOT:
+                rt0, rt1 = host["t0"], round(host["t0"] + 1.6, 3)
+            if host["t1"] - rt1 < MIN_SHOT:
+                rt1 = host["t1"]
+            if not (rt1 - rt0 >= MIN_SHOT and (rt0 == host["t0"] or rt0 - host["t0"] >= MIN_SHOT)
+                    and (rt1 == host["t1"] or host["t1"] - rt1 >= MIN_SHOT)):
+                continue
+            # framed from the speaker's side: the one named turns to whoever said it, so we see their face
+            extra.append({"kind": "close", "t0": rt0, "t1": rt1, "target": c["id"], "named": True,
+                          **({"other": l["who"]} if l["who"] else {})})
+            # for the moment the camera is on them, they look out towards it, as if called
+            looks_named.append({"t0": rt0, "t1": rt1, "at": [round(c.get("x", 0.0), 2), 1.4, 10.0], "who": [c["id"]]})
+            if l["who"]:   # someone says their name: they nod back (the narrator naming them needs no gesture)
+                actions.append({"who": c["id"], "type": "nod", "t0": rt0 + 0.2, "t1": min(rt1, rt0 + 1.2)})
+            mentions += 1
+            break
     if not cues and not extra:
-        return {"props": [], "fx": [], "looks": []}, shots
+        return {"props": [], "fx": [], "looks": looks_named}, shots
     xs = [c["x"] for c in cast] or [0.0]
     cx = sum(xs) / len(xs)
     ids = [c["id"] for c in cast]
+    cast_kinds = set().union(*(_kinds_of(c) for c in cast)) if cast else set()
     free = [cx - 3.0, cx + 3.0, cx]          # spots in front of the cast for things nobody in particular names
     lo, hi = min(xs), max(xs)
     from studio.anim3d.sets import INDOOR
@@ -242,6 +315,8 @@ def _story(sc: dict, cast: list, lines: list, spans: list, words: list, total: f
         if c["kind"] == "place":
             _named_place(c, k, who, others, ids, cast, cx, lo, hi, world or {}, total, props, looks, extra, actions)
             continue
+        if c["kind"] == "prop" and c["name"] in cast_kinds:
+            continue   # "बंदर" with Chiki the monkey here: the camera goes to Chiki (above), no second monkey appears
         if c["kind"] == "prop":
             pid = f"prop{k}"
             if c["how"] == "bubble" and who:
@@ -275,6 +350,8 @@ def _story(sc: dict, cast: list, lines: list, spans: list, words: list, total: f
             if indoor and (c["name"] in storyfx.SKY_FX or c["name"] in ("rain", "snowfall")):
                 continue   # inside a train or a room the rain is heard (studio/sfx.py), not falling through the ceiling
             f = {"name": c["name"], "t0": t0, "t1": t1}
+            if "color" in c:
+                f["color"] = c["color"]   # blue sparkles, golden fireworks
             if c["name"] == "sparkles":
                 f["who"] = who
             fx.append(f)
@@ -286,7 +363,7 @@ def _story(sc: dict, cast: list, lines: list, spans: list, words: list, total: f
                     emotions.append({"who": o, "t0": t0 + 0.2, "t1": min(total, t0 + 2.2), "emo": "surprised"})
                 if who:
                     actions.append({"who": who, "type": "point", "t0": t0, "t1": min(total, t0 + 1.6)})
-    return {"props": props, "fx": fx, "looks": looks}, _overlay(shots, extra, total)
+    return {"props": props, "fx": fx, "looks": looks_named + looks}, _overlay(shots, extra, total)
 
 
 def _named_place(c, k, who, others, ids, cast, cx, lo, hi, world, total, props, looks, extra, actions):

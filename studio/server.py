@@ -2702,6 +2702,8 @@ def _create_series(body: dict = Body(...)):
         characters=body.get("characters") or [],
         brief=str(body.get("brief") or "")[:8000]
     )
+    look = str(body.get("look") or "real")   # the 3D look: the real film finish (default) or flat toon colours
+    s = memory.update_series(s["id"], {"look": look if look in ("real", "toon") else "real"}) or s
     # Generate 3D avatars for initial seeded characters immediately
     for c in s.get("characters", []):
         try:
@@ -2892,7 +2894,7 @@ def _suggest_series_characters(sid: str, body: dict = Body(...)):
     s = memory.get_series(sid)
     if not s:
         raise HTTPException(404, "Series not found")
-    return concepts.suggest_characters(s, str(body.get("hint") or "")[:300], str(body.get("episode") or "")[:800],
+    return concepts.suggest_characters(s, str(body.get("hint") or "")[:800], str(body.get("episode") or "")[:800],
                                        int(body.get("count") or 3))
 
 

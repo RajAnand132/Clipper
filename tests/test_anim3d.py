@@ -63,7 +63,9 @@ check("the world follows the setting", spec["world"]["preset"] == "forest_autumn
 check("the first scene starts with someone walking in", any(w["kind"] == "in" for c in spec["cast"] for w in c["walk"]))
 check("a greeting makes the speaker wave", any(a["type"] == "wave" and a["who"] == "chintu" for a in spec["actions"]))
 check("listeners share a surprise", any(e["who"] == "chintu" and e["emo"] == "surprised" for e in spec["emotions"]))
-check("a happy ending makes everyone jump", sum(a["type"] == "jump" for a in spec["actions"]) == 2)
+check("a happy ending is one short jump and a wave, not everyone jumping",
+      sum(a["type"] == "jump" for a in spec["actions"]) == 1
+      and all(a["t1"] - a["t0"] <= 1.3 for a in spec["actions"] if a["type"] == "jump"))
 sh = spec["shots"]
 check("shots cover the whole scene without gaps", sh[0]["t0"] == 0 and sh[-1]["t1"] == 9.5 and
       all(abs(a["t1"] - b["t0"]) < 1e-6 for a, b in zip(sh, sh[1:])))

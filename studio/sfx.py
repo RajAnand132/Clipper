@@ -654,7 +654,7 @@ def screen_sfx(spec: dict | None) -> list[tuple[float, str, float]]:
     ev.append((0.0, "swish", 0.22))
     for sh in spec.get("shots") or []:
         k, t0 = sh.get("kind"), float(sh.get("t0", 0))
-        if k in ("landmark", "sky", "insert", "bubble") and t0 > 0.4:
+        if k in ("landmark", "sky", "insert", "bubble") and t0 > 0.4 and not sh.get("narr"):   # (not the narrator's views)
             ev.append((max(0.0, t0 - 0.35), "swish", 0.3))
             if k == "landmark":
                 ev.append((t0 + 0.05, "boom", 0.4))

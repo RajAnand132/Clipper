@@ -351,8 +351,20 @@ def bass_note(kind, f, n, rng):
 
 
 # ---------------------------------------------------------------- the whole track
+# each version of a mood is its own track: another key, a little faster or slower, the chords in another order
+VERSION_KEY = [0, 3, -2, 5, -4, 2, -5, 7]
+VERSION_TEMPO = [1.0, 1.06, 0.95, 1.1, 0.92, 1.03, 0.97, 1.08]
+
+
 def compose(mood: str, seed: int = 0) -> np.ndarray:
     st = STYLES.get(mood, STYLES["calm"])
+    v = seed % len(VERSION_KEY)
+    if v:
+        ch = st["chords"]
+        order = ch[v % len(ch):] + ch[:v % len(ch)]
+        if v % 2:
+            order = [order[0]] + order[1:][::-1]   # keep the home chord first, then go round the other way
+        st = dict(st, bpm=st["bpm"] * VERSION_TEMPO[v], chords=[[n + VERSION_KEY[v] for n in c] for c in order])
     rng = np.random.default_rng(seed * 101 + sum(map(ord, mood)))
     beat = 60.0 / st["bpm"]
     bar = beat * 4

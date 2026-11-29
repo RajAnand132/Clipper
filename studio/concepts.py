@@ -319,7 +319,7 @@ STORY SO FAR:
 {story}
 {f"OPEN CLIFFHANGER: {hook}" if hook else ""}
 {f"THE EPISODE BEING WRITTEN NOW: {episode[:600]}" if episode else ""}
-WHAT THE USER WANTS (may be empty): {hint[:300] or '-'}
+WHAT THE USER WANTS (may be empty): {hint[:800] or '-'}
 
 TASK: Suggest {count} different new characters who would make the next episodes better: each brings something the
 cast lacks (a rival, a mentor, a funny sidekick, a mystery, a villain for a scary format...). Original names and

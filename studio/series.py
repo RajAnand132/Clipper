@@ -74,7 +74,7 @@ def _design(character: dict, series: dict) -> None:
         log.warning("character design failed: %s", e)
 
 
-def _run_episode_pipeline(series_id: str, ep_num: int, script: dict):
+def _run_episode_pipeline(series_id: str, ep_num: int, script: dict, keep_finished: bool = False):
     key = f"{series_id}:{ep_num}"
     started = time.time()
     _active_tasks[key] = {"status": "rendering", "progress": 0, "percent": 0, "message": "Getting the cast ready",
@@ -180,7 +180,8 @@ def _run_episode_pipeline(series_id: str, ep_num: int, script: dict):
             _active_tasks[key] = st
 
     try:
-        res = production.build_episode(series, ep_num, script, ep_dir, on_status=on_status, started_at=started)
+        res = production.build_episode(series, ep_num, script, ep_dir, on_status=on_status, started_at=started,
+                                       keep_finished=keep_finished)
     except Exception as e:  # noqa: BLE001
         log.exception("Episode %s:%s production failed", series_id, ep_num)
         res = {"ok": False, "error": str(e)}
@@ -232,7 +233,7 @@ def _run_episode_pipeline(series_id: str, ep_num: int, script: dict):
     }
 
 
-def start_episode_production(series_id: str, ep_num: int, script: dict):
+def start_episode_production(series_id: str, ep_num: int, script: dict, keep_finished: bool = False):
     """Launches episode rendering in an asynchronous worker thread."""
     key = f"{series_id}:{ep_num}"
     if _active_tasks.get(key, {}).get("status") == "rendering":
@@ -249,16 +250,16 @@ def start_episode_production(series_id: str, ep_num: int, script: dict):
 
     def run():   # the AI calls it makes (designs for new characters) are counted for this user
         with ctx.as_user(uid):
-            _run_episode_pipeline(series_id, ep_num, script)
+            _run_episode_pipeline(series_id, ep_num, script, keep_finished)
     t = threading.Thread(target=run, daemon=True)
     t.start()
     return {"ok": True, "message": f"Episode {ep_num} production started"}
 
 
 def resume_episode_production(series_id: str, ep_num: int) -> dict:
-    """Starts a stopped production again from its saved script; scenes already made are reused (scene cache)."""
+    """Starts a stopped production again from its saved script; scenes already finished are kept as they are."""
     f = _ep_dir(series_id, ep_num) / "script.json"
     if not f.is_file():
         return {"ok": False, "message": "The script of this episode was not saved; approve it again"}
     script = json.loads(f.read_text(encoding="utf-8"))
-    return start_episode_production(series_id, ep_num, script)
+    return start_episode_production(series_id, ep_num, script, keep_finished=True)

@@ -455,7 +455,7 @@ window.setup = async (spec) => {
   (spec.cast || []).forEach((c, i) => {
     const ch = buildCharacter(c.design || {});
     const clones = new Map();   // their own copies of the shared materials, with a subtle surface
-    const toonMode = (spec.render_style || "toon") === "toon";
+    const toonMode = (spec.render_style || "cinematic") === "toon";
     ch.root.traverse(o => {
       if (!o.isMesh || !o.material || !o.material.isMeshStandardMaterial || o.material.roughness < 0.64) return;
       if (!clones.has(o.material)) { const m = o.material.clone(); if (!toonMode) { m.bumpMap = weave(); m.bumpScale = 0.55; } m.roughness = Math.min(1, m.roughness + 0.08); clones.set(o.material, m); }
@@ -480,7 +480,7 @@ window.setup = async (spec) => {
   const story = buildStory(scene, spec, cast);   // what the narration talks about (story.js)
   const sky = world.sky || ["#9fd3ff", "#cfe8ff", "#e8f4ff"];
   skyLight(renderer, scene, sky[0], sky[1] || sky[0], world.ground || 0x6fae4a);   // light and reflections from the sky
-  const post = makePost(renderer, W, H, spec.render_style || "toon");
+  const post = makePost(renderer, W, H, spec.render_style || "cinematic");
   S = { spec, renderer, scene, world, cast, camera, W, H, story, post, look: { focus: 8, aperture: 0 } };
   renderer.render(scene, camera);
   return { ok: true, gpu: (() => { const gl = renderer.getContext(); const x = gl.getExtension("WEBGL_debug_renderer_info"); return x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : ""; })() };
@@ -664,7 +664,7 @@ function placeCamera(t) {
   }
   const story = sh && !(sh.kind in APERTURE);   // a story shot (the sky, a thing, a place): keep it all sharp
   S.look.focus = fp ? cam.position.distanceTo(fp) : 10;
-  const dofScale = (S.spec.render_style || "toon") === "toon" ? 0.0 : 1.0;
+  const dofScale = (S.spec.render_style || "cinematic") === "toon" ? 0.0 : 1.0;
   S.look.aperture = story || !fp ? 0.06 : APERTURE[sh.kind] * dofScale;
   // handheld: a slight, slow drift of aim and a little roll; a touch more on close shots, like a real operator
   const k = sh && sh.kind === "close" ? 1.25 : sh && sh.kind === "establish" ? 0.6 : 1;
@@ -708,6 +708,19 @@ function placeShot(t) {
     let y = topY * 0.55 + 1.2, dz = -u * 1.0, dx = arc * 1.6;
     if (sh.kind === "establish") { d *= 1.35; y += 0.8; dz = -u * 1.6; dx = lerp(-1.2, 0, ease(u)); }
     if (sh.kind === "pull") { dz = u * 3.5; y += u * 1.2; }
+    if (sh.kind === "scenic") {   // the narrator: a slow sweep across the place, looking past the cast into the set
+      // far back and to one side, so the place fills the picture and the cast is small in it
+      const dir = (Math.floor(sh.t0 * 3.1) % 2) ? 1 : -1, e = ease(u);
+      cam.position.set(cx + dir * lerp(-7, 7, e), 3.4, d * 2.0 + 2);
+      cam.lookAt(cx + dir * lerp(-6, 6, e), 2.2, -12);
+      return sh;
+    }
+    if (sh.kind === "high") {     // the narrator: the camera rises high over the place and looks down on it
+      const e = ease(u);
+      cam.position.set(cx + arc * 3.0, lerp(5.5, 11, e), d * 1.7 + e * 3.0);
+      cam.lookAt(cx, 0.2, lerp(-4, -8, e));
+      return sh;
+    }
     cam.position.set(cx + dx, y, d + dz);
     cam.lookAt(cx, topY * 0.45, 0);
   }

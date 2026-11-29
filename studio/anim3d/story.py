@@ -88,19 +88,21 @@ LEXICON = [
 ]
 _RX = [(name, re.compile(rf"^(?:{pat})$", re.I), kind, how) for name, pat, kind, how in LEXICON]
 
+# colour words in every form a Hindi sentence uses (नीला, नीली, नीले), in Hinglish and in English
 _COLORS = [
     (r"pink|gulabi|gulaabi|गुलाबी", 0xff69b4),
-    (r"red|laal|lal|लाल", 0xe74c3c),
-    (r"blue|neela|nila|नीला|नीली", 0x3498db),
-    (r"green|hara|hari|हरा|हरी", 0x2ecc71),
-    (r"yellow|peela|pila|पीला|पीली", 0xf1c40f),
-    (r"gold|golden|sunahra|सुनहरा|सुनहरी", 0xf2c14e),
-    (r"silver|chandi|चाँदी", 0xd0d7de),
-    (r"purple|violet|baingani|बैंगनी", 0x9b59b6),
-    (r"orange|narangi|नारंगी", 0xff8a1f),
-    (r"black|kaala|kala|काला|काली", 0x222222),
-    (r"white|safed|सफ़ेद|सफेद", 0xf8f9fa),
-    (r"brown|bhoora|bhura|भूरा|भूरी", 0x8a5a2b),
+    (r"red|laal|lal|लाल|सुर्ख़|सुर्ख", 0xe74c3c),
+    (r"sky-?blue|aasmani|asmani|आसमानी", 0x6ec6ff),
+    (r"blue|neela|nila|neeli|nili|neele|नीला|नीली|नीले", 0x3498db),
+    (r"green|hara|hari|hare|हरा|हरी|हरे", 0x2ecc71),
+    (r"yellow|peela|pila|peeli|peele|पीला|पीली|पीले", 0xf1c40f),
+    (r"gold|golden|sunahra|sunehra|sunahri|sunehri|सुनहरा|सुनहरी|सुनहरे|सोने", 0xf2c14e),
+    (r"silver|silvery|chandi|chaandi|चाँदी|चांदी|रुपहला|रुपहली", 0xd0d7de),
+    (r"purple|violet|baingani|jamuni|बैंगनी|जामुनी", 0x9b59b6),
+    (r"orange|narangi|kesari|नारंगी|केसरिया|भगवा", 0xff8a1f),
+    (r"black|kaala|kala|kaali|kaale|काला|काली|काले", 0x222222),
+    (r"white|safed|सफ़ेद|सफेद|श्वेत", 0xf8f9fa),
+    (r"brown|bhoora|bhura|भूरा|भूरी|भूरे", 0x8a5a2b),
 ]
 _CRX = [(re.compile(rf"^(?:{p})$", re.I), hex_c) for p, hex_c in _COLORS]
 _SIZES = [
@@ -164,6 +166,14 @@ def _match(word: str):
     for name, rx, kind, how in _RX:
         if rx.match(word):
             return name, kind, how
+    # Hindi plural and "of the" forms: केलों → केला / केले, किताबों → किताब, गेंदें → गेंद
+    for end in ("ों", "ें", "ियों", "ियाँ"):
+        if word.endswith(end) and len(word) > len(end) + 1:
+            base = word[: -len(end)]
+            for cand in (base + "ा", base + "े", base, base + "ी"):
+                for name, rx, kind, how in _RX:
+                    if rx.match(cand):
+                        return name, kind, how
     return None
 
 
@@ -208,6 +218,12 @@ def find_cues(lines: list[dict], spans: list, words: list[dict], scene_end: floa
 
     def add(name, kind, how, t, li, mods=None):
         if name in seen:
+            # said again with a colour or size ("गुलाबी केले" after the script asked for "banana"): it keeps them
+            have = next((c for c in cues if c["name"] == name), None)
+            if have is not None and mods and kind in ("prop", "fx"):
+                for k in ("color", "scale"):
+                    if k in mods and k not in have:
+                        have[k] = mods[k]
             return
         if kind == "prop" and sum(c["kind"] == "prop" for c in cues) >= MAX_PROPS:
             return
@@ -223,7 +239,7 @@ def find_cues(lines: list[dict], spans: list, words: list[dict], scene_end: floa
         seen.add(name)
         cue = {"name": name, "kind": kind, "how": "bubble" if bubble else how, "t0": round(max(0.0, t), 3),
                "t1": round(t1, 3), "line": li}
-        if mods and kind == "prop":
+        if mods and kind in ("prop", "fx"):   # a blue glow, golden sparkles, a pink banana
             if "color" in mods:
                 cue["color"] = mods["color"]
             if "scale" in mods:
@@ -255,8 +271,14 @@ def find_cues(lines: list[dict], spans: list, words: list[dict], scene_end: floa
             continue
         m = _match(k)
         if m:
-            prev = [keyed[j]["k"] for j in range(max(0, idx - 2), idx) if line_at(float(keyed[j]["s"])) == li]
-            add(m[0], m[1], m[2], w["s"], li, _modifiers(prev))
+            # the colour or size said just before it ("नीली चमक", "गुलाबी रंग के निशान"), else just after it
+            # ("केले बिल्कुल गुलाबी"), in the same line
+            prev = [keyed[j]["k"] for j in range(max(0, idx - 3), idx) if line_at(float(keyed[j]["s"])) == li]
+            mods = _modifiers(prev)
+            if "color" not in mods:
+                after = [keyed[j]["k"] for j in range(idx + 1, min(len(keyed), idx + 3)) if line_at(float(keyed[j]["s"])) == li]
+                mods = {**_modifiers(after), **mods}
+            add(m[0], m[1], m[2], w["s"], li, mods)
             continue
         p = place_named(k)
         if p:

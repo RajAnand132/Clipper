@@ -149,7 +149,7 @@ check("an animal's own noise is not doubled by the word reader", sfx.words_to_sf
 
 # ---------------------------------------------------------------- the arranged music and modern transitions
 from studio import music  # noqa: E402
-tr = music.compose("upbeat", 1)
+tr = music.compose("upbeat", 0)   # version 0: the base key and tempo
 bar = 60 / music.STYLES["upbeat"]["bpm"] * 4
 rms = lambda a, b: float(np.sqrt(np.mean(tr[int(a * bar * music.SR): int(b * bar * music.SR)] ** 2)))   # noqa: E731
 check("the music is an arranged track, not a short loop", len(tr) / music.SR > 40 and not np.isnan(tr).any())
@@ -157,7 +157,20 @@ low = lambda a, b: (lambda seg: np.sum(np.abs(np.fft.rfft(seg))[np.fft.rfftfreq(
 check("the drums drop out in the break and come back in the drop", low(16, 20) < 0.1 and low(20, 28) > 0.2)
 check("the low end does not swamp the music", low(20, 28) < 0.6)
 check("the track builds: the drop is fuller than the start", rms(20, 28) > rms(0, 2))
-check("every mood composes", all(len(music.compose(m, 0)) > music.SR * 20 for m in ("calm", "lullaby", "horror", "chiptune")))
+v0, v1 = music.compose("upbeat", 0), music.compose("upbeat", 1)
+check("the versions of a mood are different tracks (another key and tempo)",
+      len(v0) != len(v1) and soundtrack.MUSIC_VERSIONS >= 8)
+seen_seeds = []
+real_loop = soundtrack._loop
+soundtrack._loop = lambda mood, seed: (seen_seeds.append((mood, seed)), np.ones(soundtrack.SR, dtype=np.float32) * 0.1)[1]
+soundtrack.build_score([(0, 5, "upbeat", 2), (5, 10, "upbeat", 2), (10, 15, "wonder", 2), (15, 20, "upbeat", 2)], 20, 7,
+                       soundtrack.theme_for(formats.get("kids_3d")))
+soundtrack._loop = real_loop
+check("a mood carries on across scenes, and comes back later as another track",
+      seen_seeds == [("upbeat", 7), ("wonder", 7), ("upbeat", 8)])
+from studio import providers  # noqa: E402
+check("each episode of a series gets its own music", providers.stable_seed("s", 1) != providers.stable_seed("s", 2))
+check("every mood composes",all(len(music.compose(m, 0)) > music.SR * 20 for m in ("calm", "lullaby", "horror", "chiptune")))
 fx_spec = {"duration": 20, "world": {"preset": "village"}, "story": {"fx": []},
            "shots": [{"kind": "wide", "t0": 0}, {"kind": "landmark", "t0": 6.0}, {"kind": "close", "t0": 9}]}
 names = [(round(t, 2), n) for t, n, _g in sfx.screen_sfx(fx_spec)]

@@ -145,7 +145,8 @@ def update_series(series_id: str, updates: dict) -> dict | None:
     series = get_series(series_id)
     if not series:
         return None
-    allowed = ["title", "genre", "visual_style", "default_language", "aspect_ratio", "format", "format_overrides", "brief"]
+    allowed = ["title", "genre", "visual_style", "default_language", "aspect_ratio", "format", "format_overrides", "brief",
+               "look"]   # look: "real" (the film finish) or "toon"
     for k in allowed:
         if k in updates:
             series[k] = updates[k]

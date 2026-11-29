@@ -306,7 +306,7 @@ def _caption_look(fmt: dict, aspect: str) -> tuple[dict, dict | None]:
 
 
 def render_scene(sc: dict, idx: int, ep_dir: Path, series: dict, fmt: dict, lang: str, *, seed_key: str,
-                 progress=None, captions: bool = True, stage=None) -> dict | None:
+                 progress=None, captions: bool = True, stage=None, keep_finished: bool = False) -> dict | None:
     """Render one normalised scene to ep_dir/scene_XX_final.mp4. Returns {"file", "duration", "words"}.
     progress(message) gets plain messages; stage(name, frac=, done=, total=, length=) gets the stage the scene is in
     (voice, animate, pictures, finish) for the progress panel (studio/progress.py)."""
@@ -325,7 +325,9 @@ def render_scene(sc: dict, idx: int, ep_dir: Path, series: dict, fmt: dict, lang
             m = json.loads(manifest.read_text(encoding="utf-8"))
             stand_ins = any(p in FALLBACK_IMAGES or p == "borrowed" for p in m.get("providers", []))
             can_do_better = any(n != "procedural" for n in providers.image_chain())
-            if m.get("hash") == digest and not (stand_ins and can_do_better):
+            # Resume carries on with the same saved script: a scene that was finished is kept as it is, even when
+            # PeakCut was updated in between (that alone would otherwise make every scene again)
+            if (keep_finished and m.get("duration")) or (m.get("hash") == digest and not (stand_ins and can_do_better)):
                 return {"file": final, "duration": m["duration"], "words": m.get("words", []),
                         "spans": m.get("spans", []), "cached": True}
         except Exception:  # noqa: BLE001
@@ -650,7 +652,7 @@ def _episode_cast_on_screen(scenes: list, script: dict, series: dict) -> None:
 
 
 def build_episode(series: dict, ep_num: int, script: dict, ep_dir: Path, progress=None, on_status=None,
-                  started_at: float | None = None) -> dict:
+                  started_at: float | None = None, keep_finished: bool = False) -> dict:
     """Render every scene, stitch, score and cut the short.
     progress(pct, message) gets a percentage and a line of text; on_status(status) gets the full status from
     studio/progress.py (every scene's stage, time taken, time left) for the progress panel."""
@@ -679,7 +681,7 @@ def build_episode(series: dict, ep_num: int, script: dict, ep_dir: Path, progres
         idx = i + 1
         try:
             res = render_scene(sc, idx, ep_dir, series, fmt, lang, seed_key=f"{series.get('id')}:{ep_num}",
-                               stage=lambda name, i=idx, **k: tr.scene(i, name, **k))
+                               stage=lambda name, i=idx, **k: tr.scene(i, name, **k), keep_finished=keep_finished)
         except tts.VoiceServiceError as e:
             # no internet for the voices: every next scene would fail too. Stop; Resume carries on later and
             # keeps the scenes already made.
@@ -725,7 +727,7 @@ def build_episode(series: dict, ep_num: int, script: dict, ep_dir: Path, progres
         tr.step("music", "running")
         snd = fmt["sound"]
         mood = script.get("music_mood") or snd.get("music", "calm")
-        seed = providers.stable_seed(series.get("id", ""))
+        seed = providers.stable_seed(series.get("id", ""), ep_num)   # each episode its own music, not the series'
         score_f, fx_f = ep_dir / f"episode_{ep_num:03d}_score.wav", ep_dir / f"episode_{ep_num:03d}_sfx.wav"
         amb_f = ep_dir / f"episode_{ep_num:03d}_ambience.wav"
         try:

@@ -1,7 +1,8 @@
 # Engineering Plan 14 — Show What Is Said, and Make Scenes Feel Real
 
 > **Plan ID**: `PLAN-14`
-> **Status**: **Stages agreed** (section 8); models downloaded; waiting for "go" on Stage 1
+> **Status**: **Stage 1 built** (29 November); models downloaded (16 Kenney CC0 packs, 1,889 models, 68 MB, in
+> `data/assets/models/_zips`); Stage 2 next
 > **Builds on**: story visuals (plan 11), sets (plan 12), the 3D engine (plan 09), the blocking planner
 > (`studio/anim3d/blocking.py`)
 > **Modules**: `studio/anim3d/story.py`, `studio/anim3d/director.py`, `studio/anim3d/blocking.py`,
@@ -274,7 +275,25 @@ Each stage ends with:
 - a short preview render of a test scene, so you can see and hear the result;
 - your review before the next stage.
 
-### Stage 1 — Fix what is wrong today (about 2 days)
+### Stage 1 — Fix what is wrong today (about 2 days) — **built**
+
+How it was done:
+- `director.py`: one short celebration at the end, a happy hop at most once per character and twice per scene,
+  and no posing during narration.
+- Narration gets two new shots, `scenic` (far back, sweeping across the place) and `high` (rising over it), and
+  outdoors the place's main view (`landmark`), handled in `runtime.js`. They're marked `narr`, so they get no
+  whoosh or bass hit.
+- Names are matched across spellings (`_skeleton`: "चिकी" = Chiki) and by kind (`KIND_WORDS`: "बंदर" is the
+  langur). The named character gets a close-up and looks towards the camera, and no duplicate animal appears.
+- `story.py`: colour words in all their forms, also for effects, and a colour said after the thing. A spoken
+  colour is merged into the script's own request. Plural forms like "केलों" are matched.
+- `story.js`: effects take the colour in shades, and `tintProp` paints only a thing's main surface, its glow and
+  its light.
+- Music: 8 versions per mood (another key, tempo and chord order), chosen per episode
+  (`stable_seed(series, episode)`). A mood that comes back later in an episode is another track. The script
+  writer sets the music of every scene.
+- The script writer has to move each episode through 3–5 places.
+- A series' `look`: Real (`cinematic`, the default) or Toon, chosen when the series is made.
 1. **No more dancing.** At most one short celebration, by one or two characters, once, and fewer bounces.
    Listeners stay calm and natural.
 2. **Narration shows what it describes:** the place, the thing being talked about and slow camera moves, never

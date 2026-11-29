@@ -56,7 +56,7 @@ def _f(id, name, emoji, category, dimension, description, *, style, negative="",
        music="calm", ambience="", music_db=-12, caption="b-hormozi", caption_pos=0.89, narration="mixed",
        tone="", structure=None, pitch_types=None, audience="general", aspect="16:9", scene_sec=40,
        examples="", render_style=None):
-    rs = render_style or ("cinematic" if any(k in id for k in ("horror", "noir", "scifi", "thriller", "drama", "cyber", "mystery", "cine")) else "toon")
+    rs = render_style or "cinematic"   # the real film finish for every format; a series can choose "toon" (its "look")
     return {
         "id": id, "name": name, "emoji": emoji, "category": category, "dimension": dimension,
         "render_style": rs,

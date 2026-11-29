@@ -19577,6 +19577,7 @@
       }
       if (e.target.id === "ser_switcher") { S.activeSeriesId = e.target.value; S.activeSeries = null; S.draftScript = null; S.serPitches = null; S.serProdStatus = null; S.epCast = null; S.epNewcomer = false; loadSeriesData(true).then(drawSeriesStudio); }
       if (e.target.id === "o_creator") setLang(S.creators.find(x => x.id === e.target.value)?.lang || "en");
+      if (e.target.id === "loc_ai_lang") S.locLang = e.target.value;   // kept when the Locations tab is drawn again
     });
     const CAP_LOOK = { bounce: { font: "'Archivo Black'", hl: "#FFFF00", up: true }, hype: { font: "Anton", hl: "#FF3C3C", up: true }, clean: { font: "Poppins", hl: "#6BD7FF", up: false, w: 800 } };
     function capPrev(k) {
@@ -19729,7 +19730,11 @@
             p.querySelectorAll(".pick-opt").forEach(o => o.style.display = "flex");
             const none = p.querySelector(".ser-pick-none");
             if (none) none.style.display = "none";
-            setTimeout(() => sinp.focus(), 30);
+            // the cursor goes into the search box. The menu fades in, and a box that is still hidden cannot take
+            // the cursor, so try again once it is fully shown
+            const into = () => { if (p.classList.contains("open") && document.activeElement !== sinp) sinp.focus({ preventScroll: true }); };
+            setTimeout(into, 30);
+            setTimeout(into, 220);
           } else {
             (p.querySelector('.pick-opt[aria-selected="true"]') || p.querySelector(".pick-opt"))?.focus();
           }
@@ -21811,7 +21816,7 @@
         return `<div class="tpe-row"><span>${label}</span><div class="tpe-sw">${TPL_COLORS.map(x => `<button type="button" class="swc${x === cur ? " on" : ""}" style="background:#${x}" data-tf="${path}" data-v="${x}" aria-label="#${x}"></button>`).join("")}
       <label class="swc any" title="Any colour"><input type="color" data-tc="${path}" value="#${cur}"></label></div></div>`;
       };
-      const range = (path, label, min, max, val, fmt) => `<div class="tpe-row"><span>${label}</span><div class="tpe-rng"><input type="range" min="${min}" max="${max}" value="${val}" data-tr="${path}"><b>${fmt(val)}</b></div></div>`;
+      const range = (path, label, min, max, val, fmt) => `<div class="tpe-row"><span>${label}</span><div class="tpe-rng"><input type="range" min="${min}" max="${max}" value="${val}" data-tr="${path}" style="--p:${max > min ? (val - min) / (max - min) * 100 : 0}%"><b>${fmt(val)}</b></div></div>`;
       const toggle = (path, label, on) => `<label class="tpe-row tpe-tog"><span>${label}</span><input type="checkbox" class="sw-tog" data-tt="${path}"${on ? " checked" : ""}></label>`;
       const place = (path, v) => `<div class="tpe-row"><span>Place</span><div class="tpe-place"><b>${v == null ? "Automatic" : `${Math.round(v)}% down`}</b>${v == null ? "" : `<button type="button" class="btn sm ghost" data-act="tplauto" data-k="${path}">Automatic</button>`}</div></div>`;
       const fonts = path => {
@@ -22613,6 +22618,14 @@
         ], "lore_arc", "Search...")}
           </div>
         </div>
+        <div class="nsm-row">
+          <div class="f">3D Look
+            ${modalPick("modal_ser_look", "3D look", [
+          { v: "real", label: "Real film look", sub: "Soft background focus, film light, fabric and fur texture", badge: "🎬" },
+          { v: "toon", label: "Toon look", sub: "Flat, bright cartoon colours, everything sharp", badge: "🎨" }
+        ], "real", "Search...")}
+          </div>
+        </div>
       </div>
 
       <!-- Right Column: Live AI Market Trends Feed -->
@@ -22663,7 +22676,13 @@
       serLoadIdeas();
     }
 
-    document.addEventListener("change", e => { if (e.target.id === "ser_cast_newcomer") S.epNewcomer = e.target.checked; });
+    document.addEventListener("change", e => {
+      if (e.target.id === "ser_cast_newcomer") S.epNewcomer = e.target.checked;
+      if (e.target.id === "ser_cast_all") {   // the whole Vault in this episode, or nobody chosen (the AI picks)
+        S.epCast = e.target.checked ? (S.activeSeries?.characters || []).map(c => c.name).filter(Boolean) : [];
+        drawSeriesStudio();
+      }
+    });
     // a scene's set chips write into the scene's 'set' (place, time, weather); "Auto" leaves it to the setting's words
     document.addEventListener("change", e => {
       const t = e.target, f = t?.dataset?.serSetField;
@@ -22699,9 +22718,9 @@
     <div style="display:grid;gap:14px">
       <div class="f" style="background:var(--muted);border:1px solid var(--line);border-radius:12px;padding:12px 14px">
         <div class="f-head"><span>${ic("sparkle")} Create with AI</span><small class="sub" style="font-size:11px;font-weight:500">Fits this show, its cast and its story</small></div>
-        <div style="display:flex;gap:8px">
-          <input id="modal_char_hint" placeholder="What kind of character? e.g. a funny rival, a wise old owl, a villain… (or leave empty)" style="flex:1;height:40px" />
-          <button type="button" class="btn primary" data-act="ser-char-ai" style="height:40px;white-space:nowrap">${ic("sparkle")} Suggest with AI</button>
+        <textarea id="modal_char_hint" rows="3" placeholder="What kind of character? e.g. a funny rival, a wise old owl, a villain… Describe as much as you like, or leave it empty" style="width:100%;font-size:13px;line-height:1.45;resize:vertical"></textarea>
+        <div style="display:flex;justify-content:flex-end">
+          <button type="button" class="btn primary" data-act="ser-char-ai" style="height:38px;white-space:nowrap">${ic("sparkle")} Suggest with AI</button>
         </div>
         <div id="modal_char_ideas" style="display:flex;gap:6px;flex-wrap:wrap"></div>
       </div>
@@ -22722,10 +22741,10 @@
       }), voices[0]?.id, "Search voices...")}
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px">
           <label class="f" style="margin:0;font-size:11.5px">Pitch <span id="modal_char_pitch_lbl" class="sub">+0Hz</span>
-            <input id="modal_char_pitch" type="range" min="-35" max="35" step="1" value="0" oninput="const v=+this.value;document.getElementById('modal_char_pitch_lbl').textContent=(v>=0?'+':'')+v+'Hz'" />
+            <input id="modal_char_pitch" type="range" min="-35" max="35" step="1" value="0" style="--p:50%" oninput="const v=+this.value;document.getElementById('modal_char_pitch_lbl').textContent=(v>=0?'+':'')+v+'Hz'" />
           </label>
           <label class="f" style="margin:0;font-size:11.5px">Speed <span id="modal_char_rate_lbl" class="sub">+0%</span>
-            <input id="modal_char_rate" type="range" min="-30" max="30" step="1" value="0" oninput="const v=+this.value;document.getElementById('modal_char_rate_lbl').textContent=(v>=0?'+':'')+v+'%'" />
+            <input id="modal_char_rate" type="range" min="-30" max="30" step="1" value="0" style="--p:50%" oninput="const v=+this.value;document.getElementById('modal_char_rate_lbl').textContent=(v>=0?'+':'')+v+'%'" />
           </label>
         </div>
       </div>
@@ -22752,7 +22771,16 @@
       if ($("#modal_char_rate_lbl")) $("#modal_char_rate_lbl").textContent = (rN >= 0 ? "+" : "") + rN + "%";
       if ($("#modal_char_pitch")) $("#modal_char_pitch").value = pN;
       if ($("#modal_char_pitch_lbl")) $("#modal_char_pitch_lbl").textContent = (pN >= 0 ? "+" : "") + pN + "Hz";
+      rangeFill($("#modal_char_rate")); rangeFill($("#modal_char_pitch"));
     }
+
+    // a slider's orange fill reaches its knob (the fill is drawn from --p)
+    function rangeFill(el) {
+      if (!el || el.type !== "range") return;
+      const lo = +el.min || 0, hi = el.max === "" ? 100 : +el.max, v = +el.value;
+      el.style.setProperty("--p", (hi > lo ? (v - lo) / (hi - lo) * 100 : 0) + "%");
+    }
+    document.addEventListener("input", e => rangeFill(e.target));
 
     // fill the Add Character dialog from AI idea i (studio/concepts.py suggest_characters)
     function serCharApply(i) {
@@ -22822,11 +22850,11 @@
         <div style="display:flex;flex-direction:column;gap:8px">
           <textarea id="loc_ai_hint" rows="2" oninput="S.locHint=this.value" placeholder="Describe the set or scene location..." style="width:100%;font-size:13px;padding:8px 11px;border-radius:8px;border:1px solid var(--line);background:#fff;line-height:1.4;resize:vertical">${esc(S.locHint || "")}</textarea>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-            <select id="loc_ai_lang" onchange="S.locLang=this.value" title="Language for AI location suggestions & descriptions" style="width:auto;min-width:130px;height:36px;font-size:12px;border-radius:8px;border:1px solid var(--line);padding:0 10px;background:#fff">
-              <option value="en" ${(S.locLang || "en") === "en" ? "selected" : ""}>English (3D)</option>
-              <option value="hi" ${S.locLang === "hi" ? "selected" : ""}>Hindi</option>
-              <option value="" ${S.locLang === "" ? "selected" : ""}>Series (${esc((s.default_language || "en").toUpperCase())})</option>
-            </select>
+            ${searchPicker("loc_ai_lang", "", "Language for AI location suggestions", [
+              { v: "en", label: "English (3D)", sub: "Place names and descriptions in English", badge: "🇬🇧" },
+              { v: "hi", label: "Hindi", sub: "Place names and descriptions in Hindi", badge: "🇮🇳" },
+              { v: "", label: `Series (${(s.default_language || "en").toUpperCase()})`, sub: "The series' own language", badge: "🎬" }
+            ], S.locLang ?? "en", "Search...", { btnStyle: "height:36px;padding:0 12px;font-size:12.5px;border-radius:9px", width: "130px" })}
             <button type="button" class="btn sm primary" data-act="ser-loc-suggest" style="height:36px;white-space:nowrap">${ic("sparkle")} Suggest with AI</button>
             <button type="button" class="btn sm ghost" data-act="ser-loc-add" style="height:36px;white-space:nowrap">${ic("plus")} Add Directly</button>
           </div>
@@ -22869,7 +22897,10 @@
           ${on ? "✓ " : ""}${esc(c.name)}</button>`;
       };
       return `<div class="card" style="padding:18px 20px;border-radius:14px;border:1px solid var(--line);background:var(--muted);margin-bottom:20px">
-        <div class="f-head"><b style="font-size:14px;color:var(--brand-ink)">👥 Cast for Episode ${epNum}</b>
+        <div class="f-head"><span style="display:flex;align-items:center;gap:14px;flex-wrap:wrap"><b style="font-size:14px;color:var(--brand-ink)">👥 Cast for Episode ${epNum}</b>
+          ${chars.length > 1 ? `<label style="display:flex;gap:6px;align-items:center;font-size:12.5px;font-weight:600;color:var(--dim);cursor:pointer">
+            <input type="checkbox" id="ser_cast_all" ${chars.every(c => cast.includes(c.name)) ? "checked" : ""} style="width:auto;height:auto" />
+            Select all (${chars.length})</label>` : ""}</span>
           <small class="sub" style="font-size:11.5px">${cast.length ? `${cast.length} chosen: each gets real lines in the script` : "None chosen: the AI picks from the Vault"}</small></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
           ${chars.map(chip).join("")}
@@ -23691,10 +23722,23 @@
                   <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
                     <span class="pill ok">Episode ${e.episode_num}</span>
                     <h4 style="font-size:16px;font-weight:700;margin:0">${esc(e.title)}</h4>
-                    <span class="pill sm">${e.status === 'completed' ? '✅ Completed' : 'Draft'}</span>
+                    <span class="pill sm">${e.status === 'completed' ? '✅ Completed' : e.status === 'failed' ? '⏸ Stopped' : 'Draft'}</span>
                   </div>
 
                   <p class="sub" style="font-size:13px;line-height:1.45;margin-bottom:6px">${esc(e.summary || 'Full 3D continuity episode.')}</p>
+                  ${(() => {
+                    // stopped part-way (no internet for the voices, the app closed...): carry on from where it stopped
+                    if (e.status !== 'failed' || e.video_file) return '';
+                    const busyNow = S.serProdStatus && S.serProdSid === s.id && S.serProdStatus.ep_num === e.episode_num && S.serProdStatus.status === 'rendering';
+                    if (busyNow) return '';
+                    const steps = (e.render_steps && e.render_steps.scenes) || [];
+                    const doneN = steps.filter(x => x.stage === 'done' || x.stage === 'cached').length;
+                    const total = steps.length || (e.script || []).length;
+                    return `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--panel, #fff);border:1px solid var(--line-2);border-radius:10px;padding:10px 12px;margin:4px 0 8px">
+                      <span style="font-size:12.5px">Stopped part-way${total ? `: <b>${doneN} of ${total}</b> scenes finished` : ''}. Resume carries on from there; finished scenes are kept.</span>
+                      <button type="button" class="btn sm primary" data-act="ser-prod-resume" data-sid="${esc(s.id)}" data-ep="${e.episode_num}" style="display:flex;align-items:center;gap:5px">${ic("play")} Resume production</button>
+                    </div>`;
+                  })()}
 
                   ${e.unresolved_hook ? `
                     <div style="font-size:12px;color:var(--brand-deep);margin-bottom:8px">
@@ -24613,7 +24657,11 @@
           const done = busy(b, "Resuming…");
           try {
             await send(`/api/series/${encodeURIComponent(d.sid)}/episodes/${encodeURIComponent(d.ep)}/resume`, {});
-            S.serProdStatus = { ...(S.serProdStatus || {}), status: "rendering", message: "Starting again…" };
+            // which episode is being made: its card then shows no Resume button while it runs
+            S.serProdStatus = { ...(S.serProdStatus || {}), status: "rendering", ep_num: +d.ep, message: "Starting again…" };
+            S.serProdSid = d.sid;
+            S.serTab = "script";   // straight to the production panel (Script Review & Approval), where it is followed
+            window.scrollTo({ top: 0, behavior: "smooth" });
             serWatchProduction(d.sid, +d.ep);
             drawSeriesStudio();
           } catch (e) { toast(e.message || "Could not resume", "bad"); done(); }
@@ -24756,6 +24804,7 @@
               visual_style: style,
               aspect_ratio: ratio,
               format,
+              look: $("#modal_ser_look")?.value || "real",
               characters: chars,
               brief: $("#modal_ser_brief")?.value?.trim() || ""
             });

@@ -155,5 +155,72 @@ sp_react = director.build_spec(sc_react, {"default_language": "en", "characters"
                                size=(320, 180), fps=12)
 check("mentioning a character inserts a close-up reaction shot",
       any(s["kind"] == "close" and s.get("target") == "pinky" and 4.5 <= s["t0"] <= 5.5 for s in sp_react["shots"]))
-check("render_style is passed in spec", sp_react.get("render_style") == "toon")
+check("the real film look is the default", sp_react.get("render_style") == "cinematic")
+sp_toon = director.build_spec(sc_react, {"default_language": "en", "look": "toon", "characters": [{"name": "Chiku"}, {"name": "Pinky"}]},
+                              kids, "en", [(0.4, 2.8), (3.0, 7.2), (7.4, 9.5)], words_react, 10.0, 2, "16:9", "react",
+                              size=(320, 180), fps=12)
+check("a series can choose the toon look", sp_toon.get("render_style") == "toon")
+
+# ---------------------------------------------------------------- Stage 1 (plan 14): what was wrong on screen
+
+
+def spec_for(lines, chars, total=None, words=None, seed="s1"):
+    """A scene from (speaker, text, emotion) lines, each 3 s long, with every word timed."""
+    spans, ws, t = [], [], 0.5
+    for sp, text, _e in lines:
+        n = len(text.split())
+        spans.append((t, t + max(2.5, n * 0.35)))
+        ws += [{"w": w, "s": t + k * 0.35, "e": t + k * 0.35 + 0.3} for k, w in enumerate(text.split())]
+        t = spans[-1][1] + 0.4
+    sc = {"setting": "jungle", "lines": [{"speaker": sp, "text": tx, "emotion": e} for sp, tx, e in lines]}
+    return director.build_spec(sc, {"default_language": "hi", "characters": chars}, kids, "hi", spans, words or ws,
+                               total or t + 2.0, 1, "16:9", seed, size=(320, 180), fps=12)
+
+
+jj = [{"name": "Balu", "species": "Sloth Bear"}, {"name": "Chiki", "species": "Langur Monkey"},
+      {"name": "Tinku", "species": "Elephant Calf"}]
+happy = spec_for([("Balu", "वाह! कितना मज़ा आया!", "happy"), ("Chiki", "हाँ! बहुत मज़ा आया!", "excited"),
+                  ("Tinku", "वाह! चलो फिर से खेलें!", "excited")], jj)
+jumps = [a for a in happy["actions"] if a["type"] == "jump"]
+check("a happy ending is one short celebration, not everyone jumping to the end",
+      len(jumps) <= 1 and all(a["t1"] - a["t0"] <= 1.3 for a in jumps))
+check("happy hops at most twice in a scene, once each",
+      len([a for a in happy["actions"] if a["type"] == "bounce"]) <= 2)
+
+narr = spec_for([("Narrator", "जंगल में सुबह हो चुकी थी और सूरज की किरणें पेड़ों से छनकर आ रही थीं।", ""),
+                 ("Balu", "चलो दोस्तों!", "happy"),
+                 ("Narrator", "तीनों दोस्त नदी की ओर चल पड़े जहाँ पानी कल कल बह रहा था।", "")], jj, seed="n2")
+n_lines = [l for l in narr["lines"] if l["who"] is None]
+n_shots = [s for s in narr["shots"] if any(l["s"] - 0.2 <= s["t0"] <= l["e"] for l in n_lines)]
+check("narration shows the place (a sweep, a rise, the main view), not people posing",
+      n_shots and all(s["kind"] in ("scenic", "high", "landmark", "establish", "insert", "sky", "close") for s in n_shots)
+      and not any(s["kind"] in ("wide", "two", "ots") for s in n_shots if s["t0"] > 3.3))
+check("nobody poses (thinking, looking around) while the narrator speaks",
+      not [a for a in narr["actions"] if a["type"] in ("think", "look_around")])
+
+blue = story.find_cues([{"speaker": "Narrator", "text": "पेड़ से नीली चमक निकलने लगी"}], [(0, 3)],
+                       [{"w": w, "s": i * 0.4, "e": i * 0.4 + 0.3} for i, w in enumerate("पेड़ से नीली चमक निकलने लगी".split())], 6)
+check("'नीली चमक' (blue sparkle) is blue", any(c["name"] == "sparkles" and c.get("color") == 0x3498db for c in blue))
+merged = story.find_cues([{"speaker": "Balu", "text": "बिल्कुल गुलाबी केले लटक रहे हैं", "show": [{"thing": "banana"}]}], [(0, 4)],
+                         [{"w": w, "s": i * 0.4, "e": i * 0.4 + 0.3} for i, w in enumerate("बिल्कुल गुलाबी केले लटक रहे हैं".split())], 8)
+check("the script asked for 'banana' and the line says 'गुलाबी केले': the bananas are pink",
+      [c.get("color") for c in merged if c["name"] == "banana"] == [0xff69b4])
+check("'केलों' (of the bananas) is bananas", cues("उन चमकीले गुलाबी केलों को देखने लगे")[:1] == [("banana", "drop")]
+      or any(n == "banana" for n, _h in cues("उन चमकीले गुलाबी केलों को देखने लगे")))
+check("a colour said after the thing counts too ('केले बिल्कुल गुलाबी')",
+      any(c["name"] == "banana" and c.get("color") == 0xff69b4 for c in story.find_cues(
+          [{"speaker": "Balu", "text": "ये केले बिल्कुल गुलाबी हैं"}], [(0, 3)],
+          [{"w": w, "s": i * 0.4, "e": i * 0.4 + 0.3} for i, w in enumerate("ये केले बिल्कुल गुलाबी हैं".split())], 6)))
+
+named = spec_for([("Balu", "अरे चिकी भाई, ज़रा इस पेड़ को तो देखो!", "excited"), ("Chiki", "क्या हुआ बालू भाई?", "curious"),
+                  ("Balu", "यह किसी शरारती बंदर की करतूत है!", "happy")], jj, seed="m3")
+closes = [s for s in named["shots"] if s.get("named")]
+check("'चिकी' in Hindi cuts to Chiki", any(s["target"] == "chiki" and s["t0"] < 3.5 for s in closes))
+check("'बंदर' (monkey) cuts to Chiki the langur, the monkey of the cast", any(s["target"] == "chiki" and s["t0"] > 6 for s in closes))
+check("and no second monkey appears", not [p for p in named["story"]["props"] if p["name"] == "monkey"])
+check("a monkey is still shown when nobody in the scene is one",
+      any(p["name"] == "monkey" for p in spec_for([("Balu", "देखो वहाँ एक बंदर बैठा है!", "surprised"),
+                                                   ("Tinku", "हाँ!", "happy")], [jj[0], jj[2]], seed="m4")["story"]["props"]))
+check("names meet across spellings", director._skeleton("Pinky") == director._skeleton("पिंकी")
+      and director._skeleton("Kabeer") == director._skeleton("कबीर") and director._skeleton("Chiki") == director._skeleton("चिकी"))
 print("ALL PASS")

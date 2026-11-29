@@ -420,6 +420,12 @@ function buildFx(scene, f, R) {
   const fx = { ...f, parts: [] };
   const add = o => { scene.add(o); fx.parts.push(o); o.visible = false; return o; };
   const glowM = c => B(c, { transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
+  // the colour the words gave ("नीली चमक": blue), in a few shades so it still sparkles; else the usual mix
+  const shades = (c, own) => {
+    if (c == null) return own;
+    const base = new THREE.Color(c);
+    return [base.getHex(), base.clone().lerp(new THREE.Color(0xffffff), 0.45).getHex(), base.clone().multiplyScalar(0.8).getHex()];
+  };
   if (f.name === "falling_stars") {
     for (let i = 0; i < 26; i++) {
       const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.09, 3.2, 6), glowM(0xfff2b0)); tail.position.y = 1.6;
@@ -444,7 +450,7 @@ function buildFx(scene, f, R) {
       seg.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), v.normalize()); bolt.add(seg); x = nx; y = ny; }
     fx.flash = new THREE.AmbientLight(0xdfe8ff, 0); scene.add(fx.flash);
   } else if (f.name === "fireworks") {
-    const cols = [0xff4d6d, 0xffd23f, 0x5ae0ff, 0x9dff6b, 0xd78bff];
+    const cols = shades(f.color, [0xff4d6d, 0xffd23f, 0x5ae0ff, 0x9dff6b, 0xd78bff]);
     fx.bursts = [];
     for (let b = 0; b < 6; b++) {
       const at = { t: f.t0 + 0.2 + b * 0.75, x: (R() - 0.5) * 22, y: 11 + R() * 6, z: -24 - R() * 6, c: cols[b % cols.length] };
@@ -474,13 +480,15 @@ function buildFx(scene, f, R) {
     }
   } else if (f.name === "butterflies") {
     for (let i = 0; i < 6; i++) {
-      const c = [0xff8ad8, 0xffd23f, 0x7ad0ff][i % 3], m = M(c, 0.5, { side: THREE.DoubleSide }), b = add(new THREE.Group());
+      const bc = shades(f.color, [0xff8ad8, 0xffd23f, 0x7ad0ff]);
+      const c = bc[i % bc.length], m = M(c, 0.5, { side: THREE.DoubleSide }), b = add(new THREE.Group());
       const l = new THREE.Mesh(new THREE.CircleGeometry(0.16, 12), m), r = l.clone(); l.position.x = -0.15; r.position.x = 0.15;
       const wl = new THREE.Group(); wl.add(l); const wr = new THREE.Group(); wr.add(r); b.add(wl, wr);
       b.userData = { wl, wr, x: (R() - 0.5) * 7, y: 1.2 + R() * 1.4, z: -0.5 + R() * 2.5, ph: R() * 6 };
     }
   } else if (f.name === "sparkles") {
-    for (let i = 0; i < 40; i++) { const s = add(new THREE.Mesh(new THREE.OctahedronGeometry(0.07), glowM([0xffffff, 0xfff27a, 0xffc8f0][i % 3])));
+    const cols = shades(f.color, [0xffffff, 0xfff27a, 0xffc8f0]);
+    for (let i = 0; i < 40; i++) { const s = add(new THREE.Mesh(new THREE.OctahedronGeometry(0.07), glowM(cols[i % cols.length])));
       const th = R() * Math.PI * 2, el = (R() - 0.3) * 1.4; s.userData = { vx: Math.cos(th) * (0.6 + R()), vy: el, vz: Math.sin(th) * (0.6 + R()), ph: R() * 6 }; }
   } else if (f.name === "wind") {
     for (let i = 0; i < 70; i++) { const p = add(new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.1), M([0xd9822b, 0x8bc34a, 0xf2c14e][i % 3], 0.8, { side: THREE.DoubleSide })));
@@ -540,15 +548,32 @@ function updateFx(fx, t, story) {
   }
 }
 
+// A thing in the colour the words gave it. Only its main surface takes the colour (the colour that covers most of
+// it), so a banana's stalk, eyes, wheels and handles keep theirs; glowing parts and its light take the colour too,
+// lighter, so "नीली रोशनी" (a blue light) glows blue.
 function tintProp(g, hex) {
-  const c = new THREE.Color(hex);
+  const c = new THREE.Color(hex), area = new Map(), box = new THREE.Box3(), size = new THREE.Vector3();
+  g.updateMatrixWorld(true);
   g.traverse(o => {
-    if (!o.isMesh || !o.material || o.material.isMeshBasicMaterial) return;
-    const old = o.material.color;
-    // keep very dark details (eyes, tires, stems) untouched when tinting
-    if (old && old.r < 0.12 && old.g < 0.12 && old.b < 0.12) return;
+    if (!o.isMesh || !o.material || !o.material.color || o.material.isMeshBasicMaterial) return;
+    box.setFromObject(o).getSize(size);
+    const k = o.material.color.getHex();
+    area.set(k, (area.get(k) || 0) + size.x * size.y + size.y * size.z + size.x * size.z);
+  });
+  const main = [...area.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+  const glow = c.clone().lerp(new THREE.Color(0xffffff), 0.35);
+  g.traverse(o => {
+    if (o.isLight) { o.color.copy(glow); return; }
+    if (!o.isMesh || !o.material || !o.material.color) return;
+    if (o.material.isMeshBasicMaterial) {   // what glows (dark ones are eyes and holes: they stay)
+      const hsl = {}; o.material.color.getHSL(hsl);
+      if (hsl.l > 0.3) { o.material = o.material.clone(); o.material.color.copy(glow); }
+      return;
+    }
+    if (o.material.color.getHex() !== main) return;
     o.material = o.material.clone();
     o.material.color.copy(c);
+    if (o.material.emissive && o.material.emissive.getHex() !== 0) o.material.emissive.copy(c);
   });
 }
 
