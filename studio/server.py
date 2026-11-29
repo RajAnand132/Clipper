@@ -2745,11 +2745,11 @@ def _series_locations(sid: str):
     return {"locations": s.get("locations", [])}
 
 
-def _location_picture(sid: str, loc: dict, out: Path) -> bool:
-    """A still of the place on its own, made the first time it is asked for."""
+def _location_picture(sid: str, loc: dict, out: Path) -> dict | None:
+    """The scene to photograph for a still of the place on its own (made by the picture maker below)."""
     from studio.anim3d import worker
     if not worker.available():
-        return False
+        return None
     s = memory.get_series(sid) or {}
     fmt = video_formats.resolve(s)
     from studio.anim3d import sets as _sets
@@ -2758,13 +2758,88 @@ def _location_picture(sid: str, loc: dict, out: Path) -> bool:
         if loc.get(k):
             set_spec[k] = loc[k]
     world = _sets.scene_set({"setting": loc.get("name", ""), "set": set_spec}, fmt, s, int(loc.get("seed") or 1))
+    from studio.anim3d import models as _models   # its real trees, buildings and things (the model library)
+    kit = str(world.get("preset") or "")
+    lib = _models.world_set(kit, kit in _sets.INDOOR)
+    if lib:
+        world = dict(world, lib=lib)
     spec = {"w": 640, "h": 360, "fps": 12, "duration": 2, "seed": 3 + int(loc.get("seed") or 0), "fov": 46,
             "finish": False, "world": world, "cast": [], "lines": [],
+            "models": _models.spec_models([i for ids in lib.values() for i in ids]
+                                          + [d["model"] for d in world.get("design") or [] if d.get("model")]),
             "words": [], "actions": [], "emotions": [], "shots": [{"kind": "wide", "t0": 0, "t1": 2}],
             "story": {"props": [], "fx": _sets.weather_fx(world, 2), "looks": []}}
     out.parent.mkdir(parents=True, exist_ok=True)
-    with worker.Browser() as b:
-        return b.snapshot(spec, 0.8, out)
+    return spec
+
+
+# Place pictures are made by ONE background maker, one after another, in one browser that stays open while there
+# is work: a page full of places no longer starts a browser per picture (slow, and too much for a laptop that is
+# also making an episode). A picture asked for waits a little; if it is not ready yet, a "making it" picture is
+# sent and the page asks again.
+import queue as _queue  # noqa: E402
+
+_pic_jobs: "_queue.Queue" = _queue.Queue()
+_pic_waits: dict[str, threading.Event] = {}
+_pic_lock = threading.Lock()
+_pic_thread: dict = {}
+PLACEHOLDER_W = 641   # the "making it" picture is 641 px wide: the page knows it by that and asks again
+
+
+def _picture_maker():
+    from studio.anim3d import worker
+    while True:
+        job = _pic_jobs.get()
+        try:
+            with worker.Browser() as b:
+                while job:
+                    out, done, work = job
+                    try:
+                        work(b)
+                    except Exception as e:  # noqa: BLE001
+                        log.warning("picture %s failed: %s", out.name, e)
+                    finally:
+                        with _pic_lock:
+                            _pic_waits.pop(str(out), None)
+                        done.set()
+                    try:
+                        job = _pic_jobs.get(timeout=3)   # more to make: same browser
+                    except _queue.Empty:
+                        job = None
+        except Exception as e:  # noqa: BLE001  (the browser could not start: try again with the next picture)
+            log.warning("pictures: %s", e)
+            if job:
+                with _pic_lock:
+                    _pic_waits.pop(str(job[0]), None)
+                job[1].set()
+
+
+def _ask_made(out: Path, work) -> threading.Event:
+    """Queue a picture for the picture maker: work(browser) makes `out`. Asking again for one being made waits for it."""
+    with _pic_lock:
+        if not _pic_thread.get("t") or not _pic_thread["t"].is_alive():
+            _pic_thread["t"] = threading.Thread(target=_picture_maker, daemon=True, name="place-pictures")
+            _pic_thread["t"].start()
+        ev = _pic_waits.get(str(out))
+        if ev is None:
+            ev = _pic_waits[str(out)] = threading.Event()
+            _pic_jobs.put((out, ev, work))
+        return ev
+
+
+def _ask_picture(sid: str, lid: str, loc: dict, out: Path) -> threading.Event:
+    def work(b):
+        spec = _location_picture(sid, loc, out)
+        if spec and b.snapshot(spec, 0.8, out):
+            for old in out.parent.glob(f"{lid}_*.jpg"):   # older pictures of this place go
+                if old != out:
+                    old.unlink(missing_ok=True)
+    return _ask_made(out, work)
+
+
+_MAKING_SVG = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{PLACEHOLDER_W}" height="361" viewBox="0 0 641 361">'
+               '<rect width="641" height="361" fill="#eef3f8"/><text x="320" y="185" font-family="sans-serif" '
+               'font-size="22" fill="#6a7488" text-anchor="middle">Making this place\'s picture…</text></svg>')
 
 
 @app.get("/api/series/{sid}/locations/{lid}/image.jpg")
@@ -2773,13 +2848,115 @@ def _series_location_image(sid: str, lid: str):
     loc = next((x for x in (s or {}).get("locations", []) if x.get("id") == lid), None)
     if not loc:
         raise HTTPException(404, "Place not found")
-    img = config.DATA_DIR / "series" / sid / "locations" / f"{lid}_{loc.get('seed', 0)}_{loc.get('kit', '')}_{loc.get('era', '')}_{loc.get('culture', '')}.jpg"
+    from studio.anim3d import models as _models   # "_lib": made with the model library (older pictures are made again)
+    img = config.DATA_DIR / "series" / sid / "locations" / f"{lid}_{loc.get('seed', 0)}_{loc.get('kit', '')}_{loc.get('era', '')}_{loc.get('culture', '')}{'_lib' if _models.available() else ''}.jpg"
     if not img.is_file():
-        for old in img.parent.glob(f"{lid}_*.jpg") if img.parent.is_dir() else []:
-            old.unlink(missing_ok=True)
-        if not _location_picture(sid, loc, img):
+        from studio.anim3d import worker
+        if not worker.available():
             return FileResponse(WEB / "brand" / "favicon.svg", media_type="image/svg+xml")
+        _ask_picture(sid, lid, loc, img).wait(12)   # usually ready in a few seconds
+        if not img.is_file():   # still being made (or waiting its turn): the page asks again shortly
+            return Response(_MAKING_SVG, media_type="image/svg+xml", headers={"Cache-Control": "no-store"})
     return FileResponse(img, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+
+
+# ---------------------------------------------------------------- the Motion Vault (plan 14, Stage 5b): Movements page
+# One page for the whole studio (movements are shared by every series), opened from the AI Studio's top bar.
+def _motion_name(name: str) -> str:
+    from studio.anim3d import motions
+    n = motions.canon(name)
+    if not n:
+        raise HTTPException(400, "A movement needs a name")
+    return n
+
+
+@app.get("/api/studio/motions")
+def _studio_motions():
+    """Every movement the studio has learned or recorded (besides the hand-made ones), and the hand-made ones."""
+    from studio.anim3d import acting, motions
+    return {"motions": motions.listing(), "builtin": sorted(acting.ACTS)}
+
+
+@app.get("/api/studio/motions/{name}/preview.gif")
+def _studio_motion_preview(name: str):
+    """A small looping picture of a plain character doing the movement: made when first asked for, then kept."""
+    from studio import anim3d
+    from studio.anim3d import motions, worker
+    n = _motion_name(name)
+    rec = motions.all_motions().get(n) or motions.library().get(n)
+    if not rec:
+        raise HTTPException(404, "Movement not found")
+    tag = hashlib.sha1(json.dumps(rec.get("keys"), sort_keys=True).encode()).hexdigest()[:10]
+    out = config.DATA_DIR / "assets" / "motions" / "previews" / f"{n}_{tag}.gif"
+    if not out.is_file():
+        if not worker.available():
+            return FileResponse(WEB / "brand" / "favicon.svg", media_type="image/svg+xml")
+
+        def work(b):
+            if anim3d.motion_preview(n, video_formats.get("kids_3d"), out, browser=b):
+                for old in out.parent.glob(f"{n}_*.gif"):   # an older look of this movement goes
+                    if old != out:
+                        old.unlink(missing_ok=True)
+        _ask_made(out, work).wait(12)
+        if not out.is_file():   # still being made: the page asks again shortly
+            return Response(_MAKING_SVG.replace("Making this place\'s picture…", "Making the preview…"),
+                            media_type="image/svg+xml", headers={"Cache-Control": "no-store"})
+    return FileResponse(out, media_type="image/gif", headers={"Cache-Control": "private, max-age=86400"})
+
+
+@app.post("/api/studio/motions")
+def _studio_motion_teach(body: dict = Body(...)):
+    """Generate a new movement from its name and a sentence (the recordings first, else the AI designs it)."""
+    from studio.anim3d import motions
+    n = _motion_name((body or {}).get("name"))
+    if motions.builtin(n):
+        raise HTTPException(400, f"“{n}” is one of the hand-made actions: the studio already does it")
+    have = motions.recipe(n)
+    rec = have or motions.design(n, str(body.get("sentence") or "")[:300], str(body.get("lang") or "en")[:5],
+                                 "Movements page")
+    if not rec:
+        raise HTTPException(400, "The AI could not design this movement. Check the AI page, or try other words.")
+    ctx.bump()
+    return {"name": rec["name"], "known": bool(have), "from": rec.get("from", "ai")}
+
+
+@app.post("/api/studio/motions/{name}/redo")
+def _studio_motion_redo(name: str, body: dict = Body(default={})):
+    from studio.anim3d import motions
+    rec = motions.redo(_motion_name(name), str((body or {}).get("sentence") or "")[:300])
+    if not rec:
+        raise HTTPException(400, "The AI could not design it again; the old movement is kept.")
+    ctx.bump()
+    return {"name": rec["name"]}
+
+
+@app.post("/api/studio/motions/{name}/rename")
+def _studio_motion_rename(name: str, body: dict = Body(...)):
+    from studio.anim3d import motions
+    rec = motions.rename(_motion_name(name), str((body or {}).get("name") or ""))
+    if not rec:
+        raise HTTPException(400, "That name is taken (or is a hand-made action).")
+    ctx.bump()
+    return {"name": rec["name"]}
+
+
+@app.post("/api/studio/motions/{name}/switch")
+def _studio_motion_switch(name: str, body: dict = Body(...)):
+    from studio.anim3d import motions
+    if not motions.switch(_motion_name(name), bool((body or {}).get("on"))):
+        raise HTTPException(404, "Only recorded movements can be turned off")
+    ctx.bump()
+    return {"ok": True}
+
+
+@app.delete("/api/studio/motions/{name}")
+def _studio_motion_delete(name: str):
+    """Forget a movement the AI designed (future episodes only; it is designed again if a script needs it)."""
+    from studio.anim3d import motions
+    if not motions.forget(_motion_name(name)):
+        raise HTTPException(404, "Movement not found")
+    ctx.bump()
+    return {"ok": True}
 
 
 @app.post("/api/series/{sid}/locations/suggest")
@@ -2817,6 +2994,15 @@ def _series_location_update(sid: str, lid: str, body: dict = Body(...)):
     if not loc:
         raise HTTPException(404, "Place not found")
     return loc
+
+
+@app.delete("/api/series/{sid}/locations/{lid}")
+def _series_location_delete(sid: str, lid: str):
+    """Remove a place from the Location Vault (and its pictures)."""
+    if not memory.delete_location(sid, lid):
+        raise HTTPException(404, "Place not found")
+    ctx.bump()
+    return {"ok": True}
 
 
 @app.post("/api/series/{sid}/locations/{lid}/ai-update")
@@ -3189,6 +3375,17 @@ def _generate_series_script(sid: str, body: dict = Body(...)):
     if isinstance(script, dict) and script.get("error"):
         raise HTTPException(503, script["error"])
     return script
+
+
+@app.post("/api/series/{sid}/script/acting")
+def _series_scene_acting(sid: str, body: dict = Body(...)):
+    """The acting for one scene of a draft script (Script Review asks for each scene after the script arrives)."""
+    if not memory.get_series(sid):
+        raise HTTPException(404, "Series not found")
+    res = storyteller.write_acting(sid, dict(body.get("scene") or {}))
+    if res.get("error"):
+        raise HTTPException(503, res["error"])
+    return res
 
 
 @app.post("/api/series/{sid}/generate-scene")

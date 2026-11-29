@@ -11,12 +11,17 @@ import os
 import re
 
 from studio.anim3d import characters as toon
+from studio.anim3d import acting as _acting
 from studio.anim3d import blocking
+from studio.anim3d import models as _models
+from studio.anim3d import motions as _motions
+from studio.anim3d import props as _props
 from studio.anim3d import sets as _sets
 from studio.anim3d import story as storyfx
 
 MIN_SHOT = 1.5
 NARRATION = ("scenic", "landmark", "high")   # the shots for the narrator's lines
+WATER_Z = {"river": -6.6, "lake": -9.0, "ghat": -13.0, "beach": -10.0, "pirate_cove": -12.5, "waterfall": -9.0}   # where the water is
 
 WORLD_RULES = [  # (pattern on setting/prompt text, preset)
     (r"space|planet|rocket|galaxy|moon base|alien|अंतरिक्ष|ग्रह|रॉकेट", "space"),
@@ -49,8 +54,10 @@ def _cast_for(sc: dict, series: dict, fmt: dict) -> list[dict]:
         n = (ln.get("speaker") or "").strip()
         if n and n.lower() != "narrator" and n.lower() not in [x.lower() for x in names]:
             names.append(n)
-    for n in sc.get("characters", []) or []:
-        n = str(n).strip()
+    # and anyone the script's acting names, even when they never speak ("Balu walks out through the door")
+    acting = [d.get("who") for ln in sc.get("lines", []) for d in (ln.get("do") or []) if isinstance(d, dict)]
+    for n in list(sc.get("characters", []) or []) + acting:
+        n = str(n or "").strip()
         if n and n.lower() != "narrator" and n.lower() not in [x.lower() for x in names]:
             names.append(n)
     if not names:   # narrated scene: show the stars of the show reacting
@@ -58,7 +65,7 @@ def _cast_for(sc: dict, series: dict, fmt: dict) -> list[dict]:
     if not names:
         names = ["Friend"]
     cast = []
-    for n in names[:4]:
+    for n in names[:6]:   # (up to six characters in a scene)
         c = vault.get(n.lower()) or {"name": n, "species": "", "visual_anchor": ""}
         cast.append({"id": re.sub(r"\W+", "_", n.lower()).strip("_") or "c", "name": n, "design": toon.design_for(c, fmt),
                      "kind": str(c.get("species") or "").lower()})   # what they are: "बंदर" (monkey) means Chiki
@@ -134,6 +141,17 @@ def build_spec(sc: dict, series: dict, fmt: dict, lang: str, spans: list, words:
                "who": next((l["who"] for l in lines if l["s"] - 0.02 <= w["s"] <= l["e"] + 0.02), None)} for w in words]
     spoken = [w for w in spoken if w["who"]]
 
+    # the script's own acting (studio/anim3d/acting.py): where everyone starts, and the moves it asks for
+    act = _acting.plan(sc, cast, lines, words, total)
+    _acting.place_start(cast, act["setup"]["start"])
+    for i, mv in act["moves"].items():
+        lines[i]["moves"] = mv
+    # the things in the place, before anyone walks: so "walks to the tree", "picks the banana", "opens the door"
+    # can walk them to where the thing really stands (Stage 5: director._with_things)
+    _acted_things_into_setup(act, cast, world)
+    placed = _place_things(sc, act, cast, total, series, _props.lexicon(series))
+    with_things = _with_things_moves(act, cast, lines, placed[0], world)
+
     # who walks in (from where the set allows), who arrives later, who steps or paces while talking, who leaves
     trails = blocking.plan(cast, lines, total, world, seed, idx)
     if trails:
@@ -179,6 +197,14 @@ def build_spec(sc: dict, series: dict, fmt: dict, lang: str, spans: list, words:
         if friend:
             actions.append({"who": friend, "type": "wave", "t0": tail + 0.2, "t1": min(total, tail + 1.4)})
 
+    rides, events_on, states = _with_things_after(with_things, cast, placed[0], actions, total, lines)
+    # the script's gestures and faces come first: an automatic gesture that would clash with one is left out
+    if act["gestures"]:
+        actions = [a for a in actions if not any(g["who"] == a["who"] and a["t0"] < g["t1"] and g["t0"] < a["t1"]
+                                                 for g in act["gestures"])]
+        actions += act["gestures"]
+    emotions[:0] = act["faces"]
+
     # shots
     shots: list[dict] = []
     est_end = min(max(1.8, lines[0]["e"] if lines else total), 3.2, total)
@@ -187,6 +213,15 @@ def build_spec(sc: dict, series: dict, fmt: dict, lang: str, spans: list, words:
     for i, l in enumerate(lines):
         t0 = max(0.0, l["s"] - 0.12)
         if t0 < shots[-1]["t0"] + MIN_SHOT:
+            continue
+        cam = act["camera"].get(i)
+        if cam and cam["shot"] != "thing":   # the shot the script asked for (a thing's shot is cut in by _story)
+            on = cam.get("on") or l["who"] or (cast[0]["id"] if cast else None)
+            other = cam.get("with") or next((c["id"] for c in cast if c["id"] != on), None)
+            kind = {"close": "close", "two": "two", "over_shoulder": "ots", "wide": "wide", "high": "high"}[cam["shot"]]
+            if kind in ("two", "ots") and not other:
+                kind = "close"
+            shots.append({"kind": kind, "t0": t0, "target": on, "other": other, "asked": True})
             continue
         if l["who"] and len(cast) > 1:
             other = next((c["id"] for c in cast if c["id"] != l["who"]), None)
@@ -211,21 +246,48 @@ def build_spec(sc: dict, series: dict, fmt: dict, lang: str, spans: list, words:
 
     _keep_on_set(shots, cast)
     # what the narration talks about, on screen at the word (studio/anim3d/story.py, web/studio3d/story.js)
-    story, shots = _story(sc, cast, lines, spans, words, total, shots, emotions, actions, world)
+    story, shots = _story(sc, cast, lines, spans, words, total, shots, emotions, actions, world, act, series, placed)
+    for p in story["props"]:   # what the characters do to things: its moves (in a hand, put down, thrown) and events
+        if p["id"] in states:
+            p["states"] = states[p["id"]]
+        if p["id"] in events_on:
+            p.setdefault("events", []).extend(events_on[p["id"]])
+        if any(r["prop"] == p["id"] for r in rides):   # a boat people get into is big enough for them
+            p["scale"] = max(float(p.get("scale") or 1), 2.8)
+    time_events = _time_events(lines, words, total)
     # someone arriving later, or walking off: a wide shot, so we see them come in or go
     comings = [{"kind": "wide", "t0": w["t0"] + 0.3, "t1": min(total, w["t1"] + 0.4)}
                for c in cast for w in c.get("walk", []) if (w["kind"] == "in" and w["t0"] > 1.0) or w["kind"] == "out"]
-    if comings:
+    asked = [s for s in shots if s.get("asked")]
+    comings = [w for w in comings if not any(min(w["t1"], a["t1"]) - max(w["t0"], a["t0"]) > 0.4 for a in asked)]
+    if comings:   # (a shot the script asked for wins over these)
         shots = _overlay(shots, comings, total)
+
+    shots = _camera_rules(shots, lines, cast, words, total, emotions)   # group shots, reactions, no long still shots
 
     # rain, snow or a storm over the whole scene
     have ={f["name"] for f in story.get("fx", [])}
     story["fx"] = story.get("fx", []) + [f for f in _sets.weather_fx(world, total) if f["name"] not in have]
     night = world["mood"] in ("night", "dark") or world.get("time") in ("night", "midnight")
+    # real models from the library (studio/anim3d/models.py) for the place's trees, rocks and plants
+    kit = str(world.get("preset") or "")
+    lib = _models.world_set(kit, kit in _sets.INDOOR)
+    if lib:
+        world = dict(world, lib=lib)
+    need = [i for ids in lib.values() for i in ids] + [p["model"] for p in story.get("props", []) if p.get("model")]
+    need += [d["model"] for d in world.get("design") or [] if d.get("model")]   # a new kind of place's things
     w, h = size
     return {
         "w": w, "h": h, "fps": fps, "duration": round(total, 3), "seed": seed,
         "world": world,
+        "models": _models.spec_models(need),   # loaded by the runtime before the place is built
+        # what the script's acting asked for: done, and left out (with why), for "What's on screen"
+        "acting": {"done": act["done"], "dropped": act["dropped"]},
+        "rides": rides,               # who sits in a boat from when (and rows it)
+        "time_events": time_events,   # night falls, morning comes, "a few days later", "suddenly"
+        # the learned movements this scene plays (the Motion Vault, studio/anim3d/motions.py): name -> key poses
+        "motions": {a["name"]: _motions.recipe(a["name"]) for a in actions
+                    if a.get("type") == "motion" and _motions.recipe(a["name"])},
         "cast": [{"id": c["id"], "name": c["name"], "design": c["design"], "x": c["x"], "z": c["z"], "yaw": c["yaw"],
                   "walk": c.get("walk") or [], "show": c.get("show"), "hide": c.get("hide"), "night_rim": night}
                  for c in cast],
@@ -259,10 +321,15 @@ def _keep_on_set(shots: list, cast: list) -> None:
 
 
 def _story(sc: dict, cast: list, lines: list, spans: list, words: list, total: float, shots: list,
-           emotions: list, actions: list, world: dict | None = None) -> tuple[dict, list]:
+           emotions: list, actions: list, world: dict | None = None, act: dict | None = None,
+           series: dict | None = None, placed: tuple | None = None) -> tuple[dict, list]:
     """Props, sky effects, looks and cut-in shots for the things the scene's lines talk about."""
-    cues = storyfx.find_cues(sc.get("lines", []), spans, words, total)
-    props, fx, looks, extra = [], [], [], []
+    vault = _props.lexicon(series)   # the series' own things (Prop Vault) are listened for too
+    cues = storyfx.find_cues(sc.get("lines", []), spans, words, total, vault)
+    fx, looks, extra = [], [], []
+    act = act or {"setup": {"things": []}, "looks": [], "camera": {}, "dropped": []}
+    # the things standing in the place from the start were made before the walks (build_spec: _place_things)
+    props, setup_ids = (placed[0], placed[1]) if placed else _place_things(sc, act, cast, total, series, vault)
     # someone named in a line, by name in any script ("Chiki", "चिकी") or by what they are ("बंदर" is Chiki the
     # monkey): a short close-up of them at that word, and they react
     mentions = 0
@@ -278,7 +345,9 @@ def _story(sc: dict, cast: list, lines: list, spans: list, words: list, total: f
                 continue
             tm = float(w["s"])
             host = next((s for s in shots if s["t0"] <= tm < s["t1"]), None) if tm + 1.6 <= total else None
-            if not host:
+            if host and host["kind"] == "establish" and tm < host["t0"] + MIN_SHOT:
+                tm = host["t0"] + MIN_SHOT   # named in the first moments: the opening view first, then them
+            if not host or host.get("asked") or tm + 1.6 > total:   # (a shot the script chose stays)
                 continue
             rt0, rt1 = round(tm, 3), round(tm + 1.6, 3)
             if rt0 - host["t0"] < MIN_SHOT:
@@ -297,8 +366,10 @@ def _story(sc: dict, cast: list, lines: list, spans: list, words: list, total: f
                 actions.append({"who": c["id"], "type": "nod", "t0": rt0 + 0.2, "t1": min(rt1, rt0 + 1.2)})
             mentions += 1
             break
+    script_looks, script_extra = _script_looks(act, cast, lines, total, setup_ids, cues, vault)
+    extra += script_extra
     if not cues and not extra:
-        return {"props": [], "fx": [], "looks": looks_named}, shots
+        return {"props": props, "fx": [], "looks": script_looks + looks_named}, shots
     xs = [c["x"] for c in cast] or [0.0]
     cx = sum(xs) / len(xs)
     ids = [c["id"] for c in cast]
@@ -317,6 +388,16 @@ def _story(sc: dict, cast: list, lines: list, spans: list, words: list, total: f
             continue
         if c["kind"] == "prop" and c["name"] in cast_kinds:
             continue   # "बंदर" with Chiki the monkey here: the camera goes to Chiki (above), no second monkey appears
+        if c["kind"] == "prop" and c["name"] in setup_ids and c["how"] != "bubble":
+            # already standing in the place (the scene's setup): the camera goes to it, and everyone looks
+            pid0 = setup_ids[c["name"]]
+            for p0 in props:   # what the words say happens to it (the door opens, the bananas sway) happens to it
+                if p0["id"] == pid0 or p0["id"].startswith(pid0.rsplit("_", 1)[0] + "_"):
+                    if c.get("events"):
+                        p0.setdefault("events", []).extend(e for e in c["events"] if e not in p0.get("events", []))
+            extra.append({"kind": "insert", "t0": c["t0"] + 0.15, "t1": min(total, c["t0"] + 2.0), "target": pid0})
+            looks.append({"t0": c["t0"] + 0.1, "t1": min(c["t1"], c["t0"] + 2.6), "prop": pid0, "who": ids})
+            continue
         if c["kind"] == "prop":
             pid = f"prop{k}"
             if c["how"] == "bubble" and who:
@@ -332,17 +413,31 @@ def _story(sc: dict, cast: list, lines: list, spans: list, words: list, total: f
                 x = (lo if out < 0 else hi) + out * (2.6 if big else 1.7)
             else:
                 x = free.pop(0) if free else cx
-            how = c["how"]
-            prop_spec = {"id": pid, "name": c["name"], "how": how, "t0": t0, "t1": t1, "x": round(x, 2),
-                         "z": 2.2 if big else 1.6, "who": who}
-            if "color" in c:
-                prop_spec["color"] = c["color"]
-            if "scale" in c:
-                prop_spec["scale"] = c["scale"]
+            how, p_t0 = c["how"], t0
+            if c.get("place") == "tree":   # hanging on a tree: it was there all along, the words point to it
+                how, p_t0 = "hang", 0.0
+            elif c.get("place") == "hand" and who:   # held by whoever says it
+                how = "hand"
+            z = 2.2 if big else 1.6
+            water_z = WATER_Z.get(str((world or {}).get("preset") or ""))
+            if c["name"] == "boat" and water_z is not None:   # a boat in a place with water floats on it
+                how, z = "set", water_z
+            prop_spec = {"id": pid, "name": c["name"], "how": how, "t0": p_t0, "t1": t1, "x": round(x, 2),
+                         "z": z, "who": who}
+            for k2 in ("color", "scale", "events"):
+                if k2 in c:
+                    prop_spec[k2] = c[k2]
+            prop_spec.update(_props.look_of(series, c["name"]))   # its model, or its shapes (Prop Vault)
             props.append(prop_spec)
+            for j in range(1, int(c.get("count") or 1)):   # "तीन केले": the others beside it
+                props.append(dict(prop_spec, id=f"{pid}_{j}", x=round(x + (j % 2 * 2 - 1) * 0.45 * ((j + 1) // 2), 2),
+                                  z=round(prop_spec["z"] - 0.25 * ((j + 1) // 2), 2)))
             show_at = t0 + (0.7 if how == "drive" else 0.15)
-            extra.append({"kind": "insert", "t0": show_at, "t1": min(total, show_at + (2.2 if how == "fly" else 1.8)),
-                          "target": pid})
+            if how == "hand":   # held: a close-up of who holds it, with the thing in their hand (not from behind them)
+                extra.append({"kind": "medium", "t0": show_at, "t1": min(total, show_at + 2.0), "target": who, "asked": True})
+            else:
+                extra.append({"kind": "insert", "t0": show_at, "t1": min(total, show_at + (2.2 if how == "fly" else 1.8)),
+                              "target": pid})
             looks.append({"t0": t0 + 0.1, "t1": min(t1, t0 + 2.6), "prop": pid, "who": ids})
             for o in others:
                 emotions.append({"who": o, "t0": t0 + 0.2, "t1": min(t1, t0 + 1.8), "emo": "surprised"})
@@ -363,8 +458,375 @@ def _story(sc: dict, cast: list, lines: list, spans: list, words: list, total: f
                     emotions.append({"who": o, "t0": t0 + 0.2, "t1": min(total, t0 + 2.2), "emo": "surprised"})
                 if who:
                     actions.append({"who": who, "type": "point", "t0": t0, "t1": min(total, t0 + 1.6)})
-    return {"props": props, "fx": fx, "looks": looks_named + looks}, _overlay(shots, extra, total)
+    return {"props": props, "fx": fx, "looks": script_looks + looks_named + looks}, _overlay(shots, extra, total)
 
+
+# ---------------------------------------------------------------- the script's setup and looks (acting.py)
+def _setup_things(act: dict, cast: list, total: float, props: list, series: dict | None = None, vault: list | None = None) -> dict:
+    """The things the scene's setup puts in the place, standing there from the start (no entrance), with their
+    colour, number and size. Returns {thing name: prop id} so a line naming one cuts to it instead of adding
+    another."""
+    xs = [c["x"] for c in cast] or [0.0]
+    lo, hi, cx = min(xs), max(xs), sum(xs) / len(xs)
+    by_name = {c["name"].lower(): c for c in cast}
+    out: dict[str, str] = {}
+    for k, th in enumerate(act["setup"].get("things") or []):
+        text = str(th.get("thing") or "")
+        m = storyfx.thing_named(text, vault)
+        if not m or m[1] != "prop":
+            act.setdefault("dropped", []).append(f"setup: {text} (no 3D design for it yet)")
+            continue
+        name = m[0]
+        if name in out and not th.get("count"):   # the same thing listed twice: one is enough
+            continue
+        mods = storyfx._modifiers([storyfx._key(w) for w in f"{th.get('color') or ''} {th.get('size') or ''} {text}".split()])
+        where = str(th.get("where") or "").lower()
+        if where.startswith("at:"):   # an exact spot (a boat on the water)
+            try:
+                x, z = (float(v) for v in where[3:].split(","))
+            except ValueError:
+                x, z = hi + 2.3, -1.0
+        elif where.startswith("near "):
+            who = by_name.get(where[5:].strip())
+            x, z = ((who["x"] + (1.4 if who["x"] >= cx else -1.4)), who["z"] + 0.7) if who else (cx + 2.4, -1.0)
+        else:
+            x, z = {"left": (lo - 2.3, -1.0), "right": (hi + 2.3, -1.0), "center": (cx + 0.6, -2.6),
+                    "back": (cx - 0.8, -3.2), "front-left": (lo - 1.4, 1.9), "front-right": (hi + 1.4, 1.9)}.get(where, (hi + 2.3, -1.0))
+        try:
+            n = max(1, min(5, int(th.get("count") or 1)))
+        except (TypeError, ValueError):
+            n = 1
+        for j in range(n):
+            pid = f"set{k}_{j}"
+            how = "hang" if where in ("on_tree", "tree", "on tree", "on the tree") else "set"
+            if how == "hang" and th.get("_acted"):   # to be picked: on a tree beside them, within reach
+                x, z = x, round(min(-1.2, z - 1.0), 2)
+            holder = by_name.get(where.split(":", 1)[1].strip()) if where.startswith("in_hand:") else None
+            if holder:
+                how = "hand"
+            p = {"id": pid, "name": name, "how": how, "t0": 0.0, "t1": total, "who": holder["id"] if holder else None,
+                 "x": round(x + (j % 3 - 1) * 0.55 * (1 if j else 0), 2), "z": round(z - (j // 3) * 0.5, 2)}
+            p.update({k2: mods[k2] for k2 in ("color", "scale") if k2 in mods})
+            p.update(_props.look_of(series, name))
+            props.append(p)
+            out.setdefault(name, pid)
+        act.setdefault("done", []).append(f"setup: {text}")
+    return out
+
+
+def _script_looks(act: dict, cast: list, lines: list, total: float, setup_ids: dict, cues: list, vault: list | None = None):
+    """The looks the script asks for (at someone, at a thing), and the cut-in shots it asks for on a thing."""
+    spot = {c["id"]: [round(c["x"], 2), 1.4, round(c["z"], 2)] for c in cast}
+    said = {c["name"]: f"prop{k}" for k, c in enumerate(cues) if c["kind"] == "prop"}
+
+    def thing_id(text):
+        m = storyfx.thing_named(str(text or ""), vault)
+        return (setup_ids.get(m[0]) or said.get(m[0])) if m else None
+
+    looks, extra = [], []
+    for lk in act.get("looks") or []:
+        one = {"t0": lk["t0"], "t1": lk["t1"], "who": lk["who"]}
+        if lk.get("at_who") in spot:
+            one["at"] = spot[lk["at_who"]]
+        elif thing_id(lk.get("thing")):
+            one["prop"] = thing_id(lk.get("thing"))
+        else:
+            continue
+        looks.append(one)
+    for i, cam in (act.get("camera") or {}).items():
+        if cam.get("shot") == "thing" and i < len(lines):
+            pid = thing_id(cam.get("thing"))
+            if pid:
+                l = lines[i]
+                extra.append({"kind": "insert", "t0": max(0.0, l["s"] - 0.1), "t1": min(total, max(l["e"], l["s"] + 2.2)),
+                              "target": pid})
+            else:
+                act.setdefault("dropped", []).append(f"camera on {cam.get('thing')} (not in the scene)")
+    return looks, extra
+
+# ---------------------------------------------------------------- camera rules (plan 14, Stage 4)
+GROUP = re.compile(r"^(?:सब|सभी|सबको|सबने|सबका|सबकी|तीनों|दोनों|चारों|पाँचों|दोस्तों|साथियों|everyone|everybody|all|guys|friends)$", re.I)
+KEEP = ("insert", "sky", "bubble", "landmark", "scenic", "high", "establish", "pull")   # shots the rules never cut into
+
+
+def _camera_rules(shots: list, lines: list, cast: list, words: list, total: float, emotions: list) -> list:
+    """Three habits of a real editor:
+    - "सब", "तीनों दोस्त", "everyone": a wide shot of the group at that word;
+    - after a surprising or exciting line, a moment on a listener's face (their reaction);
+    - no shot of people talking lasts more than about 6 seconds: it changes angle (close, two-shot, over the
+      shoulder) the way a conversation is cut.
+    A shot the script asked for, a cut to a thing, the sky, a place or the narrator's views are left as they are."""
+    if len(cast) < 2:
+        return _no_long_shots(shots)
+    protected = [s for s in shots if s["kind"] in KEEP or s.get("asked") or s.get("named")]
+
+    def free(t0, t1):
+        return t1 - t0 >= 1.0 and not any(min(t1, p["t1"]) - max(t0, p["t0"]) > 0.15 for p in protected)
+
+    extra, groups, reacts = [], 0, 0
+    for w in words:   # 1. the group, at its word
+        if groups >= 2:
+            break
+        if GROUP.match(storyfx._key(w.get("w", ""))):
+            t0 = float(w["s"])
+            if t0 > MIN_SHOT and free(t0, min(total, t0 + 2.2)):
+                extra.append({"kind": "wide", "t0": t0, "t1": min(total, t0 + 2.2), "group": True})
+                groups += 1
+    for l in lines:   # 2. a listener's reaction at the end of a surprising line
+        if reacts >= 3 or not l["who"] or l["e"] - l["s"] < 3.2:
+            continue
+        if not (EMPHASIS.search(l["text"]) or l["emotion"] in ("surprised", "excited", "scared", "shocked")):
+            continue
+        me = next((c for c in cast if c["id"] == l["who"]), None)
+        others = [c for c in cast if c["id"] != l["who"] and blocking.visible_at(c, l["e"] - 0.6)]
+        if not me or not others:
+            continue
+        o = min(others, key=lambda c: abs(c["x"] - me["x"]))
+        t0, t1 = l["e"] - 1.3, l["e"]
+        if free(t0, t1) and not any(min(t1, e["t1"]) - max(t0, e["t0"]) > 0 for e in extra):
+            extra.append({"kind": "close", "t0": round(t0, 3), "t1": round(t1, 3), "target": o["id"], "other": l["who"],
+                          "react": True})
+            emo = "surprised" if l["emotion"] in ("surprised", "scared", "shocked") else "happy"
+            emotions.append({"who": o["id"], "t0": round(t0, 3), "t1": round(t1 + 0.3, 3), "emo": emo})
+            reacts += 1
+    if extra:
+        shots = _overlay(shots, extra, total)
+    return _no_long_shots(shots)
+
+
+def _no_long_shots(shots: list, longest: float = 6.5, piece: float = 4.5) -> list:
+    """A shot of people talking longer than `longest` seconds changes angle every `piece` seconds."""
+    turn = {"close": ["close", "two", "ots"], "ots": ["ots", "close", "two"], "two": ["two", "close", "ots"],
+            "wide": ["wide", "two", "close"]}
+    out = []
+    for s in shots:
+        span = s["t1"] - s["t0"]
+        if s["kind"] not in turn or s.get("asked") or s.get("narr") or span <= longest or not s.get("target"):
+            out.append(s)
+            continue
+        n = max(2, int(round(span / piece)))
+        cuts = [round(s["t0"] + span * k / n, 3) for k in range(n + 1)]
+        for k in range(n):
+            kind = turn[s["kind"]][k % 3]
+            if kind in ("two", "ots") and not s.get("other"):
+                kind = "close"
+            out.append({**s, "kind": kind, "t0": cuts[k], "t1": cuts[k + 1]})
+    return out
+
+
+# ---------------------------------------------------------------- acting with things (plan 14, Stage 5)
+def _place_things(sc: dict, act: dict, cast: list, total: float, series: dict | None, vault: list) -> tuple:
+    """The things standing in the place from the start: the script's setup, what the setting names ("पुराने लकड़ी के
+    दरवाज़े के सामने"), and what the scene before left here. Returns (props, {thing name: prop id})."""
+    st0 = sc.get("set") if isinstance(sc.get("set"), dict) else {}
+    have = {storyfx.thing_named(str(t.get("thing") or ""), vault) for t in act["setup"].get("things") or []}
+    for text in [sc.get("setting", ""), st0.get("place", ""), st0.get("location_name", "")] + list(st0.get("landmarks") or []):
+        m = storyfx.thing_named(str(text or ""), vault)
+        if m and m[1] == "prop" and m not in have:
+            have.add(m)
+            act["setup"].setdefault("things", []).append({"thing": m[0], "where": "back"})
+    props: list = []
+    setup_ids = _setup_things(act, cast, total, props, series, vault)
+    for k, c0 in enumerate(sc.get("_carry") or []):   # left here by the scene before, in the same place
+        if c0.get("name") and c0["name"] not in setup_ids:
+            pid = f"carry{k}"
+            props.append(dict(c0, id=pid, t0=0.0, t1=total, who=None))
+            setup_ids[c0["name"]] = pid
+    return props, setup_ids
+
+
+NEED_HAND = {"hold", "eat", "peel", "throw"}   # these use the thing in the character's hand
+HANG_WORDS = re.compile(r"पेड़|पेड़ों|पेड|डाल|tree|branch|लटक|hang", re.I)
+
+
+def _acted_things_into_setup(act: dict, cast: list, world: dict) -> None:
+    """A thing a character picks, holds, eats, opens or sits on, that is not in the place yet, is put near them
+    (on a tree for picking when its line says it hangs; on the water for a boat)."""
+    names = {c["id"]: c["name"] for c in cast}
+    known = {str(t.get("thing") or "").lower() for t in act["setup"].get("things") or []}
+    for th in act.get("things") or []:
+        text = str(th.get("thing") or th.get("target") or "").strip()
+        if not text or th.get("to") or text.lower() in known or th["act"] in ("give", "row", "clap", "fall", "hide", "sleep"):
+            continue
+        if text.lower() in ("ground", "away", "floor"):
+            continue
+        known.add(text.lower())
+        where = f"near {names.get(th['who'], '').lower()}"
+        if th["act"] == "pick" and HANG_WORDS.search(str(th.get("line_text") or "")):
+            where = "on_tree"
+        if th["act"] == "board":   # a boat to get into floats on the water of the place
+            where = f"at:{round(cast[0]['x'] if cast else 0, 2)},{WATER_Z.get(str(world.get('preset') or ''), -8.0)}"
+        if th["act"] in NEED_HAND:
+            where = f"in_hand:{names.get(th['who'], '').lower()}"
+        act["setup"].setdefault("things", []).append({"thing": text, "where": where, "_acted": True})
+
+
+def _thing_pid(props: list, text) -> str | None:
+    """The prop a thing named in the acting stands for ("banana", "the old door")."""
+    m = storyfx.thing_named(str(text or ""))
+    name = m[0] if m else None
+    for p in props:
+        if name and p["name"] == name:
+            return p["id"]
+        if str(p["name"]).startswith("vault:") and str(text or "").lower() in str(p["name"]).lower():
+            return p["id"]
+    return None
+
+
+def _with_things_moves(act: dict, cast: list, lines: list, props: list, world: dict) -> list:
+    """Before the walks are planned: walk to the thing (to pick it, open it, sit on it, board the boat), run,
+    and come in or go out through a door. Returns the actions to finish once the walks are known."""
+    by_id = {c["id"]: c for c in cast}
+    pos = {p["id"]: p for p in props}
+    out = []
+    for th in act.get("things") or []:
+        c = by_id.get(th["who"])
+        if not c:
+            continue
+        pid = _thing_pid(props, th.get("thing") or th.get("target"))
+        th = dict(th, pid=pid)
+        p = pos.get(pid)
+        moves = lines[th["line"]].setdefault("moves", []) if 0 <= th["line"] < len(lines) else []
+        if th["act"] == "give" and th.get("to") in by_id:   # handing over: walk up to who takes it
+            r = by_id[th["to"]]
+            side = -1 if r["x"] >= c["x"] else 1
+            moves.append({"who": c["id"], "act": "to_point", "to": [round(r["x"] + side * 1.05, 2), r["z"]], "t": th["t"]})
+            th["walks"] = True
+        elif th["act"] == "enter_through" and p:
+            c["enter_from"] = [p["x"], p["z"]]   # the blocking planner brings them in through it
+            moves.append({"who": c["id"], "act": "walk_in", "t": th["t"]})
+        elif th["act"] == "exit_through" and p:
+            c["exit_to"] = [p["x"], p["z"]]
+            moves.append({"who": c["id"], "act": "walk_out", "t": th["t"]})
+        elif p and th["act"] in ("walk_to", "run", "pick", "open", "push", "sit", "climb", "board", "put") and p.get("how") != "hand":
+            side = -1 if p["x"] >= c["x"] else 1   # stand beside it, on their own side
+            to = [round(p["x"] + side * 0.85, 2), round(min(2.4, max(-3.0, p["z"] + 0.45)), 2)]
+            if th["act"] == "board":
+                to = [round(p["x"] + side * 0.3, 2), round(p["z"] + 1.5, 2)]   # to the water's edge, then into the boat
+            moves.append({"who": c["id"], "act": "to_point", "to": to, "t": th["t"],
+                          "speed": 4.6 if th["act"] == "run" else None})
+            th["walks"] = True
+        out.append(th)
+    return out
+
+
+def _arrive(c: dict, t: float) -> float:
+    """When a character's walk that starts near t has ended (or t, when they did not walk)."""
+    w = next((w for w in c.get("walk") or [] if abs(w["t0"] - t) < 0.7 and w["kind"] == "move"), None)
+    return w["t1"] if w else t
+
+
+def _with_things_after(items: list, cast: list, props: list, actions: list, total: float, lines: list):
+    """After the walks: the poses (reach, sit, eat, clap...), what happens to each thing (in a hand, put down, given,
+    thrown, eaten, opened), and who rides in a boat. Returns (rides, events per prop, states per prop)."""
+    by_id = {c["id"]: c for c in cast}
+    pos = {p["id"]: p for p in props}
+    states: dict[str, list] = {}
+    events: dict[str, list] = {}
+    rides: list = []
+    held: dict[str, str] = {p["who"]: p["id"] for p in props if p.get("how") == "hand" and p.get("who")}
+    seats: dict[str, int] = {}
+
+    def pose(who, kind, t0, t1):
+        actions.append({"who": who, "type": kind, "t0": round(t0, 2), "t1": round(min(total, max(t0 + 0.4, t1)), 2)})
+
+    for th in sorted(items, key=lambda x: x["t"]):
+        c = by_id.get(th["who"])
+        if not c:
+            continue
+        a, pid = th["act"], th.get("pid")
+        t = _arrive(c, th["t"]) if th.get("walks") else th["t"]
+        end = max(th.get("end", t + 1.5), t + 1.2)
+        p = pos.get(pid)
+        if a in ("pick", "hold") and pid:
+            if a == "pick":
+                pose(c["id"], "reach_up" if p and p.get("how") == "hang" else "reach_down", t, t + 0.9)
+            states.setdefault(pid, []).append({"t": round(t + (0.6 if a == "pick" else 0), 2), "how": "hand", "who": c["id"]})
+            held[c["id"]] = pid
+        elif a == "put":
+            hid = held.pop(c["id"], None)
+            if hid:
+                dest = pos.get(pid) if pid and pid != hid else None
+                x, z = (dest["x"], dest["z"]) if dest else (c["x"] + (0.7 if c["x"] < 0 else -0.7), c["z"] + 0.6)
+                pose(c["id"], "reach_down", t, t + 0.9)
+                states.setdefault(hid, []).append({"t": round(t + 0.6, 2), "how": "at", "x": round(x, 2), "z": round(z, 2),
+                                                   "y": 0.45 if dest else 0.0})
+        elif a == "give":
+            hid, to = held.pop(c["id"], None), th.get("to")
+            if hid and to in by_id:
+                pose(c["id"], "give", t, t + 1.2)
+                pose(to, "give", t + 0.3, t + 1.2)
+                states.setdefault(hid, []).append({"t": round(t + 0.6, 2), "how": "hand", "who": to})
+                held[to] = hid
+        elif a in ("eat", "peel", "throw"):
+            hid = held.get(c["id"]) or pid
+            if hid and hid != held.get(c["id"]):   # not held yet: it comes to their hand first
+                states.setdefault(hid, []).append({"t": round(t, 2), "how": "hand", "who": c["id"]})
+                held[c["id"]] = hid
+            if not hid:
+                continue
+            if a == "eat":
+                pose(c["id"], "eat", t + 0.2, t + 3.2)
+                events.setdefault(hid, []).append({"t": round(t + 0.4, 2), "do": "eaten"})
+                held.pop(c["id"], None)
+            elif a == "peel":
+                pose(c["id"], "peel", t, t + 1.6)
+                events.setdefault(hid, []).append({"t": round(t + 0.3, 2), "do": "peel"})
+            else:
+                to = by_id.get(th.get("to") or "")
+                tx = to["x"] if to else c["x"] + (3.5 if c["x"] < 0 else -3.5)
+                pose(c["id"], "throw", t, t + 0.7)
+                states.setdefault(hid, []).append({"t": round(t + 0.35, 2), "how": "throw", "x": round(tx, 2),
+                                                   "z": round((to["z"] if to else c["z"]) + 0.6, 2)})
+                held.pop(c["id"], None)
+        elif a == "open" and pid:
+            pose(c["id"], "push", t, t + 0.9)
+            events.setdefault(pid, []).append({"t": round(t + 0.3, 2), "do": "open"})
+        elif a in ("enter_through", "exit_through") and pid:   # the door opens: just before they come in, or as they reach it
+            w = next((w for w in c.get("walk") or [] if w["kind"] == ("in" if a == "enter_through" else "out")), None)
+            at = (w["t0"] - 0.6) if w and a == "enter_through" else (w["t0"] + (w["t1"] - w["t0"]) * 0.45 - 0.7) if w else t
+            events.setdefault(pid, []).append({"t": round(max(0.0, at), 2), "do": "open"})
+        elif a == "push":
+            pose(c["id"], "push", t, t + 1.2)
+        elif a in ("sit", "sleep", "clap", "fall", "hide", "climb"):
+            last = {"sit": end + 1.5, "sleep": end + 2.5, "clap": t + 1.6, "fall": t + 1.8, "hide": end + 1.0, "climb": t + 2.6}[a]
+            pose(c["id"], a, t, last)
+        elif a == "board" and pid:
+            k = seats.get(pid, 0)
+            seats[pid] = k + 1
+            rides.append({"who": c["id"], "prop": pid, "t0": round(t, 2), "seat": k})
+        elif a == "row":
+            boat = next((r["prop"] for r in rides if r["who"] == c["id"]), None)
+            if boat:
+                pose(c["id"], "row", t, end + 3)
+                events.setdefault(boat, []).append({"t": round(t, 2), "do": "sail"})
+    for v in states.values():
+        v.sort(key=lambda s: s["t"])
+    return rides, events, states
+
+
+TIME_WORDS = [
+    ("night", re.compile(r"रात हो|रात ढल|अँधेरा (?:हो|छा)|अंधेरा (?:हो|छा)|night fell|it got dark|darkness fell|by nightfall", re.I)),
+    ("evening", re.compile(r"शाम हो|सूरज ढल|सूरज डूब|sun (?:set|went down)|evening came", re.I)),
+    ("day", re.compile(r"सुबह हो|सवेरा हो|सूरज निकल|दिन निकल|morning came|the sun rose|sunrise|it was morning", re.I)),
+    ("later", re.compile(r"कुछ (?:दिन|दिनों|घंटे|घंटों|समय|देर) बाद|अगले दिन|अगली सुबह|few (?:days|hours) later|next (?:day|morning)|later that day", re.I)),
+    ("sudden", re.compile(r"अचानक|एकाएक|suddenly|all of a sudden", re.I)),
+]
+
+
+def _time_events(lines: list, words: list, total: float) -> list:
+    """The light changing as the narration says: night falls, evening, morning; "a few days later" fades out and in;
+    "suddenly" jolts the camera. Each at the line that says it."""
+    out = []
+    for l in lines:
+        for kind, rx in TIME_WORDS:
+            m = rx.search(l.get("text") or "")
+            if m and not any(e["to"] == kind for e in out):
+                first = m.group(0).split()[0]
+                t = next((float(w["s"]) for w in words if l["s"] - 0.05 <= float(w["s"]) <= l["e"] + 0.05
+                          and storyfx._key(first) and storyfx._key(first) in storyfx._key(w.get("w", ""))), l["s"])
+                out.append({"t": round(t, 2), "to": kind})
+    return out
 
 def _named_place(c, k, who, others, ids, cast, cx, lo, hi, world, total, props, looks, extra, actions):
     """A place named in a line. In that very place: the camera turns to its building or view and everyone looks.
@@ -425,7 +887,8 @@ def _overlay(shots: list, extra: list, total: float) -> list:
     # no flash cuts: a piece shorter than 0.6 s joins the shot before it
     clean: list = []
     for s in shots:
-        if clean and s["t1"] - s["t0"] < 0.6 and s["kind"] not in ("sky", "insert", "bubble", "landmark"):
+        short = s["t1"] - s["t0"]
+        if clean and (short < 0.3 or (short < 0.6 and s["kind"] not in ("sky", "insert", "bubble", "landmark"))):
             clean[-1]["t1"] = s["t1"]
             continue
         clean.append(dict(s))

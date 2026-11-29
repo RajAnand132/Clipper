@@ -188,6 +188,8 @@ def _run_episode_pipeline(series_id: str, ep_num: int, script: dict, keep_finish
     ok = bool(res.get("ok"))
     master_video = res.get("master") or (ep_dir / f"episode_{ep_num:03d}_master.mp4")
     teaser_short = res.get("short") or (ep_dir / f"episode_{ep_num:03d}_short.mp4")
+    if ok:
+        production.cleanup_episode_intermediates(ep_dir, ep_num)
     saved_scenes = [{k: v for k, v in sc.items() if k != "cast"} for sc in (res.get("scenes") or scenes)]
 
     # Finalize Episode Record

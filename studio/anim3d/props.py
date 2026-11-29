@@ -1,0 +1,186 @@
+"""The Prop Vault: every thing a series' stories show, so anything named can appear (plan 14, Stage 4).
+
+A thing named in a script (in a scene's setup, a line's "show", or what a character points at) is found, in order:
+  1. among the built-in things (studio/anim3d/story.py LEXICON: banana, lantern, treasure...), shown as before;
+  2. in the series' own vault (things it already has: they look the same in every scene and episode);
+  3. in the model library (studio/anim3d/models.py: 1,889 models; "barrel", "bench", "tent", "pumpkin"...);
+  4. otherwise the AI designs it from simple shapes (a basket: a woven bowl with a handle) and names the words
+     viewers say for it (टोकरी, टोकरियाँ, basket), so a line that says "टोकरी" shows it too.
+New things are kept in the series ("props" in series.json). The Director adds the vault's words to the things it
+listens for, and gives each prop its model or its shapes.
+"""
+from __future__ import annotations
+
+import logging
+import re
+
+from studio import ai, memory, usage
+from studio.anim3d import models as _models
+from studio.anim3d import story as _story
+
+log = logging.getLogger("peakcut.props")
+
+# packs that hold things (not buildings or roads), best first
+THING_PACKS = ["food", "furniture", "survival", "holiday", "pirate", "graveyard", "fantasy_town", "castle", "car",
+               "space", "platformer", "train", "nature", "city_roads"]
+
+RECIPE_SCHEMA = {
+    "type": "OBJECT",
+    "properties": {
+        "name": {"type": "STRING"},
+        "words": {"type": "ARRAY", "items": {"type": "STRING"}},
+        "size": {"type": "NUMBER"},
+        "parts": {"type": "ARRAY", "items": {"type": "OBJECT", "properties": {
+            "shape": {"type": "STRING"}, "size": {"type": "ARRAY", "items": {"type": "NUMBER"}},
+            "pos": {"type": "ARRAY", "items": {"type": "NUMBER"}}, "rot": {"type": "ARRAY", "items": {"type": "NUMBER"}},
+            "color": {"type": "STRING"}, "glow": {"type": "BOOLEAN"}},
+            "required": ["shape", "size", "pos", "color"]}},
+    },
+    "required": ["name", "words", "parts"],
+}
+SHAPES = {"box", "sphere", "cylinder", "cone", "torus", "capsule"}
+
+
+def _slug(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", str(text or "").lower()).strip("-")[:40] or "thing"
+
+
+def _norm(text: str) -> str:
+    return re.sub(r"\s+", " ", str(text or "").strip().lower())
+
+
+def vault(series: dict | None) -> list[dict]:
+    return [p for p in (series or {}).get("props", []) or [] if isinstance(p, dict) and p.get("id")]
+
+
+def lexicon(series: dict | None) -> list:
+    """The vault's things as extra entries for story.find_cues: (name, word pattern, "prop", how it enters)."""
+    out = []
+    for p in vault(series):
+        words = sorted({_story._key(w) for w in [p.get("name", "")] + list(p.get("words") or []) if _story._key(w)}, key=len, reverse=True)
+        if words:
+            out.append((f"vault:{p['id']}", re.compile(rf"^(?:{'|'.join(re.escape(w) for w in words)})$", re.I), "prop", p.get("how") or "pop"))
+    return out
+
+
+def entry(series: dict | None, name: str) -> dict | None:
+    """The vault entry a prop name ("vault:<id>") stands for."""
+    if not str(name).startswith("vault:"):
+        return None
+    pid = str(name)[6:]
+    return next((p for p in vault(series) if p["id"] == pid), None)
+
+
+def look_of(series: dict | None, name: str) -> dict:
+    """What the 3D runtime needs to build a prop: {"model"} or {"recipe", "size"} (or {} for a built-in thing)."""
+    e = entry(series, name)
+    if e:
+        if e.get("model") and e["model"] in _models.catalog():
+            return {"model": e["model"]}
+        if e.get("recipe"):
+            return {"recipe": e["recipe"], "size": float(e.get("size") or 0.8)}
+        return {}
+    mid = _models.prop_model(name)
+    return {"model": mid} if mid else {}
+
+
+def library_match(text: str) -> str | None:
+    """A library model whose name is this thing ("barrel" → pirate/barrel), preferring packs of things."""
+    nouns = [w for w in re.findall(r"[a-z]+", _norm(text)) if len(w) > 2]
+    if not nouns:
+        return None
+    best, score = None, None
+    for mid, m in _models.catalog().items():
+        mw = m.get("words") or []
+        for k, noun in enumerate(reversed(nouns)):   # the last word is usually the thing ("old wooden barrel")
+            cands = {noun, noun.rstrip("s"), noun + "s"}
+            if mw and mw[0] in cands:
+                rank = THING_PACKS.index(m["pack"]) if m["pack"] in THING_PACKS else 99
+                sc = (k, rank, len(mw))
+                if score is None or sc < score:
+                    best, score = mid, sc
+                break
+    return best
+
+
+def find(series: dict | None, text: str) -> dict | None:
+    """What a thing named in a script is, without asking the AI: {"name": prop name, ...} or None."""
+    m = _story.thing_named(text, lexicon(series))
+    if m and m[1] == "prop":
+        return {"name": m[0]}
+    return None
+
+
+def design(series_id: str, text: str) -> dict | None:
+    """A new thing for the vault: a library model when one fits, else designed by the AI from simple shapes."""
+    s = memory.get_series(series_id) or {}
+    have = find(s, text)
+    if have:
+        return entry(s, have["name"]) or have
+    name = _norm(text)[:60]
+    rec = {"id": _slug(name), "name": name, "words": [name], "how": "pop"}
+    mid = library_match(name)
+    if mid:
+        rec["model"] = mid
+    elif ai.ready():
+        lang = (s.get("default_language") or "en").lower()
+        prompt = f"""Design "{name}" as a simple, cute, clearly recognisable 3D model for a children's cartoon, made of 3 to
+14 basic shapes. Shapes: box (size [width, height, depth]), sphere ([radius]), cylinder ([radius top, radius bottom,
+height]), cone ([radius, height]), torus ([radius, tube]; it stands upright, turn it 90 degrees on x to lie flat),
+capsule ([radius, length]). "pos" is the centre of each shape [x, y, z] in metres, the whole thing standing on the
+ground (lowest point at y = 0), centred on x = 0, z = 0. "rot" is [x, y, z] in degrees. "color" is "#rrggbb" (real
+colours of the thing; details like handles, stalks or labels in their own colours). "glow" only for things that
+give light. "size" is its real largest size in metres. "words": the words viewers would say for it, in English and
+in {'Hindi (Devanagari, singular and plural, e.g. टोकरी, टोकरियाँ)' if lang == 'hi' else lang.upper()}."""
+        for m in ai.models() or []:
+            try:
+                raw = usage.studio_call(m, prompt, RECIPE_SCHEMA, "Studio: design a thing", s.get("title", ""), timeout=45)
+                res = raw[0] if isinstance(raw, tuple) else raw
+                parts = [q for q in (res or {}).get("parts", []) if isinstance(q, dict) and q.get("shape") in SHAPES][:14]
+                if parts:
+                    rec["recipe"] = parts
+                    rec["size"] = max(0.2, min(3.0, float(res.get("size") or 0.8)))
+                    rec["words"] = sorted({name, *[_norm(w) for w in res.get("words") or [] if str(w).strip()]})[:12]
+                    break
+            except Exception as e:  # noqa: BLE001
+                log.warning("designing %s with %s failed: %s", name, m, e)
+    if not rec.get("model") and not rec.get("recipe"):
+        return None
+    memory.save_prop(series_id, rec)
+    return rec
+
+
+def script_things(script: dict) -> list[str]:
+    """Every thing a script names in English: its scenes' setup things, the lines' "show" things, and what
+    characters point at or look at."""
+    out = []
+    for sc in script.get("scenes") or []:
+        st = sc.get("setup") if isinstance(sc.get("setup"), dict) else {}
+        out += [str(t.get("thing") or "") for t in st.get("things") or [] if isinstance(t, dict)]
+        for ln in sc.get("lines") or []:
+            out += [str((x.get("thing") if isinstance(x, dict) else x) or "") for x in ln.get("show") or []]
+            out += [str(d.get("target") or "") for d in ln.get("do") or [] if isinstance(d, dict)
+                    and str(d.get("act") or "") in ("point", "look_at", "walk_to")]
+    seen, uniq = set(), []
+    for t in out:
+        k = _norm(t)
+        if k and k not in seen and re.search(r"[a-z]", k):
+            seen.add(k)
+            uniq.append(k)
+    return uniq
+
+
+def prepare(series_id: str, script: dict, limit: int = 12) -> list[str]:
+    """Before an episode is made: every thing the script names gets a look (library or AI design), at most
+    `limit` new ones. Returns the names that were added to the vault."""
+    s = memory.get_series(series_id) or {}
+    people = {c.get("name", "").lower() for c in s.get("characters", [])}
+    added = []
+    for name in script_things(script):
+        if len(added) >= limit or name in people or find(s, name):
+            continue
+        rec = design(series_id, name)
+        if rec and rec.get("id"):
+            added.append(rec["name"])
+            s = memory.get_series(series_id) or s
+    return added

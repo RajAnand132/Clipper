@@ -1,0 +1,209 @@
+# Clipper — AI Studio: 3D Animated Series
+
+The AI Studio turns a story idea into a whole 3D animated episode (Hindi or English), made entirely on this laptop
+for free: script, characters, places, acting, camera, voices, music, sound effects and captions. This chapter explains
+how it works, what it can show today, and where each part lives in the code.
+
+---
+
+## 1. What You Get
+
+| Input | Output |
+| :--- | :--- |
+| A series (idea, format, 3D look) and an episode idea | A finished episode video (16:9), scene by scene, with captions |
+| Characters designed once | The same characters, looks and voices in every episode |
+| Places and things named in the story | Built from 1,900 free 3D models, kept and reused across episodes |
+
+Runs on modest hardware (developed on a laptop with a 2 GB MX110 graphics card and 16 GB memory). The AI (Gemini,
+OpenAI, etc.) only writes text: the script, the acting and designs. Everything visual and every sound is made locally.
+
+---
+
+## 2. From Idea to Episode
+
+```mermaid
+flowchart TD
+    A["Series & Episode Idea<br/>(concepts.py, formats.py)"] --> B["Script, scene by scene<br/>(storyteller.py)"]
+    B --> C["Acting per scene<br/>(storyteller.write_acting → anim3d/acting.py)"]
+    C --> D["Things prepared<br/>(anim3d/props.py: Prop Vault)"]
+    D --> E["Voices + word timings<br/>(tts.py: Edge voices · kokoro.py)"]
+    E --> F["Director: 3D scene spec<br/>(anim3d/director.py + blocking.py + sets.py + story.py)"]
+    F --> G["3D render in headless Chrome/Edge<br/>(anim3d/worker.py → web/studio3d/*.js)"]
+    G --> H["Music, ambience, effects, mix<br/>(music.py, soundtrack.py, sfx.py)"]
+    H --> I["Captions, grade, join scenes<br/>(production.py, concat.py)"]
+    I --> J["Finished Episode"]
+```
+
+1. **Ideas and cast** (`studio/concepts.py`, `studio/formats.py`): series ideas, a cast and blueprints that fit the
+   chosen format, market and language. Up to 6 characters in a scene.
+2. **Script** (`studio/storyteller.py`): written scene by scene by the AI; scenes that come out too short are
+   lengthened one by one, in parallel. If the AI fails, the error is shown: no silent template script.
+3. **Acting** (`storyteller.write_acting`, `studio/anim3d/acting.py`): a second AI step per scene writes, for each
+   line, what the characters *do* (who, which action, to what, at which word), what the camera shows, who reacts,
+   and the scene's *setup* (the things in the place and where the characters start). Shown in the app as acting
+   chips under each line.
+4. **Things** (`studio/anim3d/props.py`): every thing named is found or made before the scenes are rendered (see 4.2).
+5. **Voices** (`studio/tts.py`, `studio/kokoro.py`): each character's chosen voice, with exact word timings, so
+   actions and camera cuts land on the right word.
+6. **Director** (`studio/anim3d/director.py`): turns one scene into the 3D scene spec the engine plays (section 3).
+7. **Render** (`studio/anim3d/worker.py`): the spec plays in a headless Chrome/Edge (WebGL, three.js) and every frame is
+   piped into ffmpeg. Nothing leaves the computer.
+8. **Sound** (`studio/music.py`, `studio/soundtrack.py`, `studio/sfx.py`): music made locally (several versions per
+   mood), ambience, and sound effects chosen from the words and actions; then mixed.
+9. **Finish** (`studio/production.py`): captions, colour grade, joining scenes. A stopped production **resumes** from
+   where it stopped; progress and time left are shown (`studio/progress.py`).
+
+---
+
+## 3. The Director: How a Scene Is Staged
+
+The AI only says **what** happens. The Director decides **how it looks**.
+
+```mermaid
+flowchart LR
+    S["Scene: lines, emotions,<br/>word timings, acting"] --> P["acting.plan<br/>moves, gestures, looks,<br/>faces, camera, things"]
+    P --> T["Things placed<br/>(setup, setting, carried over)"]
+    T --> W["Walks planned<br/>(blocking.py)"]
+    W --> X["Poses, rides, what<br/>happens to things"]
+    X --> C["Camera shots<br/>(asked, named, reactions)"]
+    C --> L["Light over time<br/>(night, evening, morning)"]
+    L --> O["3D scene spec (JSON)"]
+```
+
+| Step | What it decides | Where |
+| :--- | :--- | :--- |
+| Cast | Who is in the scene: speakers, characters named, anyone the acting names | `director._cast_for` |
+| Start places | Where each character stands at the start (the script's setup wins) | `acting.place_start` |
+| Things in the place | From the setup, the setting's words ("in front of the old wooden door"), and what the scene before left there | `director._place_things` |
+| Walks | Who walks in (and from where: a path, a door), walks to a thing or a person, walks out | `blocking.py` |
+| Actions with things | Poses (reach up, give, eat, push, sit, row...), the thing's moves (to a hand, put down, thrown, eaten), rides in boats | `director._with_things_after` |
+| Faces & gestures | The script's own first, then ones that fit the feeling of the line | `director.build_spec` |
+| Camera | Shots the script asked for, cuts to what is named, reaction shots, no talking shot over 6.5 s | `director._camera_rules` |
+| Time changes | "Night fell", "evening came", "morning", "a few days later", "suddenly", from the narration | `director._time_events` |
+| Place | The set kit, time of day, weather, era, culture | `anim3d/sets.py` |
+
+---
+
+## 4. What Is Kept and Reused (the Vaults)
+
+Each series remembers what was made, so it is never made twice and stays the same across episodes.
+
+| Vault | What it keeps | Where |
+| :--- | :--- | :--- |
+| **Characters** | Name, kind (species), look, 3D design, voice | `studio/memory.py`, `anim3d/characters.py` |
+| **Places** | Each named place: its set kit, layout and a picture; places you edit always win | `studio/memory.py`, `anim3d/sets.py` |
+| **Things (Prop Vault)** | Every thing the stories show: colour, size, Hindi words, and its design | `anim3d/props.py` |
+| **Movements (Motion Vault)** | Every action learned: 125 recorded movements (Quaternius 43, CMU 82), then designed by the AI; shared by all series | `anim3d/motions.py`, `web/studio3d/motion.js` |
+
+### 4.1 Places
+57 set kits (`web/studio3d/sets.js`, `anim3d/sets.py`): outdoors (jungle, forest, river, lake, ghat, beach,
+waterfall, garden, playground, field, farm, mountain, desert, snow, village), towns and cities (market, bazaar, mela,
+mall, downtown, city street, highway, bus stop, station, airport, rooftop, stadium, future city, castle town),
+buildings and rooms (temple, ruins, castle, palace, haveli, haunted house, school, library, hospital, office, lab,
+cafe, kitchen, bedroom, stage), on the move (bus, train, ship deck), and other worlds (pirate cove, sky world,
+underwater, cave, graveyard, space, space station, planet). They are dressed with real models from the library
+(`anim3d/models.py`): trees, rocks, houses, stalls, cars, boats.
+
+**New kinds of places** (Stage 5b, Part 5): when a story goes somewhere none of the 57 kits fits (a volcano lab,
+an ice palace, a candy land), the script writer marks it `"new"` and, before the episode is made, the AI designs it
+once (`studio/anim3d/places.py`): the closest kit as its base (its ground, sky and light) and 4 to 10 kinds of things
+that dress it, each a library model when its name is plain ("barrel", "desk"), otherwise drawn from simple shapes
+("lava rock": a dark boulder with a glowing top; "volcano": a cone far away with a glowing crater). They are laid out
+around the stage, inside the walls for a room, the same way every time, and kept in the Location Vault.
+
+### 4.2 Things
+A thing named in a script is found in this order:
+1. the built-in things (65 kinds: banana, mango, lantern, key, door, gate, boat, kite, basket, ball, book...);
+2. the series' Prop Vault (made before);
+3. the 3D model library (matched by its name);
+4. designed by the AI from simple shapes (a "recipe"), then kept in the Prop Vault.
+
+Things can hang on a tree, sit on the ground, be in a hand, float on water, drop, pop, fly, drive in, or stand far
+away; they can sway, fall, fly off, glow, break, open. Colour, number and size words are understood ("three pink
+bananas"), in Hindi and English.
+
+---
+
+## 5. What the Characters Can Act Out Today
+
+| Group | Actions |
+| :--- | :--- |
+| Moving | walk in, walk out, walk to someone or something, come closer, step back, pace, run, enter through a door, exit through a door |
+| With things | pick (from a tree or the ground), hold, put down, give, eat, peel, throw, open (doors, gates, chests), push, sit on, climb |
+| Boats | get into a boat (each rider gets a seat), row it (the boat sails off with them) |
+| Body | sit, sleep, clap, fall and get up, hide (crouch), jump, bounce, dance, hug, touch, point, wave, nod, shrug, think, look at, look around |
+| Faces | happy, excited, calm, sad, angry, scared, surprised, with lip-sync and blinking |
+
+**Any other action is learned** (Stage 5b): when the script's acting asks for an action that is not
+hand-made ("pour", "salute", "stretch", "cry", "bow"), it is designed once by the AI as key poses over time for the
+characters' joints, made safe (clamped to what a body can do), and kept in the Motion Vault
+(`studio/anim3d/motions.py`, `<data>/assets/motions/vault.json`) for every series. It is learned before the episode's
+scenes are made; the next time it costs nothing. "pours", "pour" and its Hindi words ("डालती") find the same
+movement. Until it is learned, it is listed in the acting chips, never faked.
+
+**Recorded movements come first** (Part 2 built): 43 real motion-capture movements from the Quaternius libraries
+(drink, talk on the phone, fold arms, chop, water plants, plant, harvest, swim, sneak, punch, sword, cast a spell,
+faint, get up, shake head, explain...) are turned into the same key poses (`studio/anim3d/motion_library.py`): for
+each frame, where the real hands, feet, spine and head point is measured and becomes our characters' joint angles.
+They are found by English and Hindi words ("पीती", "तैरना") and used before asking the AI.
+
+**82 more from the CMU collection** (Part 2b built), chosen from its 2,548 recordings of real people: acting like
+animals (bear, chicken, elephant, monkey, mouse, dog, snake, dinosaur, bird, cat, cow, tiger, penguin, horse, gorilla),
+feelings (cry, laugh, sad, scared, upset, overjoyed, shiver, stretch and yawn, mope, argue), music (drums, violin,
+piano), everyday life (brush teeth, comb hair, sweep, dig, sew, stir, knead, slice, cut vegetables, wash hands, wash a
+window, paint, write on the board, teach, fish, sip tea, hold a baby, put on clothes, a jacket or a hat, lift
+something heavy, lift weights, flex), and play (shake hands, high five, peek-a-boo, bow, hopscotch, chicken dance,
+macarena, airplane, cartwheel, jumping jacks, kick, kick a ball, dribble, frisbee, crawl, limp, backflip, shoot an
+arrow, swat a fly, salsa, charleston, the "I'm a little teapot" rhyme). For each, the liveliest 6 seconds are kept,
+the actor's starting "T" pose is cut off, and looking down is limited so the face stays in view. **125 movements in
+all.** Limit: the characters have no elbows or knees yet, so some movements are simpler than real ones.
+
+**The 🎬 Movements page** (a button at the top of the AI Series Studio, one page for the whole studio): the movements
+the AI designed (newest first, with when and how often they were used; rename, redo, delete), the 125 recorded ones
+(turn off/on), a box to generate a new one, and a ▶ Preview per movement, made only when pressed and then kept.
+
+---
+
+## 6. The 3D Engine (`web/studio3d/`)
+
+| File | What it does |
+| :--- | :--- |
+| `runtime.js` | Builds the world and characters, plays walks, poses, faces, lip-sync, rides, the camera and light over time |
+| `parts.js` | Character parts: hair, clothes, ears, tails, accessories |
+| `sets.js` | The set kits (places), sky, time of day, weather |
+| `story.js` | The story things: building them, hanging, holding, their moves and events |
+| `motion.js` | Learned movements from the Motion Vault: key poses played smoothly, looped when they repeat |
+| `models.js` | Loading the library models (glTF), fitting and painting them |
+| `post.js` | Look: soft light, contact shadows, depth of field, toon or cinematic style |
+| `vendor/` | three.js r160 and its glTF loader (included in the code) |
+
+The engine is a plain web page driven by `anim3d/worker.py` through Chrome/Edge's DevTools protocol, frame by frame,
+so a slow computer only renders slower; it never drops frames.
+
+---
+
+## 7. Tests
+
+| Test | What it checks |
+| :--- | :--- |
+| `tests/test_story.py` | Things, places, acting, the Director's decisions, Stage 5 actions (pick, give, eat, doors, boats, night), with renders |
+| `tests/test_anim3d.py` | The 3D engine: characters, sets, shots, renders |
+| `tests/test_sets.py` | Place choice, set kits, location vault |
+| `tests/test_sound.py` | Music, ambience, sound effects, mixing |
+| `tests/test_characters.py` | Character designs from descriptions |
+| `tests/test_production.py`, `tests/test_progress.py` | Making an episode, resuming, progress |
+
+Run one with `.\.venv\Scripts\python tests\test_story.py` (each prints `ALL PASS`).
+
+---
+
+## 8. Plans and Status
+
+| Plan | What | Status |
+| :--- | :--- | :--- |
+| [14 — Show what is said](../planning/14_SHOW_WHAT_IS_SAID.md) | Stage 1 fixes · 2 model library · 3 script writes the acting · 4 things kept and placed, camera rules · 5 actions with things, doors, boats, time changes | **Stages 1–5 built** |
+| 14, Stage 5b — [17 Motion Vault](../planning/17_MOTION_VAULT.md) | Any action learned once and kept (AI-designed movements, 125 recorded movements, new kinds of places); automatic, no page | **Built** |
+| 14, Stage 6 | Living scenes: wind, background people and animals, lighting, tails and ears moving | Planned |
+| 14, Stage 7 | "What's on screen" check per scene; a full new test episode | Planned |
+| [15 — Ideas of every kind](../planning/15_IDEAS_OF_EVERY_KIND.md) | Genres, worlds, styles, comedy types for ideas | Proposed |
+| [16 — Show Recipes](../planning/16_SHOW_RECIPES.md) | One clear way to make a show: a recipe of 6 choices | Proposed |

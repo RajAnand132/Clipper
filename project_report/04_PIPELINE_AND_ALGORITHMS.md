@@ -85,7 +85,7 @@ Clipper utilizes `sherpa-onnx` running the **NeMo Parakeet TDT 0.6B (INT8 quanti
 
 ## 3. Viral Candidate Selection Algorithm
 
-The transcript is evaluated by the generative AI engine (`peakcut/brain.py`) using structured prompts.
+The transcript is evaluated by the generative AI engine (`studio/brain.py`) using structured prompts.
 
 ### 3.1. The 3-Pillar Virality Scoring Formula
 Every candidate segment is evaluated against three core viewer retention metrics, yielding a composite Virality Score ($V$):
@@ -117,7 +117,7 @@ flowchart TD
 
 ## 4. Computer Vision: Gaming Facecam & Layout Detection
 
-When converting standard horizontal 16:9 gameplay streams into vertical 9:16 shorts, simply center-cropping the video cuts off either the player's facecam or the game action. Clipper solves this using automated computer vision (`peakcut/facecam.py`).
+When converting standard horizontal 16:9 gameplay streams into vertical 9:16 shorts, simply center-cropping the video cuts off either the player's facecam or the game action. Clipper solves this using automated computer vision (`studio/facecam.py`).
 
 ### 4.1. Temporal Edge Variance Algorithm
 Webcams and streamer facecam boxes are typically static HUD overlays positioned in a fixed corner (top-left, top-right, bottom-left, or bottom-right).
@@ -170,7 +170,7 @@ Once the facecam rectangle is identified:
 
 ## 5. Live Stream Circular Buffer & Chatter Velocity
 
-For 24/7 stream monitoring (`peakcut/live.py`), Clipper continuously monitors incoming video and live chat feeds.
+For 24/7 stream monitoring (`studio/live.py`), Clipper continuously monitors incoming video and live chat feeds.
 
 ### 5.1. Rolling Circular Video Buffer
 - Ingests incoming HLS/DASH streams into rotating 60-second `.ts` segments on disk.
@@ -246,3 +246,11 @@ flowchart LR
     InA["Input Audio Track"] --> LoudNorm["loudnorm filter<br/>(EBU R128)"]
     LoudNorm --> OutA["Final Audio Stream"]
 ```
+
+---
+
+## AI Studio Pipeline
+
+The animated series pipeline (script → acting → Director → 3D render → sound → finished episode) and the Director's
+algorithms (staging, walks, actions with things, camera rules, light over time) are described in
+[06_AI_STUDIO.md](06_AI_STUDIO.md).

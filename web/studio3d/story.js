@@ -3,9 +3,11 @@
 // (falling stars, fireworks, rain, lightning…) play, and the camera and the characters look at them.
 // Everything is a function of t, like the rest of the runtime.
 import * as THREE from "three";
+import { hasModel, modelFit } from "./models.js";
 
 const clamp01 = x => Math.max(0, Math.min(1, x));
 const ease = x => { x = clamp01(x); return x * x * (3 - 2 * x); };
+const lerp = (a, b, u) => a + (b - a) * u;
 const backOut = x => { x = clamp01(x); const c = 1.9; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
 const bounceOut = x => { x = clamp01(x); const n = 7.5625, d = 2.75;
   if (x < 1 / d) return n * x * x; if (x < 2 / d) return n * (x -= 1.5 / d) * x + 0.75;
@@ -150,6 +152,28 @@ export const PROPS = {
       mesh(new THREE.SphereGeometry(0.07, 8, 6), B(0x111111), -0.14, 1.48, 0.36), mesh(new THREE.SphereGeometry(0.07, 8, 6), B(0x111111), 0.14, 1.48, 0.36),
       mesh(new THREE.SphereGeometry(0.09, 8, 6), B(0x111111), 0, 1.25, 0.38));
     return { g, size: 1.8 };
+  },
+  door() {   // a wooden door in its frame; the leaf swings open on its hinge ("खुल गया")
+    const wood = M(0x8a5a2b, 0.75), dark = M(0x5a3a22, 0.8);
+    const leaf = new THREE.Group(); leaf.position.set(-0.55, 0, 0);
+    leaf.add(mesh(new THREE.BoxGeometry(1.1, 2.1, 0.08), wood, 0.55, 1.05, 0));
+    for (const y of [0.55, 1.55]) leaf.add(mesh(new THREE.BoxGeometry(0.9, 0.08, 0.1), dark, 0.55, y, 0.02));
+    leaf.add(mesh(new THREE.SphereGeometry(0.06, 10, 8), M(0xd9b24a, 0.3, { metalness: 0.6 }), 0.95, 1.05, 0.08));
+    const g = grp(mesh(new THREE.BoxGeometry(0.16, 2.35, 0.2), dark, -0.65, 1.17, 0), mesh(new THREE.BoxGeometry(0.16, 2.35, 0.2), dark, 0.65, 1.17, 0),
+      mesh(new THREE.BoxGeometry(1.46, 0.18, 0.22), dark, 0, 2.33, 0), mesh(new THREE.PlaneGeometry(1.1, 2.1), M(0x1a1410, 1), 0, 1.05, -0.05));
+    g.add(leaf);
+    return { g, size: 2.4, door: leaf };
+  },
+  gate() {   // an iron garden gate between two posts; both halves swing open
+    const iron = M(0x3a3f48, 0.5, { metalness: 0.5 }), post = M(0x9a9488, 0.85), halves = [];
+    const g = grp(mesh(new THREE.BoxGeometry(0.4, 2.4, 0.4), post, -1.3, 1.2, 0), mesh(new THREE.BoxGeometry(0.4, 2.4, 0.4), post, 1.3, 1.2, 0));
+    for (const s of [-1, 1]) {
+      const h = new THREE.Group(); h.position.set(s * 1.1, 0, 0);
+      for (let k = 0; k < 5; k++) h.add(mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.8, 6), iron, -s * (0.12 + k * 0.2), 1.0, 0));
+      for (const y of [0.3, 1.8]) h.add(mesh(new THREE.BoxGeometry(1.05, 0.06, 0.06), iron, -s * 0.52, y, 0));
+      g.add(h); halves.push({ h, s });
+    }
+    return { g, size: 2.6, gate: halves };
   },
   banana() {
     const m = M(0xf7d02c, 0.45);
@@ -572,17 +596,81 @@ function tintProp(g, hex) {
     }
     if (o.material.color.getHex() !== main) return;
     o.material = o.material.clone();
+    o.material.map = null;   // a textured model: the colour said replaces its picture colours (not mixed with them)
     o.material.color.copy(c);
     if (o.material.emissive && o.material.emissive.getHex() !== 0) o.material.emissive.copy(c);
   });
 }
 
+// ---------------------------------------------------------------- the series' own things, and hanging places
+// A thing designed by the AI from simple shapes (studio/anim3d/props.py): parts of box, sphere, cylinder, cone,
+// torus or capsule, each with its size, place, turn and colour. Scaled so its longest side is `size`.
+export function fromRecipe(parts, size) {
+  const g = new THREE.Group(), deg = Math.PI / 180;
+  for (const q of parts || []) {
+    const z = (q.size || []).map(Number), at = q.pos || [0, 0, 0], rot = q.rot || [0, 0, 0];
+    let geo;
+    if (q.shape === "sphere") geo = new THREE.SphereGeometry(z[0] || 0.2, 20, 14);
+    else if (q.shape === "cylinder") geo = new THREE.CylinderGeometry(z[0] ?? 0.1, z[1] ?? z[0] ?? 0.1, z[2] || 0.4, 20);
+    else if (q.shape === "cone") geo = new THREE.ConeGeometry(z[0] || 0.2, z[1] || 0.4, 20);
+    else if (q.shape === "torus") geo = new THREE.TorusGeometry(z[0] || 0.3, z[1] || 0.06, 10, 28);
+    else if (q.shape === "capsule") geo = new THREE.CapsuleGeometry(z[0] || 0.1, z[1] || 0.3, 6, 14);
+    else geo = new THREE.BoxGeometry(z[0] || 0.3, z[1] || 0.3, z[2] || 0.3);
+    const c = /^#?[0-9a-f]{6}$/i.test(String(q.color || "")) ? parseInt(String(q.color).replace("#", ""), 16) : 0xcccccc;
+    const m = mesh(geo, q.glow ? B(c) : M(c, 0.6), Number(at[0]) || 0, Number(at[1]) || 0, Number(at[2]) || 0);
+    m.rotation.set((Number(rot[0]) || 0) * deg, (Number(rot[1]) || 0) * deg, (Number(rot[2]) || 0) * deg);
+    g.add(m);
+  }
+  const box = new THREE.Box3().setFromObject(g), dim = new THREE.Vector3(); box.getSize(dim);
+  const k = size / Math.max(0.05, dim.x, dim.y, dim.z);
+  g.scale.setScalar(k); g.position.y = -box.min.y * k;   // on the ground, at the asked size
+  const out = new THREE.Group(); out.add(g);
+  return { g: out, size };
+}
+
+// Where each hanging thing goes: among the leaves of the nearest tree of the place (several hang side by side).
+// A place with no tree gets a small one, so "पेड़ पर लटक रहे केले" always has its tree.
+function hangSpots(scene, world, props) {
+  const out = new Map(), hanging = props.filter(p => p.how === "hang");
+  if (!hanging.length) return out;
+  let trees = (world.trees || []).map(tr => tr.t).filter(Boolean);
+  if (!trees.length) {
+    const t = new THREE.Group(), x0 = hanging[0].x || 3, z0 = (hanging[0].z || -1) - 0.6;
+    t.add(mesh(new THREE.CylinderGeometry(0.16, 0.24, 2.4, 10), M(0x6e4224, 0.9), 0, 1.2, 0));
+    for (const [dx, dy, dz, r] of [[0, 3.0, 0, 1.0], [-0.6, 2.7, 0.2, 0.75], [0.6, 2.75, -0.1, 0.8]]) t.add(mesh(new THREE.SphereGeometry(r, 16, 12), M(0x4f9a3a, 0.8), dx, dy, dz));
+    t.position.set(x0, 0, z0); scene.add(t); trees = [t];
+  }
+  const counts = new Map();
+  const smallTree = (x0, z0) => {
+    const t = new THREE.Group();
+    t.add(mesh(new THREE.CylinderGeometry(0.16, 0.24, 2.2, 10), M(0x6e4224, 0.9), 0, 1.1, 0));
+    for (const [dx, dy, dz, r] of [[0, 2.7, 0, 0.95], [-0.6, 2.45, 0.2, 0.7], [0.6, 2.5, -0.1, 0.75]]) t.add(mesh(new THREE.SphereGeometry(r, 16, 12), M(0x4f9a3a, 0.8), dx, dy, dz));
+    t.position.set(x0, 0, z0); scene.add(t); trees.push(t); return t;
+  };
+  for (const p of hanging) {
+    let best = trees[0], bd = Infinity;
+    for (const tr of trees) { const d = Math.hypot(tr.position.x - (p.x || 0), tr.position.z - (p.z || 0)); if (d < bd) { bd = d; best = tr; } }
+    if (bd > 4.5 && (p.states || []).length) { best = smallTree(p.x || 0, (p.z || -1.5) - 0.5); }   // to be picked: within reach
+    const box = new THREE.Box3().setFromObject(best), top = box.max.y, bottom = box.min.y;
+    const n = counts.get(best) || 0; counts.set(best, n + 1);
+    const cx = (box.min.x + box.max.x) / 2, cz = Math.max(box.min.z, box.max.z - 0.3);
+    out.set(p.id, [cx + (n % 3 - 1) * 0.35, bottom + (top - bottom) * 0.55 - Math.floor(n / 3) * 0.25, cz]);
+  }
+  return out;
+}
+
 // ====================================================================== the story of a scene
-export function buildStory(scene, spec, cast) {
+export function buildStory(scene, spec, cast, world = {}) {
   const st = spec.story || {}, R = rng((spec.seed || 1) + 991);
   const story = { props: [], fx: [], looks: st.looks || [], cast };
+  const hangs = hangSpots(scene, world, st.props || []);   // where things hang: on the trees of the place
   for (const p of st.props || []) try {   // one thing that fails to build is left out; the scene still renders
-    const make = PROPS[p.name] || PROPS.orb, built = make();
+    const make = PROPS[p.name] || PROPS.orb;
+    // the series' own thing, designed from simple shapes (studio/anim3d/props.py), or a built-in one
+    let built = p.recipe ? fromRecipe(p.recipe, p.size || 0.8) : make();
+    // a real model from the library when there is one (models.js), at the size the shape had
+    const real = p.model && hasModel(p.model) ? modelFit(p.model, built.size) : null;
+    if (real) built = { g: real, size: built.size };
     const g = built.g; g.visible = false;
     if (p.color != null) tintProp(g, p.color);
     let holder = g;
@@ -591,7 +679,7 @@ export function buildStory(scene, spec, cast) {
       g.scale.setScalar(0.5 / Math.max(0.6, built.size)); g.position.set(0, -0.25, 0.15); holder.add(g); g.visible = true; holder.visible = false;
     }
     scene.add(holder);
-    story.props.push({ ...p, g, holder, built, side: p.x <= 0 ? -1 : 1 });
+    story.props.push({ ...p, g, holder, built, side: p.x <= 0 ? -1 : 1, hangAt: hangs.get(p.id) || null });
   } catch (e) { console.warn("story prop", p.name, e); }
   for (const f of st.fx || []) try { story.fx.push(buildFx(scene, f, R)); } catch (e) { console.warn("story fx", f.name, e); }
   story.pointOf = (fx, t) => {   // where a sparkle burst happens: over its speaker's head, or the middle of the scene
@@ -624,7 +712,47 @@ export function updateStory(story, t) {
     else if (p.how === "far") { const u = backOut(dt / 0.9); g.visible = true; g.position.set(x, 0, z); g.scale.set(FAR, FAR * Math.max(0.001, u), FAR);
       if (b.light) b.light.intensity = 0; continue; }   // a place over there rises into view and stays
     else if (p.how === "fly") { s = backOut(dt / 0.4); const up = Math.max(0, dt - 0.5); y = Math.min(9, up * up * 0.9 + up * 1.2); x = p.x + Math.sin(t * 1.2) * 0.4 * clamp01(up); if (p.name === "kite") { y += 0.8; g.rotation.z = Math.sin(t * 2) * 0.25; } }
-    g.visible = true; g.position.set(x, y, z); g.scale.setScalar(Math.max(0.001, s * (p.scale || 1)));
+    if (p.how === "hang" && p.hangAt) { [x, y, z] = p.hangAt; g.rotation.z = Math.sin(t * 1.3 + p.hangAt[0]) * 0.06; }
+    if (p.how === "hand") {   // held: in the hand of who holds it, wherever they walk
+      const c = story.cast[p.who], arm = c && c.arms && c.arms[1];
+      if (arm) { const v = arm.localToWorld(new THREE.Vector3(0, arm.userData.handY || -0.6, 0.12)); x = v.x; y = v.y - (b.size || 0.5) * 0.35 * (p.scale || 1); z = v.z; }
+    }
+    if (p.states && p.states.length) {
+      const hand = who => { const c = story.cast[who], arm = c && c.arms && c.arms[1];
+        if (!arm) return null; const v = arm.localToWorld(new THREE.Vector3(0, arm.userData.handY || -0.6, 0.12)); return [v.x, v.y - (b.size || 0.5) * 0.3 * (p.scale || 1), v.z]; };
+      const at = q => !q ? [x, y, z] : q.how === "hand" ? (hand(q.who) || [x, y, z]) : [q.x, q.y || 0, q.z];
+      let i = -1; p.states.forEach((q, k) => { if (t >= q.t) i = k; });
+      if (i >= 0) {
+        const q = p.states[i], from = at(p.states[i - 1]), to = at(q);
+        const k = ease(clamp01((t - q.t) / (q.how === "throw" ? 0.9 : 0.4)));
+        x = lerp(from[0], to[0], k); y = lerp(from[1], to[1], k) + (q.how === "throw" ? Math.sin(Math.PI * k) * 1.6 : 0); z = lerp(from[2], to[2], k);
+        g.rotation.z = q.how === "throw" ? k * 6 : 0;
+      }
+    }
+    let gone = false;
+    for (const ev of p.events || []) {   // what happens to it, from its word on (studio/anim3d/story.py EVENT_WORDS)
+      const e = t - ev.t; if (e < 0) continue;
+      if (ev.do === "sway") g.rotation.z = Math.sin(e * 4.2) * 0.32 * Math.max(0.35, 1 - e / 6);
+      else if (ev.do === "fall") { const u = clamp01(e / 0.9); y = y * (1 - bounceOut(u)); }
+      else if (ev.do === "fly_off") { const u = Math.max(0, e - 0.2); y += u * u * 1.6 + u * 1.2; x += Math.sin(e * 1.5) * 0.5; if (y > 14) gone = true; }
+      else if (ev.do === "glow") { s *= 1 + 0.12 * Math.sin(e * 6); if (!b._glowed) { b._glowed = true; g.traverse(o => { if (o.isMesh && o.material && o.material.emissive) { o.material = o.material.clone(); o.material.emissive.copy(o.material.color); o.material.emissiveIntensity = 0.6; } }); } }
+      else if (ev.do === "eaten") { s *= Math.max(0.0, 1 - e / 2.8); if (e > 2.8) gone = true; }   // bite by bite, then gone
+      else if (ev.do === "peel" && e > 0.7 && !b._peeled) {   // peeled: the fruit inside shows
+        b._peeled = true; g.traverse(o => { if (o.isMesh && o.material && o.material.color) { o.material = o.material.clone(); o.material.map = null; o.material.color.set(0xfff1c8); } });
+      }
+      else if (ev.do === "sail") { x += Math.min(e * 0.9, 10); y += Math.sin(t * 2) * 0.04; g.rotation.z = Math.sin(t * 1.6) * 0.05; }   // off it goes, rocking
+      else if (ev.do === "open") {   // a door or gate swings open (once: a second "open" does not shut it first)
+        if ((p.events || []).some(o => o.do === "open" && o.t < ev.t)) continue;
+        const u = ease(clamp01(e / 0.9));
+        if (b.door) b.door.rotation.y = -1.7 * u;
+        (b.gate || []).forEach(({ h, s }) => { h.rotation.y = s * 1.5 * u; });
+      }
+      else if (ev.do === "break") { const u = clamp01(e / 0.35); g.scale.y = 1; s *= 1 - 0.15 * u; g.rotation.z = u * 0.9; if (e > 0.35) { g.scale.set(1.25, 0.25, 1.25); } }
+    }
+    if (gone) { g.visible = false; continue; }
+    g.visible = true; g.position.set(x, y, z);
+    if ((p.events || []).some(ev => ev.do === "break" && t - ev.t > 0.35)) g.scale.set(1.25 * s * (p.scale || 1), 0.25 * s * (p.scale || 1), 1.25 * s * (p.scale || 1));
+    else g.scale.setScalar(Math.max(0.001, s * (p.scale || 1)));
     if (b.light) b.light.intensity = (b.light.userData.base ??= b.light.intensity) * (0.8 + 0.25 * Math.sin(t * 17) * Math.sin(t * 7.3));
     if (b.flames) b.flames.forEach((f, i) => { f.scale.set(1, 0.85 + 0.25 * Math.sin(t * (11 + i * 3) + i), 1); });
     if (b.glow) b.glow.scale.setScalar(1 + 0.15 * Math.sin(t * 4));

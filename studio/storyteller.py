@@ -341,7 +341,9 @@ MANDATORY RULES FOR LONG-FORM VIDEO & SCENE LENGTH:
 3. Assign the correct 'voice_id' for each speaker based on the character vault (default narrator voice: '{def_narrator_voice}').
 3c. 'set' on EVERY scene, describing where it happens so the 3D set fits the story:
     {{"place": "temple courtyard", "kit": one of {_kit_list()} (pick the closest: inside a train is
-    train_interior, not station; inside a bus is bus_interior, not bus_stop; an old mansion or its courtyard is haveli; a fair is mela), "era": ancient|modern|future, "culture": indian|western|japanese, "time": dawn|morning|noon|golden|
+    train_interior, not station; inside a bus is bus_interior, not bus_stop; an old mansion or its courtyard is haveli; a fair is mela;
+    "new" ONLY when the place is truly unlike all of these, e.g. a volcano lab, an ice palace, a candy land, inside a
+    giant's pocket: the studio then designs that place once and keeps it), "era": ancient|modern|future, "culture": indian|western|japanese, "time": dawn|morning|noon|golden|
     dusk|night|midnight, "weather": clear|overcast|rain|storm|fog|snow, "mood": one or two words,
     "landmarks": 1-3 things seen there, "location_name": a short name for a place that may come back (e.g. "Dadi's
     house", "Lord's", "the old temple"), the SAME name every time the story returns there}}.
@@ -349,7 +351,9 @@ MANDATORY RULES FOR LONG-FORM VIDEO & SCENE LENGTH:
     THE STORY TRAVELS: an episode moves through 3 to 5 DIFFERENT places (different "kit"s), the way a real cartoon
     does: home, then the way there, then where the adventure happens, then somewhere new, then back. Never set every
     scene in the same place. Choose places that fit the story and the series' world; a modern or futuristic story
-    uses city places (city_street, rooftop, office, cafe, highway, lab, hospital, space_station...), not a jungle. Scenes in a
+    uses city places (downtown, city_street, mall, market, airport, rooftop, office, cafe, lab, future_city for a
+    high-tech world...), not a jungle; an adventure can travel by ship (ship_deck), to a pirate_cove, a castle_town or
+    a sky_world above the clouds. Scenes in a
     row may share a place only when the action really stays there.
 3b. 'walkthrough' (the showrunner's notes, in the episode's language, 1-2 sentences each, specific to THIS episode and
     its format, never generic): why_this_episode = why viewers will relate to it or care (the real-life feeling,
@@ -401,9 +405,13 @@ MANDATORY RULES FOR LONG-FORM VIDEO & SCENE LENGTH:
 """
 
     models = ai.models() or ["gemini-2.5-flash", "gemini-3.5-flash-lite"]
-    for m in models:
+    why = ""
+    # every model gets a second try: now and then a long answer comes back unreadable or too slow, and asking
+    # again almost always works (a one-model setup would otherwise fall straight through)
+    for m in [x for x in models for _ in range(2)]:
         try:
-            raw = usage.studio_call(m, prompt, SCRIPT_SCHEMA, "Studio: episode script", ctx.get("title", ""), timeout=60)
+            # (the acting is added afterwards, scene by scene: write_acting; a long script still gets 2 minutes)
+            raw = usage.studio_call(m, prompt, SCRIPT_SCHEMA, "Studio: episode script", ctx.get("title", ""), timeout=120)
             res = raw[0] if isinstance(raw, tuple) else raw
             if isinstance(res, dict) and "scenes" in res and len(res["scenes"]) >= 3:
                 # Ensure voice_ids, default camera motions, and target durations
@@ -432,12 +440,21 @@ MANDATORY RULES FOR LONG-FORM VIDEO & SCENE LENGTH:
                 return res
         except Exception as e:
             log.warning("Storyteller script generation failed on model %s: %s", m, e)
+            why = "it took too long" if "timed out" in str(e).lower() or "timeout" in str(e).lower() else str(e)[:120]
 
+    # The AI is set up but could not write it (twice): say so plainly rather than hand over an example story
+    # that has nothing to do with the idea. The built-in example is only for when no AI is set up at all.
+    if ai.ready():
+        return {"error": f"The AI could not write this script ({why or 'no usable answer'}). Press the button again: "
+                         "it usually works on the next try."}
     # Robust multi-scene episodic fallback (for long-form videos: up to 24 scenes). It is a farm story, so only
     # kids & family formats use it; any other format says plainly that the AI is needed.
     if fmt.get("category") != "Kids & Family":
         return {"error": f"The AI could not write this {fmt['name']} script. Check the AI page (key, model, limits) and try again."}
-    return _build_multi_scene_fallback(series_id, pitch_or_idea, target_scenes=target_scenes, scene_duration=scene_duration)
+    res = _build_multi_scene_fallback(series_id, pitch_or_idea, target_scenes=target_scenes, scene_duration=scene_duration)
+    if isinstance(res, dict):   # Script Review says plainly that this is the built-in example, and why
+        res["fallback"], res["fallback_reason"] = True, why or "no usable answer"
+    return res
 
 
 def _build_multi_scene_fallback(series_id: str, pitch_or_idea: dict | str, target_scenes: int = 12, scene_duration: int = 55) -> dict:
@@ -1150,43 +1167,68 @@ LENGTHEN_SCHEMA = {"type": "OBJECT", "properties": {"scenes": {"type": "ARRAY", 
     "required": ["scene_num", "lines"]}}}, "required": ["scenes"]}
 
 
-def _lengthen_short_scenes(script: dict, scene_duration: float, lang: str, series_title: str, char_desc: str) -> None:
-    """Scenes whose lines are too few for the chosen scene length (an AI often writes half) get their lines
-    extended by one more AI call: same story, same speakers, more back-and-forth and description."""
+LENGTHEN_ONE_SCHEMA = {"type": "OBJECT", "properties": {"lines": {"type": "ARRAY", "items": {"type": "OBJECT", "properties": {
+    "speaker": {"type": "STRING"}, "text": {"type": "STRING"}, "emotion": {"type": "STRING"}},
+    "required": ["speaker", "text"]}}}, "required": ["lines"]}
+
+
+def _lengthen_one(sc: dict, num: int, scene_duration: float, lang: str, series_title: str, char_desc: str) -> None:
+    """One short scene made as long as its chosen length: the same story with more back-and-forth, reactions and
+    description. Tried twice when the first rewrite is still short."""
     want = words_for(scene_duration, lang)
-    scenes = script.get("scenes") or []
-    short = [sc for sc in scenes if spoken_words(sc) < want * 0.8]
-    if not short or not ai.ready():
-        return
-    rows = [{"scene_num": sc.get("scene_num") or i + 1, "setting": sc.get("setting", ""),
-             "lines": [{"speaker": x.get("speaker"), "text": x.get("text"), "emotion": x.get("emotion", "")}
-                       for x in sc.get("lines") or []] or [{"speaker": sc.get("speaker", "Narrator"), "text": sc.get("dialogue", "")}]}
-            for i, sc in enumerate(scenes) if sc in short]
-    prompt = f"""These scenes of the series "{series_title}" are too short. Each must be spoken for about
-{int(scene_duration)} seconds, which is about {want} words in {lang.upper()} (the voices speak about
-{WORDS_PER_SEC.get(lang, 2.3)} words per second). Rewrite each scene's lines to about {want} words in total.
+    lines_lo, lines_hi = max(5, int(scene_duration / 8)), max(8, int(scene_duration / 4.5))
+    for _attempt in range(2):
+        have = spoken_words(sc)
+        if have >= want * 0.85:
+            return
+        rows = [{"speaker": x.get("speaker"), "text": x.get("text"), "emotion": x.get("emotion", "")}
+                for x in sc.get("lines") or []] or [{"speaker": sc.get("speaker", "Narrator"), "text": sc.get("dialogue", "")}]
+        prompt = f"""Scene {num} of the series "{series_title}" is too short: its lines have {have} words, but the scene must
+be spoken for {int(scene_duration)} seconds, which needs about {want} words in {lang.upper()} (the voices speak about
+{WORDS_PER_SEC.get(lang, 2.3)} words per second). Rewrite its lines to between {int(want * 0.95)} and {int(want * 1.2)}
+words in total, spread over {lines_lo} to {lines_hi} lines.
 Keep its story, events, order, speakers and language exactly; add natural back-and-forth, reactions, questions,
-feelings and narrator description. Speakers may only be the ones already in the scene, the Narrator, or these:
+feelings, small jokes and narrator description of what happens and how the place looks. Speakers may only be the ones
+already in the scene, the Narrator, or these:
 {char_desc}
 Use "emotion" from calm|happy|excited|sad|scared|angry|whisper|mysterious|surprised.
-
-SCENES:
-{json.dumps(rows, ensure_ascii=False)[:12000]}
+Setting: {sc.get('setting', '')}
+THE LINES NOW:
+{json.dumps(rows, ensure_ascii=False)[:6000]}
 """
-    for m in ai.models() or []:
-        try:
-            raw = usage.studio_call(m, prompt, LENGTHEN_SCHEMA, "Studio: lengthen scenes", series_title, timeout=90,
-                                    temperature=0.6)
-            res = raw[0] if isinstance(raw, tuple) else raw
-            longer = {int(x.get("scene_num") or 0): x.get("lines") or [] for x in (res or {}).get("scenes", [])}
-            for i, sc in enumerate(scenes):
-                new = [x for x in longer.get(int(sc.get("scene_num") or i + 1), []) if str(x.get("text") or "").strip()]
-                if new and sum(len(str(x["text"]).split()) for x in new) > spoken_words(sc):
+        for m in ai.models() or []:
+            try:
+                raw = usage.studio_call(m, prompt, LENGTHEN_ONE_SCHEMA, "Studio: lengthen scenes", series_title,
+                                        timeout=60, temperature=0.6)
+                res = raw[0] if isinstance(raw, tuple) else raw
+                new = [x for x in (res or {}).get("lines", []) if str(x.get("text") or "").strip()]
+                if new and sum(len(str(x["text"]).split()) for x in new) > have:
                     sc["lines"] = new
                     _sync_legacy_fields(sc)
-            return
-        except Exception as e:  # noqa: BLE001
-            log.warning("lengthening scenes with %s failed: %s", m, e)
+                break
+            except Exception as e:  # noqa: BLE001
+                log.warning("lengthening scene %s with %s failed: %s", num, m, e)
+
+
+def _lengthen_short_scenes(script: dict, scene_duration: float, lang: str, series_title: str, char_desc: str) -> None:
+    """Scenes whose lines are too few for the chosen scene length (an AI often writes half) are made longer, one
+    request per scene, four at a time: each request is small, so the AI really writes the length asked, and every
+    scene is reached however many there are."""
+    want = words_for(scene_duration, lang)
+    scenes = script.get("scenes") or []
+    short = [(i, sc) for i, sc in enumerate(scenes) if spoken_words(sc) < want * 0.85]
+    if not short or not ai.ready():
+        return
+    import contextvars
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=4) as pool:   # (each keeps the user the AI calls are counted for)
+        jobs = [pool.submit(contextvars.copy_context().run, _lengthen_one, sc, sc.get("scene_num") or i + 1,
+                            scene_duration, lang, series_title, char_desc) for i, sc in short]
+        for j in jobs:
+            try:
+                j.result()
+            except Exception as e:  # noqa: BLE001
+                log.warning("lengthening a scene failed: %s", e)
 
 
 def _brief_rule(ctx: dict) -> str:
@@ -1202,6 +1244,116 @@ def _places_rule(ctx: dict) -> str:
     return ("KNOWN PLACES of this series (when a scene happens in one of them, use its exact name as the set's "
             "location_name): " + "; ".join(names) + "\n") if names else ""
 
+
+
+# the acting of one scene (plan 14, Stage 3): asked for scene by scene after the script is written, several at a
+# time, so the script itself is as quick as before and one slow scene never holds up the rest
+ACTING_SCHEMA = {
+    "type": "OBJECT",
+    "properties": {
+        "setup": {"type": "OBJECT", "properties": {
+            "things": {"type": "ARRAY", "items": {"type": "OBJECT", "properties": {
+                "thing": {"type": "STRING"}, "color": {"type": "STRING"}, "count": {"type": "INTEGER"},
+                "size": {"type": "STRING"}, "where": {"type": "STRING"}}}},
+            "start": {"type": "ARRAY", "items": {"type": "OBJECT", "properties": {
+                "who": {"type": "STRING"}, "where": {"type": "STRING"}}}}}},
+        "lines": {"type": "ARRAY", "items": {"type": "OBJECT", "properties": {
+            "i": {"type": "INTEGER"},
+            "do": {"type": "ARRAY", "items": {"type": "OBJECT", "properties": {
+                "who": {"type": "STRING"}, "act": {"type": "STRING"}, "target": {"type": "STRING"},
+                "at": {"type": "STRING"}, "while_talking": {"type": "BOOLEAN"}}}},
+            "camera": {"type": "OBJECT", "properties": {
+                "shot": {"type": "STRING"}, "on": {"type": "STRING"}, "with": {"type": "STRING"}}},
+            "react": {"type": "ARRAY", "items": {"type": "OBJECT", "properties": {
+                "who": {"type": "STRING"}, "to": {"type": "STRING"}, "face": {"type": "STRING"}, "at": {"type": "STRING"}}}}},
+            "required": ["i"]}},
+    },
+    "required": ["lines"],
+}
+
+
+def write_acting(series_id: str, scene: dict) -> dict:
+    """The acting for one scene of a script: what is in the place, where everyone starts, and for its lines who
+    does what (from which word), the camera's shot and who reacts. Returns the scene with it filled in, or
+    {"error": ...}. Only uses what the 3D studio can act out (studio/anim3d/acting.py)."""
+    lines = [ln for ln in (scene.get("lines") or []) if isinstance(ln, dict) and str(ln.get("text") or "").strip()]
+    if not lines:
+        return {"error": "This scene has no lines to act"}
+    s = memory.get_series(series_id) or {}
+    chars = {c.get("name", ""): c for c in s.get("characters", []) if c.get("name")}
+    who = sorted({ln.get("speaker") for ln in lines if ln.get("speaker") and ln.get("speaker", "").lower() != "narrator"}
+                 | {str(n) for n in (scene.get("characters") or [])})
+    cast = "\n".join(f"- {n} ({chars.get(n, {}).get('species', 'character')})" for n in who) or "- (only the narrator)"
+    numbered = "\n".join(f"{k}. {ln.get('speaker', 'Narrator')}: {str(ln.get('text', ''))[:400]}" for k, ln in enumerate(lines))
+    st = scene.get("set") if isinstance(scene.get("set"), dict) else {}
+    prompt = f"""You direct the acting of ONE scene of the animated series "{s.get('title', '')}" ({s.get('genre', '')}).
+The lines are spoken as written; you only decide what the characters DO while they are said, so the video shows
+people doing things and not only talking.
+PLACE: {scene.get('setting', '')} {('(' + str(st.get('place') or st.get('kit') or '') + ')') if st else ''}
+CHARACTERS IN THE SCENE:
+{cast}
+THE LINES (numbered):
+{numbered}
+
+Write:
+- "setup": "things" already in the place at the start, each with "thing" (in English: "banana", "basket", "treasure
+  chest"), "color", "count", "size" (small/big) and "where"; and "start": where each character stands at the start
+  ("left", "center", "right" or "back").
+- "lines": for the line numbers ("i") that need it: "do" (what a character does: "who" = the character's name,
+  "act" from the list below only, "target" = the character or thing it is towards, "at" = ONE word copied exactly
+  from that line, the word it starts on, "while_talking" = true when they keep doing it while speaking); "camera"
+  only where the moment needs a special shot ("shot" from the list, "on" who or what is seen, "with" the second
+  character); "react" (listeners: "who", "face" from the list, "to" whom or what they look at, "at" a word).
+- Give most character lines one action, and narrator lines the actions they describe ("Chiki ran up to Balu" →
+  who Chiki, act walk_to, target Balu). Keep it natural: not everyone moves all the time.
+- "camera" on 2 or 3 lines of the scene at most (its key moments); leave the rest to the director.
+- "walk_out" ONLY when a line says the character leaves; at the end of a scene everyone simply stays.
+- "jump", "bounce" and "dance" are short moments of joy, never "while_talking".
+- "target" only for walk_to, come_closer, hug, touch, point and look_at.
+- Setup "things" ONLY from this list (the 3D studio can show these; leave out anything else): {_things_list()}
+- Prefer these (the 3D studio acts them out best; when a character picks, holds, eats, gives or opens a
+  thing, name the thing in "target" and, if it is not already in the place, put it in "setup"):
+  {_acting_list()}
+- Any other clear body action the story needs is allowed too ("pour", "salute", "stretch", "cry", "bow", "knock"):
+  write it as one short English verb in "act" (snake_case for two words). The studio learns each new movement once
+  and keeps it. Do not use it for things a body cannot show (thinking a thought, remembering).
+- A character cannot act before they have walked in, or after they have walked out.
+"""
+    for m in ai.models() or ["gemini-2.5-flash", "gemini-3.5-flash-lite"]:
+        try:
+            raw = usage.studio_call(m, prompt, ACTING_SCHEMA, "Studio: scene acting", s.get("title", ""), timeout=60)
+            res = raw[0] if isinstance(raw, tuple) else raw
+            if not isinstance(res, dict):
+                continue
+            out = dict(scene)
+            out["lines"] = [dict(ln) for ln in (scene.get("lines") or [])]
+            real = [k for k, ln in enumerate(out["lines"]) if isinstance(ln, dict) and str(ln.get("text") or "").strip()]
+            for item in res.get("lines") or []:
+                try:
+                    k = real[int(item.get("i"))]
+                except (TypeError, ValueError, IndexError):
+                    continue
+                for f in ("do", "camera", "react"):
+                    if item.get(f):
+                        out["lines"][k][f] = item[f]
+            if isinstance(res.get("setup"), dict):
+                out["setup"] = res["setup"]
+            return out
+        except Exception as e:  # noqa: BLE001
+            log.warning("scene acting failed on model %s: %s", m, e)
+    return {"error": "The AI could not write this scene's acting. Try again."}
+
+
+def _things_list() -> str:
+    """The things the 3D studio can show (studio/anim3d/story.py LEXICON), for a scene's setup."""
+    from studio.anim3d import story as _story
+    return ", ".join(sorted({n for n, _p, kind, _h in _story.LEXICON if kind == "prop"}))
+
+
+def _acting_list() -> str:
+    """What the 3D studio can act out (studio/anim3d/acting.py), for the script writer."""
+    from studio.anim3d import acting
+    return acting.prompt_text().replace("\n", "\n    ")
 
 
 def _kit_list() -> str:

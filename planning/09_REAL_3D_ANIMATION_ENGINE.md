@@ -2,6 +2,7 @@
 
 > **Plan ID**: `PLAN-09`
 > **Status**: **In Development**: the core (P0 + P1) is built and is the default for every generated video
+> **Roadmap**: the live 3D preview and the Blender preset in Step 8 (see [00_ROADMAP.md](00_ROADMAP.md)).
 > **Builds on**: Plan 08 (formats, providers, production engine), Plan 06 (series memory), Plan 07 (Hindi voice)
 > **New modules**: `studio/anim3d/` (library, director, renderers), `web/studio3d/` (Three.js runtime),
 > `tools/blender/` (Blender renderer), `tools/colab/` (free-GPU notebooks)
@@ -264,3 +265,16 @@ the word rules (`ROLE_RULES`, `HELD`, `WORN`) cover about 45 common jobs and cre
   camera rules (no cut under 1.5 s, cut on speaker change), scene-graph schema, and a headless render of a 3 s
   scene with frame count and resolution checks.
 - Visual check per phase: frame grids of the rendered episode, as done for the 2026-11-28 test.
+
+---
+
+## 9. Audit vs. Codebase Reality
+
+- **Completed Beyond Doc**: P0 + P1, procedural characters, **1,889 Kenney GLB models** wired into `models.js` / `props.py`, chunked 150-frame 3D resume in `studio/anim3d/worker.py`, `cleanup_episode_intermediates()` in `studio/production.py`, `render_style` (`"real"`/`"toon"`) switch, `post.js` post-processing, and AI Character DNA/Voice casting are all built.
+- **Pending**: P2 interactive WebGL scene scrubber in Script Review and P4 Blender CLI renderer (`tools/blender/`).
+
+## Local Enhancement Scope (Full Animated Series)
+
+1. **Interactive WebGL Scene Scrubber**: Embed `render.html` directly inside Script Review so the user can scrub timelines, inspect camera angles, and verify blocking locally in real time before headless rendering.
+2. **Local `.glb` / Mixamo Upload & `AnimationMixer`**: Add a Character Vault `.glb` / Mixamo motion-clip upload slot and wire Three.js `AnimationMixer` in `web/studio3d/runtime.js` for real skeletal motion (paired with Plan 19).
+3. **Local Blender Eevee CLI Exporter**: Implement `tools/blender/render_scene.py` reading `scene.scene.json` for optional high-gloss hero episodes rendered locally with Blender Eevee.

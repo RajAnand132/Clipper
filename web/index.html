@@ -22865,7 +22865,7 @@
         ? `<div class="card" style="padding:32px;text-align:center;background:var(--muted)"><p class="sub">No places yet. Describe a location above or generate an episode: every place a scene uses is remembered here.</p></div>`
         : `<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px">${locs.map(l => `
         <div class="card" style="padding:12px;border-radius:14px;border:1px solid var(--line);background:var(--muted);display:flex;flex-direction:column;gap:8px">
-          <img src="/api/series/${encodeURIComponent(s.id)}/locations/${encodeURIComponent(l.id)}/image.jpg?v=${l.seed}_${l.kit}_${l.era || ''}_${l.culture || ''}" alt="" style="width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:10px;background:#141624" />
+          <img src="/api/series/${encodeURIComponent(s.id)}/locations/${encodeURIComponent(l.id)}/image.jpg?v=${l.seed}_${l.kit}_${l.era || ''}_${l.culture || ''}" alt="" onload="serPicRetry(this)" onerror="serPicRetry(this, true)" style="width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:10px;background:#eef3f8" />
           <input id="loc_name_${esc(l.id)}" value="${esc(l.name)}" style="height:34px;font-weight:600;font-size:13px" />
           <div style="display:flex;flex-direction:column;gap:6px">
             <label style="font-size:11px;font-weight:600;color:var(--dim);margin:0">🎨 3D Set Description (DNA): change it or use AI, then press New layout.</label>
@@ -22882,11 +22882,169 @@
               <button type="button" class="btn sm ghost" data-act="ser-loc-save" data-lid="${esc(l.id)}" data-relayout="1">🔄 New layout</button>
               <button type="button" class="btn sm ghost" data-act="ser-loc-save" data-lid="${esc(l.id)}" data-prev="1" ${(l.layout_history || []).length ? "" : "disabled"}>↩ Previous</button>
             </div>
-            <button type="button" class="btn sm primary" data-act="ser-loc-save" data-lid="${esc(l.id)}">${ic("check")} Save</button>
+            <div style="display:flex;gap:6px">
+              <button type="button" class="btn sm ghost" data-act="ser-loc-delete" data-lid="${esc(l.id)}" data-name="${esc(l.name)}" style="color:#ef4444;border-color:rgba(239,68,68,0.25)" title="Remove this place from the series">${ic("trash")} Delete</button>
+              <button type="button" class="btn sm primary" data-act="ser-loc-save" data-lid="${esc(l.id)}">${ic("check")} Save</button>
+            </div>
           </div>
         </div>`).join("")}</div>`;
       return `<div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:14px"><div><h3 style="font-size:16px;margin:0">📍 Location Vault (${locs.length})</h3><p class="sub" style="font-size:12px;margin:2px 0 0">Places of this series. Change a place's set, era or culture, or give it a new layout: every episode uses it.</p></div></div>${creator}${grid}`;
     }
+
+    // The Movements page (the Motion Vault, plan 14 Stage 5b), opened from the AI Studio's top bar: every movement
+    // the characters can do besides the hand-made actions, shared by all series. The ones the AI designed come first
+    // (newest first), then the recorded ones. A preview is made only when its ▶ Preview is pressed, then kept.
+    async function serMovesLoad() {   // asked once; if it fails, the page says so and waits for Retry
+      S.movesLoading = true; S.movesError = "";
+      try { S.moves = await api("/api/studio/motions"); }
+      catch (e) { S.movesError = e.message || "Could not load the movements"; }
+      S.movesLoading = false;
+      if (S.movesOpen) drawSeriesStudio();
+    }
+    const serMoveWords = n => String(n || "").replace(/_/g, " ");
+    const serMoveMatch = x => {
+      const q = (S.moveSearch || "").trim().toLowerCase();
+      return !q || x.name.includes(q.replace(/\s+/g, "_")) || (x.words || []).some(w => String(w).toLowerCase().includes(q));
+    };
+    function serMovesPage() {
+      const head = `<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:16px">
+        <div><h2 style="font-size:20px;margin:0">🎬 Movements</h2><p class="sub" style="font-size:12.5px;margin:4px 0 0">Everything the characters can do besides the hand-made actions, for every series. A new action a script needs is designed by the AI once and kept here.</p></div>
+        <button type="button" class="btn sm ghost" data-act="mv-close" style="height:36px">← Back to the studio</button></div>`;
+      const m = S.moves;
+      if (!m && S.movesError) return head + `<div class="card" style="padding:32px;text-align:center;background:var(--muted)"><p class="sub">The movements could not be loaded: ${esc(S.movesError)}.${S.movesError === "Not Found" ? " The server is older than this page: restart PeakCut (start.bat dev) and try again." : ""}</p>
+        <button type="button" class="btn sm primary" data-act="mv-retry" style="margin-top:10px">↻ Retry</button></div>`;
+      if (!m) return head + `<div class="card" style="padding:32px;text-align:center;background:var(--muted)"><p class="sub">Loading the movements…</p></div>`;
+      const ai = m.motions.filter(x => x.from === "ai").sort((a, b) => String(b.made).localeCompare(String(a.made)));
+      const rec = m.motions.filter(x => x.from !== "ai");
+      const teach = `<div class="card" style="padding:14px 16px;border-radius:14px;border:1px solid var(--line);background:var(--muted);margin-bottom:16px">
+        <div class="f-head" style="margin-bottom:8px"><b style="font-size:13.5px">✨ Generate a new movement</b><small class="sub" style="font-size:11.5px">Its name and a sentence that uses it. If a recorded one already fits, that one is used; otherwise the AI designs it.</small></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <input id="mv_new_name" placeholder="Movement, e.g. salute" style="height:36px;flex:1 1 160px;font-size:13px" />
+          <input id="mv_new_sentence" placeholder="A sentence, e.g. The guard salutes the king." style="height:36px;flex:3 1 260px;font-size:13px" />
+          <button type="button" class="btn sm primary" data-act="mv-teach" style="height:36px;white-space:nowrap">${ic("sparkle")} Generate</button>
+        </div></div>`;
+      const search = `<input id="mv_search" value="${esc(S.moveSearch || "")}" oninput="S.moveSearch=this.value;serMovesLists()" placeholder="Search, e.g. monkey, रोना, drums…" style="height:34px;width:100%;max-width:420px;font-size:13px;margin-bottom:14px" />`;
+      const handmade = `<details style="margin-top:14px"><summary class="sub" style="cursor:pointer;font-size:12.5px">The ${m.builtin.length} hand-made actions (always used first)</summary>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">${m.builtin.map(b => `<span class="pill sm" style="background:#fff;border:1px solid var(--line)">${esc(serMoveWords(b))}</span>`).join("")}</div></details>`;
+      return head + teach + search + `<div id="mv_lists">${serMovesListsHtml(ai, rec)}</div>` + handmade;
+    }
+    function serMovesListsHtml(ai, rec) {
+      const a = ai.filter(serMoveMatch), r = rec.filter(serMoveMatch);
+      return `<h3 style="font-size:15px;margin:4px 0 10px">✨ Designed by the AI (${ai.length})</h3>
+        ${a.length ? serMovesCards(a) : `<div class="card" style="padding:20px;text-align:center;background:var(--muted);margin-bottom:8px"><p class="sub">${ai.length ? "None matches the search." : "None yet. When a script needs an action the studio does not have, the AI designs it and it appears here; or generate one above."}</p></div>`}
+        <details ${S.moveRecOpen || S.moveSearch ? "open" : ""} ontoggle="S.moveRecOpen=this.open" style="margin-top:18px"><summary style="cursor:pointer;font-size:15px;font-weight:600">🎥 Recorded from real people (${rec.length})</summary>
+          <div style="margin-top:10px">${r.length ? serMovesCards(r) : `<p class="sub">None matches the search.</p>`}</div></details>`;
+    }
+    function serMovesLists() {   // typing in the search box redraws the lists only (the box keeps its focus)
+      const box = document.getElementById("mv_lists"), m = S.moves;
+      if (!box || !m) return;
+      box.innerHTML = serMovesListsHtml(m.motions.filter(x => x.from === "ai").sort((a, b) => String(b.made).localeCompare(String(a.made))),
+        m.motions.filter(x => x.from !== "ai"));
+    }
+    window.serMovesLists = serMovesLists;
+    function serMovesCards(list) {
+      S.movePrev = S.movePrev || {};
+      return `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px">${list.map(x => {
+        const n = encodeURIComponent(x.name), ai = x.from === "ai", shown = S.movePrev[x.name];
+        return `<div class="card" style="padding:10px;border-radius:14px;border:1px solid var(--line);background:var(--muted);display:flex;flex-direction:column;gap:6px;${x.off ? "opacity:.55" : ""}">
+          ${shown ? `<img src="/api/studio/motions/${n}/preview.gif?v=1" alt="" onload="serPicRetry(this)" onerror="serPicRetry(this, true)" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;background:#eef3f8" />` : ""}
+          ${ai ? `<input id="mv_name_${esc(x.name)}" value="${esc(x.name)}" style="height:30px;font-weight:600;font-size:13px" />` : `<b style="font-size:13px">${esc(serMoveWords(x.name))}</b>`}
+          <small class="sub" style="font-size:11px;line-height:1.35">${ai ? `✨ Designed by the AI${x.made ? " · " + esc(x.made) : ""}` : "🎥 " + esc(x.source || "Recorded")} · ${x.seconds}s${x.loop ? " · repeats" : ""} · used ${x.uses} time${x.uses === 1 ? "" : "s"}${x.off ? " · turned off" : ""}</small>
+          ${(x.words || []).length ? `<small style="font-size:11px;color:var(--dim)">Also: ${esc(x.words.slice(0, 5).map(serMoveWords).join(", "))}</small>` : ""}
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto">
+            <button type="button" class="btn sm ${shown ? "primary" : "ghost"}" data-act="mv-preview" data-n="${esc(x.name)}">${shown ? "Hide preview" : "▶ Preview"}</button>
+            ${ai ? `<button type="button" class="btn sm ghost" data-act="mv-rename" data-n="${esc(x.name)}">${ic("check")} Rename</button>
+              <button type="button" class="btn sm ghost" data-act="mv-redo" data-n="${esc(x.name)}" title="Ask the AI to design it again">${ic("sparkle")} Redo</button>
+              <button type="button" class="btn sm ghost" data-act="mv-del" data-n="${esc(x.name)}" style="color:#ef4444;border-color:rgba(239,68,68,0.25)">${ic("trash")} Delete</button>`
+            : `<button type="button" class="btn sm ghost" data-act="mv-switch" data-n="${esc(x.name)}" data-on="${x.off ? 1 : 0}">${x.off ? "Turn on" : "Turn off"}</button>`}
+          </div></div>`;
+      }).join("")}</div>`;
+    }
+
+    // The script's acting for a scene (plan 14, Stage 3): what is in the place, where everyone starts, and on each
+    // line who does what, the camera's shot and who reacts, in plain words. × removes one item before production.
+    const SER_ACT_WORDS = {
+      walk_in: "walks in", walk_to: "walks over to", come_closer: "comes closer to", hug: "hugs", touch: "pats",
+      step_back: "steps back", pace: "paces", walk_out: "walks out", wave: "waves", point: "points at", nod: "nods",
+      shrug: "shrugs", think: "thinks", look_around: "looks around", jump: "jumps for joy", bounce: "hops",
+      dance: "dances", look_at: "looks at", pick: "picks", hold: "holds", put: "puts down", give: "gives to", eat: "eats",
+      peel: "peels", throw: "throws", open: "opens", push: "pushes", sit: "sits", sleep: "sleeps", clap: "claps",
+      fall: "falls", hide: "hides", climb: "climbs", run: "runs to", board: "gets into", row: "rows",
+      enter_through: "comes in through", exit_through: "goes out through"
+    };
+    const SER_ACT_TARGETED = new Set(["walk_to", "come_closer", "hug", "touch", "point", "look_at", "pick", "hold", "put", "give",
+      "eat", "peel", "throw", "open", "push", "sit", "climb", "run", "board", "enter_through", "exit_through"]);
+    const SER_SHOT_WORDS = { close: "close-up on", two: "two-shot of", over_shoulder: "over the shoulder onto", wide: "wide shot", high: "from high above", thing: "close on" };
+    function serActingHtml(sn, i) {
+      const items = [], x = (kind, line, k, text) => items.push(`<span class="pill sm" style="display:inline-flex;align-items:center;gap:6px;background:#fff;border:1px solid var(--line);font-weight:500">${text}
+        <button type="button" data-act="ser-act-del" data-idx="${i}" data-kind="${kind}" data-line="${line}" data-k="${k}" title="Remove" style="border:none;background:none;cursor:pointer;color:var(--dim);padding:0;font-size:13px;line-height:1">×</button></span>`);
+      const st = sn.setup || {};
+      (st.things || []).forEach((t, k) => x("thing", -1, k, `📦 ${esc([t.count > 1 ? t.count : "", t.color, t.size, t.thing].filter(Boolean).join(" "))}${t.where ? ` · ${esc(t.where)}` : ""}`));
+      (st.start || []).forEach((t, k) => x("start", -1, k, `🧍 ${esc(t.who || "")} starts ${esc(t.where || "")}`));
+      (sn.lines || []).forEach((l, j) => {
+        (l.do || []).forEach((d, k) => x("do", j, k, `🎬 ${esc(d.who || l.speaker || "")} ${esc(SER_ACT_WORDS[d.act] || String(d.act || "").replace(/_/g, " "))}${d.target && SER_ACT_TARGETED.has(d.act) && d.target !== d.who ? " " + esc(d.target) : ""}${d.at ? ` <span style="color:var(--dim)">at “${esc(d.at)}”</span>` : ""}${d.while_talking ? " · while talking" : ""}`));
+        if (l.camera && l.camera.shot) x("camera", j, 0, `🎥 ${esc(SER_SHOT_WORDS[l.camera.shot] || l.camera.shot)} ${esc(l.camera.on || "")}${l.camera.with ? " & " + esc(l.camera.with) : ""}`);
+        (l.react || []).forEach((r, k) => x("react", j, k, `😮 ${esc(r.who || "")}${r.face ? " " + esc(r.face) : ""}${r.to ? " → " + esc(r.to) : ""}`));
+      });
+      const hasLines = (sn.lines || []).some(l => (l.text || "").trim());
+      const head = `<div style="font-size:12px;font-weight:600;color:var(--brand-ink);margin-bottom:5px">🎭 Acting`;
+      if (sn._acting === "pending") return `<div style="margin-bottom:10px">${head} <span style="font-weight:500;color:var(--dim)">⏳ adding what everyone does…</span></div></div>`;
+      if (!items.length) {
+        if (!hasLines || S.draftScript?.fallback) return "";
+        const failed = sn._acting === "failed";
+        return `<div style="margin-bottom:10px">${head} <span style="font-weight:500;color:${failed ? "var(--bad)" : "var(--dim)"}">${failed ? "could not be added." : "none yet."}</span>
+          <button type="button" class="btn sm ghost" data-act="ser-act-add" data-idx="${i}" style="height:24px;font-size:11px;padding:0 8px;margin-left:6px">${failed ? "↻ Retry" : "＋ Add acting"}</button></div></div>`;
+      }
+      return `<div style="margin-bottom:10px">
+        <div style="font-size:12px;font-weight:600;color:var(--brand-ink);margin-bottom:5px">🎭 Acting <span style="font-weight:500;color:var(--dim)">(what everyone does, the camera, the things in the place; × removes one. Rewriting the dialogue above replaces the acting)</span></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">${items.join("")}</div></div>`;
+    }
+
+    // The acting is written scene by scene after the script arrives (studio/storyteller.py write_acting): the script
+    // shows at once, and each scene's 🎭 Acting row fills in a few seconds later. Three scenes are asked at a time.
+    function serActingRedraw(i) {
+      const box = document.getElementById("ser_act_" + i), sn = S.draftScript?.scenes?.[i];
+      if (box && sn) box.innerHTML = serActingHtml(sn, i);
+    }
+    const serHasActing = sn => !!(sn.setup && ((sn.setup.things || []).length || (sn.setup.start || []).length))
+      || (sn.lines || []).some(l => (l.do || []).length || l.camera || (l.react || []).length);
+    async function serActingFor(list) {
+      const script = S.draftScript, sid = S.activeSeriesId;
+      if (!script) return;
+      const todo = list.filter(i => script.scenes?.[i] && (script.scenes[i].lines || []).some(l => (l.text || "").trim()));
+      todo.forEach(i => { script.scenes[i]._acting = "pending"; serActingRedraw(i); });
+      const work = async () => {
+        while (todo.length) {
+          const i = todo.shift(), sn = script.scenes[i];
+          try {
+            const res = await send(`/api/series/${encodeURIComponent(sid)}/script/acting`, { scene: sn });
+            if (S.draftScript !== script) return;   // a new script came meanwhile: this one is gone
+            if (res.setup) sn.setup = res.setup;
+            if (Array.isArray(res.lines)) sn.lines = res.lines;
+            sn._acting = "done";
+          } catch { if (S.draftScript !== script) return; sn._acting = "failed"; }
+          serActingRedraw(i);
+        }
+      };
+      await Promise.all([work(), work(), work()]);
+    }
+    function serActingKick() {   // once per script: every scene that has lines and no acting yet
+      const sc = S.draftScript;
+      if (!sc || sc._actingStarted || sc.fallback || !(sc.scenes || []).length) return;
+      sc._actingStarted = true;
+      serActingFor(sc.scenes.map((sn, i) => serHasActing(sn) ? -1 : i).filter(i => i >= 0));
+    }
+
+    // A place picture still being made comes back as a "making it" picture 641 px wide: ask again in a few seconds,
+    // until the real one is there (or after about two minutes)
+    function serPicRetry(img, failed) {
+      if (!failed && img.naturalWidth !== 641) return;
+      const n = +(img.dataset.tries || 0);
+      if (n >= 30) return;
+      img.dataset.tries = n + 1;
+      setTimeout(() => { if (img.isConnected) img.src = img.src.replace(/&r=\d+$/, "") + "&r=" + Date.now(); }, 4000);
+    }
+    window.serPicRetry = serPicRetry;
 
     function serCastCardHtml(s, epNum) {
       const chars = s.characters || [], cast = S.epCast || [];
@@ -23200,7 +23358,7 @@
         </div>
       ` : ''}
 
-      ${S.libView === 'series' ? `<button class="btn sm primary" data-act="ser-new-show-btn" style="white-space:nowrap;flex-shrink:0">${ic("plus")} New 3D Series</button>` : ''}
+      ${S.libView === 'series' ? `<button type="button" class="btn sm ghost" data-act="mv-open" style="height:38px;flex-shrink:0;display:flex;align-items:center;gap:6px;white-space:nowrap" title="Every movement the characters can do, for all series">🎬 Movements</button><button class="btn sm primary" data-act="ser-new-show-btn" style="white-space:nowrap;flex-shrink:0">${ic("plus")} New 3D Series</button>` : ''}
     </div>
     ${S.libView === 'series' ? `
       <div class="ser-organizer" style="display:grid;gap:16px;margin-bottom:24px">
@@ -23308,7 +23466,13 @@
     async function drawSeriesStudio() {
       if (S.view !== "series") return;
       const box = $("#seriesStudio") || $("#view"); if (!box) return;
-      if (!S.serTab) S.serTab = "pitches";
+      if (!S.serTab || S.serTab === "moves") S.serTab = "pitches";
+      if (S.movesOpen) {   // the Movements page: one for the whole studio, not for this series
+        box.innerHTML = serMovesPage();
+        if (!S.moves && !S.movesLoading && !S.movesError) serMovesLoad();
+        return;
+      }
+      if (S.serTab === "script") setTimeout(serActingKick, 0);   // a new script: its acting is added scene by scene
 
       if (!S.seriesList || !S.activeSeries || S.activeSeries.id !== S.activeSeriesId) {
         box.innerHTML = `<div style="padding:60px 20px;text-align:center"><div class="spin" style="margin:0 auto 16px;width:32px;height:32px"></div><p class="sub">Loading AI Series Studio...</p></div>`;
@@ -23528,6 +23692,7 @@
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h4 style="font-size:15px;font-weight:700">🎬 Episodic Scene Breakdown (${sc.scenes.length} Scenes)</h4>
+            ${sc.fallback ? `<div style="font-size:12.5px;color:var(--bad);background:var(--bad-soft);border-radius:8px;padding:8px 12px;margin:4px 0">⚠️ <b>The AI could not write this script</b> (${esc(sc.fallback_reason || "no answer")}), so this is the built-in example story, without acting. Press <b>Regenerate script</b> to ask the AI again.</div>` : ""}
             ${(sc.cast_check?.missing || []).length ? `<div style="font-size:12px;color:var(--bad);background:var(--bad-soft);border-radius:8px;padding:6px 10px;margin:4px 0">⚠️ No lines for: <b>${sc.cast_check.missing.map(esc).join(", ")}</b>. Press Regenerate script, or add their lines in a scene.</div>` : (sc.cast?.length ? `<div style="font-size:12px;color:var(--good);margin:4px 0">✓ Cast: ${sc.cast.map(esc).join(", ")}</div>` : "")}
             <p class="sub" id="ser_est_dur_hdr" style="font-size:12px;margin:0">${serLengthText(sc)}</p>
           </div>
@@ -23610,6 +23775,7 @@
                 <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;color:var(--brand-ink)" class="ser-scene-dlg-label">💬 Spoken Dialogue (${esc(sn.speaker || 'Narrator')}):</label>
                 <textarea rows="3" data-ser-scene-field="dialogue" data-idx="${i}" style="width:100%;font-size:13px;padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:#fff;line-height:1.4" placeholder="Detailed spoken dialogue and narrative for voiceover...">${esc(sn.dialogue || '')}</textarea>
               </div>
+              <div id="ser_act_${i}">${serActingHtml(sn, i)}</div>
 
               <div>
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;gap:8px;flex-wrap:wrap">
@@ -23859,6 +24025,7 @@
       })), s.id, "Search series shows...")}
 
           <button type="button" class="btn sm ghost" data-act="ser-delete-show" data-sid="${esc(s.id)}" data-title="${esc(s.title)}" style="color:#ef4444;border-color:rgba(239,68,68,0.25);height:36px;display:flex;align-items:center;gap:6px" title="Delete this show">${ic("trash")} Delete</button>
+          <button type="button" class="btn sm ghost" data-act="mv-open" style="height:36px;display:flex;align-items:center;gap:6px;white-space:nowrap" title="Every movement the characters can do, for all series">🎬 Movements</button>
           <button class="btn sm primary" data-act="ser-new-show-btn" style="height:36px;display:flex;align-items:center;gap:6px">${ic("plus")} New 3D Series</button>
         </div>
       </div>
@@ -24981,6 +25148,71 @@
           }
           catch (e) { done(); return toast(e.message || "Could not save the place", "bad"); }
           done(); toast(d.prev ? "Previous layout restored" : (d.relayout ? "New layout ready" : "Place saved"), "ok");
+          await loadSeriesData(true); return drawSeriesStudio();
+        }
+        if (a === "ser-act-add") { serActingFor([+d.idx]); return; }
+        if (a === "ser-act-del") {   // remove one item of a scene's acting before production
+          const sn = S.draftScript?.scenes?.[+d.idx]; if (!sn) return;
+          const k = +d.k, ln = sn.lines?.[+d.line];
+          if (d.kind === "thing") sn.setup?.things?.splice(k, 1);
+          else if (d.kind === "start") sn.setup?.start?.splice(k, 1);
+          else if (d.kind === "do") ln?.do?.splice(k, 1);
+          else if (d.kind === "react") ln?.react?.splice(k, 1);
+          else if (d.kind === "camera" && ln) delete ln.camera;
+          return drawSeriesStudio();
+        }
+        if (a === "mv-open") { S.movesOpen = true; S.moves = null; S.movesError = ""; return drawSeriesStudio(); }
+        if (a === "mv-close") { S.movesOpen = false; return drawSeriesStudio(); }
+        if (a === "mv-retry") { S.movesError = ""; S.moves = null; return drawSeriesStudio(); }
+        if (a === "mv-preview") { S.movePrev = S.movePrev || {}; S.movePrev[d.n] = !S.movePrev[d.n]; return serMovesLists(); }
+        if (a === "mv-teach") {
+          const name = ($("#mv_new_name")?.value || "").trim(), sentence = ($("#mv_new_sentence")?.value || "").trim();
+          if (!name) return toast("Write the movement's name first", "bad");
+          const done = busy(b, "Generating…");
+          try {
+            const r = await send("/api/studio/motions", { name, sentence, lang: S.activeSeries?.default_language || "en" });
+            toast(r.known ? `Already there: ${serMoveWords(r.name)}` : `Generated: ${serMoveWords(r.name)}`, "ok");
+            S.movePrev = S.movePrev || {}; S.movePrev[r.name] = true;   // show what was made
+          } catch (e) { toast(e.message || "Could not generate it", "bad"); }
+          finally { done(); }
+          S.moves = null; return drawSeriesStudio();
+        }
+        if (a === "mv-redo") {
+          const ok = await ask(`Design "${serMoveWords(d.n)}" again?`, "The AI designs this movement again. If it cannot, the current one is kept. Episodes already made keep theirs.", "Redo");
+          if (!ok) return;
+          const done = busy(b, "Designing…");
+          try { await send(`/api/studio/motions/${encodeURIComponent(d.n)}/redo`, {}); toast("Designed again", "ok"); }
+          catch (e) { toast(e.message || "Could not design it again", "bad"); }
+          finally { done(); }
+          S.moves = null; return drawSeriesStudio();
+        }
+        if (a === "mv-rename") {
+          const name = ($("#mv_name_" + d.n)?.value || "").trim();
+          if (!name || name === d.n) return;
+          try { await send(`/api/studio/motions/${encodeURIComponent(d.n)}/rename`, { name }); toast("Renamed (the old name still finds it)", "ok"); }
+          catch (e) { return toast(e.message || "Could not rename it", "bad"); }
+          S.moves = null; return drawSeriesStudio();
+        }
+        if (a === "mv-switch") {
+          try { await send(`/api/studio/motions/${encodeURIComponent(d.n)}/switch`, { on: d.on === "1" }); }
+          catch (e) { return toast(e.message || "Could not change it", "bad"); }
+          S.moves = null; return drawSeriesStudio();
+        }
+        if (a === "mv-del") {
+          const ok = await ask(`Delete "${serMoveWords(d.n)}"?`, "The studio forgets this movement. Episodes already made keep theirs; if a new script needs it, it is designed again.", "Delete movement", true);
+          if (!ok) return;
+          try { await api(`/api/studio/motions/${encodeURIComponent(d.n)}`, { method: "DELETE" }); toast("Movement deleted", "ok"); }
+          catch (e) { return toast(e.message || "Could not delete it", "bad"); }
+          S.moves = null; return drawSeriesStudio();
+        }
+        if (a === "ser-loc-delete") {
+          const name = d.name || "this place";
+          const ok = await ask(`Delete "${name.length > 60 ? name.slice(0, 60) + "…" : name}"?`,
+            "The place is removed from this series' Location Vault, with its pictures. Episodes already made keep their look; if a new scene names this place, it is made again.", "Delete place", true);
+          if (!ok) return;
+          try { await api(`/api/series/${encodeURIComponent(S.activeSeriesId)}/locations/${encodeURIComponent(d.lid)}`, { method: "DELETE" }); }
+          catch (e) { return toast(e.message || "Could not delete the place", "bad"); }
+          toast("Place deleted", "ok");
           await loadSeriesData(true); return drawSeriesStudio();
         }
         if (a === "ser-scene-preview") {

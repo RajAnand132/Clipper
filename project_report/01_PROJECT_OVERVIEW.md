@@ -9,6 +9,11 @@ Unlike closed commercial SaaS tools (such as OpusClip, Munch, or Klap) that char
 - **Bring Your Own Key (BYOK) for LLMs**: Connect directly to Google Gemini, OpenAI, Claude, Groq, Grok, OpenRouter, or completely free local models via Ollama.
 - **Direct Multi-Platform Distribution**: Automated OAuth publishing pipeline with rate limiting, daily caps, and spaced scheduling.
 
+Clipper also has a second product inside it, the **AI Studio**: it turns a story idea into a whole **3D animated
+episode** (Hindi or English) on your own laptop, for free: script, characters, places, acting, camera, voices,
+music, sound effects and captions. Characters, places and things are kept per series and reused, so every episode
+stays consistent. See [06_AI_STUDIO.md](06_AI_STUDIO.md).
+
 ---
 
 ## 2. Target Audience & Use Cases
@@ -18,6 +23,7 @@ Unlike closed commercial SaaS tools (such as OpusClip, Munch, or Klap) that char
 | **Content Creators & Podcasters** | Editing 1–3 hour episodes into 10+ vertical shorts takes hours of manual scrub, crop, and caption work. | One-click ingestion from YouTube link; AI automatically extracts high-retention moments with word-by-word animated captions. |
 | **Live Streamers (Twitch / Kick)** | Best stream moments happen live and require immediate publishing while trends are hot. | Real-time rolling buffer records live streams, detecting excitement via audio loudness peaks and chat velocity spikes. |
 | **Clipping Agencies & Growth Marketers** | Managing multiple creators and social channels across TikTok, Shorts, and Reels is complex and expensive. | Multi-creator workspaces with dedicated posting rules, daily upload limits, and automated OAuth distribution. |
+| **Animated Series Makers (kids, stories)** | A 3D animated episode needs animators, voice actors, music and weeks of work. | The AI Studio writes the script and the acting, builds the scenes from free 3D models, voices every character and renders the whole episode on a laptop. |
 | **Developers & Privacy-Conscious Teams** | Unwilling to send proprietary or unreleased audio/video to third-party cloud clipping servers. | Self-hosted on local hardware or private Linux servers with zero external audio leaks. |
 
 ---
@@ -57,9 +63,18 @@ flowchart TD
         DL["Direct MP4 Export / Download"]
     end
 
+    subgraph Studio["5. AI Studio: 3D Animated Series"]
+        IDEA["Series Ideas & Cast"]
+        SCRIPT["Script & Acting (AI)"]
+        VAULTS["Character / Place / Thing Vaults"]
+        DIRECT["Director & 3D Engine (three.js, headless Chrome)"]
+        SOUND["Voices, Music, Sound Effects"]
+    end
+
     Ingestion --> Intelligence
     Intelligence --> Production
     Production --> Distribution
+    IDEA --> SCRIPT --> VAULTS --> DIRECT --> SOUND --> Distribution
 ```
 
 ---
@@ -76,3 +91,9 @@ flowchart TD
    You do not need to wait for a 6-hour stream to finish. Clipper records live into rolling memory buffers and cuts clips on the fly as chat explodes.
 5. **No Node.js / NPM Bloat**:
    Built cleanly on Python FastAPI with a vanilla HTML5/CSS3/JavaScript dashboard—zero webpack, vite, or node_modules headaches.
+6. **Animated Episodes for Free**:
+   The AI Studio makes 3D animated episodes locally: free 3D models (Kenney, CC0), free voices (Edge, Kokoro),
+   music and sound effects made on the computer. Only the script and acting use the AI key.
+7. **Two-Command Setup**:
+   `setup.bat` installs everything (Python packages and every model and library, about 700 MB) and `start.bat`
+   starts it; see [07_SETUP_AND_ASSETS.md](07_SETUP_AND_ASSETS.md).

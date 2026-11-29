@@ -2,10 +2,12 @@
 // renders any moment of it exactly: renderAt(t). Used by the render worker (headless Chrome) and, later, by the
 // live preview in the app. Everything is a function of t and the spec's seed, so a frame always looks the same.
 import * as THREE from "three";
-import { buildStory, updateStory, storyLook, storyCamera } from "./story.js";
+import { buildStory, updateStory, storyLook, storyCamera, fromRecipe } from "./story.js";
 import { applyParts, animateParts } from "./parts.js";
 import { KITS, buildSky, TIMES, weatherize } from "./sets.js";
 import { makePost, skyLight, contactShadow, weave } from "./post.js";
+import { loadModels, model, modelFit, fromGroup, paint, hasModel } from "./models.js";
+import { playMotion } from "./motion.js";
 
 // ====================================================================== small helpers
 const clamp01 = x => Math.max(0, Math.min(1, x));
@@ -285,7 +287,32 @@ function buildWorld(scene, w, seed) {
     ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
   }
   const keepClear = (x, z) => Math.abs(x) < 7 && z > -4.5 && z < 6;
+  // real models from the library when the scene has them (models.js): the same places, real-shaped nature
+  const lib = w.lib || {};
+  const libTree = (s, palette, pine) => {
+    if (preset === "snow") return null;   // snowy pines keep their snow caps
+    let g;
+    if (pine) g = "pine";
+    else if (preset === "beach") g = R() < 0.8 ? "palm" : "tree";
+    else {
+      const hsl = c => { const o = {}; new THREE.Color(c).getHSL(o); return o; };
+      const warm = palette.some(c => { const o = hsl(c); return o.h < 0.14 && o.s > 0.4; });
+      const dark = palette.reduce((a, c) => a + hsl(c).l, 0) / palette.length < 0.3;
+      g = warm ? "tree_fall" : dark ? "tree_dark" : "tree";
+      if (preset === "jungle" && R() < 0.3) g = "palm";
+    }
+    const id = fromGroup(lib[g], R());
+    if (!id) return null;
+    const o = model(id, (pine ? 4.8 : 4.4) * s * (0.85 + R() * 0.3));
+    o.rotation.y = R() * Math.PI * 2;
+    // leaves in the place's own colours (green, autumn, dark jungle), brown bark
+    const leaf = palette[Math.floor(R() * palette.length)];
+    return paint(o, [[/^leafs/i, leaf], [/^wood(Bark|Birch)/i, R() < 0.5 ? 0x6e4224 : 0x7a5232], [/^grass$/i, 0x4f8f34]]);
+  };
+  const libThing = (group, height, rules) => { const id = fromGroup(lib[group], R()); const o = id ? model(id, height) : null; return o && rules ? paint(o, rules) : o; };
   const tree = (x, z, s, palette, pine = false) => {
+    const real = libTree(s, palette, pine);
+    if (real) { real.position.set(x, 0, z); scene.add(real); trees.push({ t: real, ph: R() * 6.28 }); return; }
     const t = new THREE.Group();
     if (pine) {
       const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.14 * s, 0.2 * s, 0.9 * s, 10), mat(0x5a3a22, 0.9)); tr.position.y = 0.45 * s; t.add(tr);
@@ -303,10 +330,38 @@ function buildWorld(scene, w, seed) {
     for (let i = 0; i < n; i++) { const x = (R() - 0.5) * 60, z = -5 - R() * 35; if (!keepClear(x, z)) tree(x, z, 0.8 + R() * 0.7, palette, pine); }
     for (const [x, z, s] of [[-7, -3, 1.1], [6.5, -3.5, 1.2], [9.5, 1.5, 1.0], [-10, 1.2, 0.9]]) tree(x, z, s, palette, pine);
   };
-  const tufts = (n, c = 0x4f8f34) => { for (let i = 0; i < n; i++) { const g = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.32, 5), mat(c, 0.9)); g.position.set((R() - 0.5) * 26, 0.15, (R() - 0.5) * 12 - 1); g.rotation.z = (R() - 0.5) * 0.4; scene.add(g); } };
-  const rocks = n => { for (let i = 0; i < n; i++) { const r = new THREE.Mesh(new THREE.DodecahedronGeometry(0.25 + R() * 0.3), mat(0x9a9488, 0.9)); r.position.set((R() - 0.5) * 18, 0.1, (R() - 0.5) * 6 - 2); r.castShadow = r.receiveShadow = true; scene.add(r); } };
-  const flowers = n => { for (let i = 0; i < n; i++) { const f = sph(0.08, mat([0xff5c8a, 0xffd23f, 0xffffff, 0xb57bff][i % 4], 0.6), (R() - 0.5) * 20, 0.12, (R() - 0.5) * 10 - 1); scene.add(f); } };
-  const mushrooms = n => { for (let i = 0; i < n; i++) { const m = new THREE.Group(); const st = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 0.22, 10), mat(0xf5ecd8)); st.position.y = 0.11; const cp = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), mat(0xd23a2e, 0.5)); cp.position.y = 0.2; m.add(st, cp); m.position.set((R() - 0.5) * 14, 0, (R() - 0.2) * 4); m.traverse(o => { if (o.isMesh) o.castShadow = true; }); scene.add(m); } };
+  // grass, rocks, flowers, mushrooms: real models when the scene has them, else the simple shapes
+  const scatter = (group, n, height, spread, rules) => {   // n real models of a group, or false when it did not load
+    if (!(lib[group] || []).length) return false;
+    for (let i = 0; i < n; i++) {
+      const o = libThing(group, height(), rules);
+      if (!o) return false;
+      o.position.set(...spread()); o.rotation.y = R() * Math.PI * 2; scene.add(o);
+    }
+    return true;
+  };
+  const tufts = (n, c = 0x4f8f34) => {
+    if (scatter("grass", Math.ceil(n / 2), () => 0.22 + R() * 0.18, () => [(R() - 0.5) * 26, 0, (R() - 0.5) * 12 - 1],
+                [[/^grass$/i, c]])) return;   // the place's own grass colour (dry, green, dark)
+    for (let i = 0; i < n; i++) { const g = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.32, 5), mat(c, 0.9)); g.position.set((R() - 0.5) * 26, 0.15, (R() - 0.5) * 12 - 1); g.rotation.z = (R() - 0.5) * 0.4; scene.add(g); }
+  };
+  const rocks = n => {
+    if (scatter("rock", n, () => 0.45 + R() * 0.7, () => [(R() - 0.5) * 18, 0, (R() - 0.5) * 6 - 2],
+                [[/^grass$/i, 0x5f8f3a], [/^stone/i, R() < 0.5 ? 0xa9a49a : 0x979288]])) return;   // grey stone, green moss on top
+    for (let i = 0; i < n; i++) { const r = new THREE.Mesh(new THREE.DodecahedronGeometry(0.25 + R() * 0.3), mat(0x9a9488, 0.9)); r.position.set((R() - 0.5) * 18, 0.1, (R() - 0.5) * 6 - 2); r.castShadow = r.receiveShadow = true; scene.add(r); }
+  };
+  const flowers = n => {
+    if (scatter("flower", n, () => 0.3 + R() * 0.15, () => [(R() - 0.5) * 20, 0, (R() - 0.5) * 10 - 1],
+                [[/^(grass|leafs)/i, 0x4f9a3a]])) {
+      scatter("bush", Math.ceil(n / 3), () => 0.55 + R() * 0.35, () => [(R() - 0.5) * 24, 0, -3 - R() * 6],
+              [[/^(leafs|grass)/i, 0x4f9a3a]]); return;
+    }
+    for (let i = 0; i < n; i++) { const f = sph(0.08, mat([0xff5c8a, 0xffd23f, 0xffffff, 0xb57bff][i % 4], 0.6), (R() - 0.5) * 20, 0.12, (R() - 0.5) * 10 - 1); scene.add(f); }
+  };
+  const mushrooms = n => {
+    if (scatter("mushroom", n, () => 0.3 + R() * 0.2, () => [(R() - 0.5) * 14, 0, (R() - 0.2) * 4])) return;
+    for (let i = 0; i < n; i++) { const m = new THREE.Group(); const st = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 0.22, 10), mat(0xf5ecd8)); st.position.y = 0.11; const cp = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), mat(0xd23a2e, 0.5)); cp.position.y = 0.2; m.add(st, cp); m.position.set((R() - 0.5) * 14, 0, (R() - 0.2) * 4); m.traverse(o => { if (o.isMesh) o.castShadow = true; }); scene.add(m); }
+  };
   const hills = c => { for (let i = 0; i < 7; i++) { const h = sph(9 + R() * 6, mat(c, 1), -40 + i * 13, -5, -42 - R() * 8, 1, 0.6, 1); h.castShadow = false; scene.add(h); } };
   const house = (x, z, rot, wall, roof) => {
     const g = new THREE.Group();
@@ -317,7 +372,23 @@ function buildWorld(scene, w, seed) {
     g.position.set(x, 0, z); g.rotation.y = rot; g.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } }); scene.add(g);
   };
 
-  const K = { scene, R, mat, sph, w, tree, forest, tufts, rocks, flowers, mushrooms, hills, house, addParticles, keepClear };
+  // a library model placed in the set: `h` units tall at (x, y, z), turned by rot; null when it did not load, so a
+  // place can build its shapes instead
+  const place = (id, x, z, h, rot = 0, y = 0, rules = null) => {
+    const o = model(id, h);
+    if (!o) return null;
+    o.position.set(x, y, z); o.rotation.y = rot;
+    if (rules) paint(o, rules);
+    scene.add(o); return o;
+  };
+  // the same, sized by its longest side (for long, low things: a market stall, a cart, a dock)
+  const placeFit = (id, x, z, maxDim, rot = 0, y = 0) => {
+    const o = modelFit(id, maxDim);
+    if (!o) return null;
+    o.position.set(x, y, z); o.rotation.y = rot; scene.add(o); return o;
+  };
+  const K = { scene, R, mat, sph, w, tree, forest, tufts, rocks, flowers, mushrooms, hills, house, addParticles, keepClear,
+              place, placeFit, has: hasModel };
   if (kit) {
     kit.build(K);
   } else if (preset === "forest_autumn" || preset === "forest_green" || preset === "night" || preset === "farm") {
@@ -413,6 +484,11 @@ function buildWorld(scene, w, seed) {
     const lamp = new THREE.PointLight(0xffd8a0, 1.2, 14); lamp.position.set(-4.5, 3.2, -2); scene.add(lamp);
     for (let i = 0; i < 3; i++) { const pic = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.8), mat([0xf2a23a, 0x6cb648, 0xb57bff][i], 0.6)); pic.position.set(1.5 + i * 1.6, 3.6, -4.97); scene.add(pic); }
   }
+  // a new kind of place, designed once (studio/anim3d/places.py): the things that dress it, around the stage
+  for (const it of w.design || []) {
+    const o = it.model && hasModel(it.model) ? placeFit(it.model, it.x, it.z, it.size, it.rot) : null;
+    if (!o && it.parts) { const r = fromRecipe(it.parts, it.size); r.g.position.set(it.x, 0, it.z); r.g.rotation.y = it.rot; scene.add(r.g); }
+  }
   if (!indoor && preset !== "space") buildSky(K, mood);   // clouds, sun or moon, stars (sets.js)
   return { particles, trees, sea, foam, sun, preset, exp: mood.exp, sky: mood.sky, ground: indoor ? 0x8a7a6a : groundColor, indoor };
 }
@@ -448,6 +524,7 @@ window.setup = async (spec) => {
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace;
   document.body.innerHTML = ""; document.body.appendChild(renderer.domElement);
   const scene = new THREE.Scene();
+  await loadModels(spec.models);   // the real models this place uses (models.js), before it is built
   const world = buildWorld(scene, spec.world || {}, (spec.world && spec.world.seed) || spec.seed || 1);   // a named place keeps its layout
   for (const path of (spec.world || {}).paths || []) footpath(scene, path, (spec.world || {}).preset);
   renderer.toneMappingExposure = world.exp || (MOODS[(spec.world || {}).mood] || MOODS.day).exp;
@@ -477,7 +554,7 @@ window.setup = async (spec) => {
     scene.add(ch.root); cast[c.id] = ch;
   });
   const camera = new THREE.PerspectiveCamera(spec.fov || 36, W / H, 0.1, 300);
-  const story = buildStory(scene, spec, cast);   // what the narration talks about (story.js)
+  const story = buildStory(scene, spec, cast, world);   // what the narration talks about (story.js)
   const sky = world.sky || ["#9fd3ff", "#cfe8ff", "#e8f4ff"];
   skyLight(renderer, scene, sky[0], sky[1] || sky[0], world.ground || 0x6fae4a);   // light and reflections from the sky
   const post = makePost(renderer, W, H, spec.render_style || "cinematic");
@@ -515,7 +592,13 @@ const speakerAt = t => { const l = (S.spec.lines || []).find(l => t >= l.s - 0.0
 function resetPose(c) {
   c.body.position.set(0, 0, 0); c.body.rotation.set(c.robot ? 0 : c.body.rotation.x * 0, 0, 0); c.head.rotation.set(0, 0, 0);
   c.arms.forEach(a => a.rotation.set(0, 0, a.userData.rest)); c.legs.forEach(l => l.rotation.set(0, 0, 0));
-  c.root.position.y = 0; c.body.scale.set(1, 1, 1);
+  c.root.position.y = 0; c.body.scale.set(1, 1, 1); c.root.rotation.x = 0; c.root.rotation.z = 0;
+}
+// sitting (and sleeping, crouching, riding): the legs come forward and the body goes down
+function sitPose(c, k) {
+  if (k <= 0) return;
+  c.legs.forEach(l => { l.rotation.x = -1.4 * k; });
+  c.root.position.y -= 0.32 * (c.scale || 1) * k;
 }
 function walkPose(c, ph, amt) {
   c.legs[0].rotation.x = Math.sin(ph) * 0.75 * amt; c.legs[1].rotation.x = -Math.sin(ph) * 0.75 * amt;
@@ -586,8 +669,29 @@ function animateCharacter(c, t) {
   c.root.visible = (c.show == null || t >= c.show) && (c.hide == null || t < c.hide);
   c.leaving = !!(P.last && P.last.kind === "out" && t >= P.last.t0);
   c.frameX = P.moving && P.last.kind === "in" ? P.last.pts[P.last.pts.length - 1][0] : P.x;   // the camera frames where they are going
+  const ride = (S.spec.rides || []).find(r => r.who === c.id && t >= r.t0);
+  const boat = ride && S.story && S.story.props.find(p => p.id === ride.prop);
+  if (boat) {   // into the boat: walk from where they stood to the bank beside it, hop in, sit, and go where it goes
+    const bp = boat.g.position, P0 = whereAt(c, ride.t0);
+    const sx = bp.x + (ride.seat - 0.5) * 1.2, sy = bp.y + 0.12, sz = bp.z;
+    const ex = sx, ez = sz + 1.4, dist = Math.hypot(ex - P0.x, ez - P0.z), dw = dist / 1.7;
+    const tw = t - ride.t0;
+    if (tw < dw) {   // walking to the water's edge
+      const u = tw / dw;
+      c.root.position.x = lerp(P0.x, ex, u); c.root.position.z = lerp(P0.z, ez, u);
+      c.riding = { y: 0, seated: false, walk: tw, yaw: Math.atan2(ex - P0.x, ez - P0.z) };
+    } else {   // the hop in, then sitting in it
+      const u = clamp01((tw - dw) / 0.8);
+      c.root.position.x = lerp(ex, sx, ease(u)); c.root.position.z = lerp(ez, sz, ease(u));
+      c.riding = { y: sy * ease(u) + Math.sin(Math.PI * u) * 0.6, seated: u >= 1, yaw: u < 1 ? Math.PI : 0.5 };
+    }
+    c.frameX = c.root.position.x;
+  } else c.riding = null;
   const turns = w => w && w.len >= 1.2;
-  if (P.moving) {
+  if (c.riding) {   // in (or getting into) a boat: their walks on land do not count now
+    yaw = c.riding.yaw;
+    if (c.riding.walk != null) walkPose(c, c.riding.walk * 10, 1);
+  } else if (P.moving) {
     const amt = Math.min(1, P.last.len / 1.4) * (P.u < 0.88 ? 1 : (1 - P.u) / 0.12);
     walkPose(c, (t - P.last.t0) * (P.last.len < 2 ? 9 : 11), amt);
     if (turns(P.last)) yaw = P.dir;
@@ -595,7 +699,7 @@ function animateCharacter(c, t) {
     let d = c.restYaw - P.dir; d = Math.atan2(Math.sin(d), Math.cos(d));   // the short way round
     yaw = P.dir + d * ease(P.since / 0.5);
   }
-  if (!P.moving) {   // listening: turn the whole body a little towards whoever talks (the head does the rest)
+  if (!P.moving && !c.riding) {   // listening: turn the whole body a little towards whoever talks (the head does the rest)
     const sp = S.cast[spk];
     if (sp && sp !== c && sp.root.visible) {
       const ln = (S.spec.lines || []).find(l => t >= l.s - 0.05 && t <= l.e + 0.2);
@@ -607,6 +711,7 @@ function animateCharacter(c, t) {
   }
   c.root.rotation.y = yaw;
   c.body.scale.y = 1 + Math.sin(t * 2.2 + c.seed) * 0.012;   // breathing
+  if (c.riding) { c.root.position.y = c.riding.y; if (c.riding.seated) sitPose(c, 1); }
   const open = faceFor(c, t, emo);
   // listening: look at the speaker
   if (spk && spk !== c.id && S.cast[spk]) {
@@ -629,6 +734,29 @@ function animateCharacter(c, t) {
   if ((a = active(t, c.id, "look_around"))) { c.head.rotation.y = Math.sin((t - a.t0) * 1.8) * 0.6; }
   if ((a = active(t, c.id, "dance"))) { const u = t - a.t0; c.body.rotation.z = Math.sin(u * 6) * 0.15; c.arms[0].rotation.z = -1.6 + Math.sin(u * 6) * 0.6; c.arms[1].rotation.z = 1.6 + Math.sin(u * 6) * 0.6; c.root.position.y = Math.abs(Math.sin(u * 6)) * 0.1; }
   if ((a = active(t, c.id, "think"))) { c.arms[1].rotation.x = -2.2; c.arms[1].rotation.z = 0.6; c.head.rotation.z = 0.12; }
+  // holding something (story.js "hand"): the arm comes forward, so the thing is shown in front of them
+  if ((S.story?.props || []).some(p => p.how === "hand" && p.who === c.id && t >= p.t0 && t <= p.t1)) { c.arms[1].rotation.x = -1.15; c.arms[1].rotation.z = c.arms[1].userData.rest * 0.4; }
+  // with things and the body (plan 14, Stage 5; director._with_things_after decides when)
+  const kin = a2 => ease(clamp01((t - a2.t0) / 0.35)) * ease(clamp01((a2.t1 - t) / 0.35));
+  if ((a = active(t, c.id, "reach_up"))) { const k = kin(a); c.arms[1].rotation.x = -2.9 * k; c.arms[1].rotation.z = 0.1; c.root.position.y += 0.14 * k; c.head.rotation.x = -0.3 * k; }
+  if ((a = active(t, c.id, "reach_down"))) { const k = kin(a); c.body.rotation.x = 0.55 * k; c.arms[1].rotation.x = -0.9 * k; c.head.rotation.x = 0.3 * k; }
+  if ((a = active(t, c.id, "give"))) { const k = kin(a); c.arms[1].rotation.x = -1.45 * k; }
+  if ((a = active(t, c.id, "throw"))) { const u = clamp01((t - a.t0) / Math.max(0.2, a.t1 - a.t0)); c.arms[1].rotation.x = u < 0.45 ? -3.0 * (u / 0.45) : -3.0 + (u - 0.45) / 0.55 * 2.6; c.body.rotation.x = u > 0.45 ? 0.15 : -0.1; }
+  if ((a = active(t, c.id, "eat"))) { const u = t - a.t0, k = kin(a); c.arms[1].rotation.x = (-2.25 + Math.sin(u * 5) * 0.25) * k; c.arms[1].rotation.z = 0.4 * k; c.head.rotation.x = Math.sin(u * 9) * 0.05; }
+  if ((a = active(t, c.id, "peel"))) { const u = t - a.t0, k = kin(a); c.arms[0].rotation.x = -1.25 * k; c.arms[1].rotation.x = (-1.3 + Math.sin(u * 7) * 0.2) * k; c.arms[0].rotation.z = -0.35 * k; c.arms[1].rotation.z = 0.35 * k; c.head.rotation.x = 0.25 * k; }
+  if ((a = active(t, c.id, "push"))) { const k = kin(a); c.arms[0].rotation.x = -1.5 * k; c.arms[1].rotation.x = -1.5 * k; c.body.rotation.x = 0.22 * k; }
+  if ((a = active(t, c.id, "clap"))) { const u = t - a.t0, g = 0.3 + 0.3 * Math.abs(Math.sin(u * 11)); c.arms[0].rotation.x = -1.3; c.arms[1].rotation.x = -1.3; c.arms[0].rotation.z = -g; c.arms[1].rotation.z = g; }
+  if ((a = active(t, c.id, "sit"))) sitPose(c, kin(a));
+  if ((a = active(t, c.id, "sleep"))) { const k = kin(a); sitPose(c, k); c.head.rotation.x = 0.5 * k; c.head.rotation.z = 0.25 * k; c.body.rotation.x = 0.2 * k; }
+  if ((a = active(t, c.id, "hide"))) { const k = kin(a); sitPose(c, 0.8 * k); c.head.rotation.x = 0.35 * k; c.arms[0].rotation.x = -1.6 * k; c.arms[1].rotation.x = -1.6 * k; }
+  if ((a = active(t, c.id, "fall"))) { const u = clamp01((t - a.t0) / Math.max(0.3, a.t1 - a.t0)), f = u < 0.3 ? ease(u / 0.3) : u < 0.7 ? 1 : 1 - ease((u - 0.7) / 0.3); c.root.rotation.x = 1.3 * f; c.root.position.y += 0.18 * f; c.arms[0].rotation.x = -2.2 * f; c.arms[1].rotation.x = -2.2 * f; }
+  if ((a = active(t, c.id, "climb"))) { const u = t - a.t0, k = kin(a); c.root.position.y += Math.min(1.6, u * 0.8) * k; c.arms[0].rotation.x = (-2.6 + Math.sin(u * 6) * 0.4) * k; c.arms[1].rotation.x = (-2.6 - Math.sin(u * 6) * 0.4) * k; c.legs[0].rotation.x = Math.sin(u * 6) * 0.5 * k; c.legs[1].rotation.x = -Math.sin(u * 6) * 0.5 * k; }
+  if ((a = active(t, c.id, "row"))) { const u = t - a.t0; c.arms[0].rotation.x = -1.0 + Math.sin(u * 3) * 0.6; c.arms[1].rotation.x = -1.0 + Math.sin(u * 3) * 0.6; c.body.rotation.x = Math.sin(u * 3) * 0.12; }
+  // learned movements (the Motion Vault): any action the script named that is not hand-made
+  for (const m of S.spec.actions || []) {
+    if (m.type === "motion" && m.who === c.id && t >= m.t0 && t <= m.t1 && S.spec.motions && S.spec.motions[m.name])
+      playMotion(c, S.spec.motions[m.name], m.t0, m.t1, t);
+  }
   if ((a = active(t, c.id, "shrug"))) { c.arms[0].rotation.z = -0.9; c.arms[1].rotation.z = 0.9; c.body.position.y += 0.03; }
   if (emo === "sad") { c.head.rotation.x = 0.28; c.body.rotation.x = 0.08; }
   if (emo === "angry") { c.arms[0].rotation.z = -0.55; c.arms[1].rotation.z = 0.55; c.body.rotation.x = 0.1; c.root.position.y += Math.abs(Math.sin(t * 9)) * 0.03; }
@@ -648,11 +776,50 @@ function headPos(c) { return new THREE.Vector3(c.root.position.x, (c.headY * c.s
 
 // a smooth, never-repeating wobble from a few slow waves: the hand of a camera operator
 function wobble(t, k) { return Math.sin(t * 0.71 + k * 1.3) * 0.5 + Math.sin(t * 1.37 + k * 2.1) * 0.3 + Math.sin(t * 2.63 + k * 0.7) * 0.2; }
-const APERTURE = { close: 0.95, ots: 0.85, two: 0.55, wide: 0.28, establish: 0.2, pull: 0.22 };
+const APERTURE = { close: 0.95, medium: 0.8, ots: 0.85, two: 0.55, wide: 0.28, establish: 0.2, pull: 0.22 };
+
+// the light changing as the narration says (director._time_events): night falls, evening, morning; "a few days later"
+// fades to black and back
+function timeLight(t) {
+  const evs = (S.spec.time_events || []).slice().sort((a, b) => a.t - b.t);
+  if (!evs.length) return;
+  if (!S.light0) {   // how the place looked at the start: the sky, fog, sun and sky light
+    const hemi = S.scene.children.find(o => o.isHemisphereLight), sun = S.world && S.world.sun;
+    S.light0 = { exp: S.renderer.toneMappingExposure, sky: (S.world.sky || MOODS.day.sky).map(c => new THREE.Color(c)),
+      fog: S.scene.fog ? S.scene.fog.color.clone() : null, hemi, hemiI: hemi ? hemi.intensity : 1,
+      sun, sunI: sun ? sun.intensity : 1, sunC: sun ? sun.color.clone() : null, key: "" };
+  }
+  const L = S.light0;
+  // each change blends from how it looked to the new look: night, evening (sunset), morning (day)
+  const LOOKS = { night: [MOODS.night, 0.62, 0.35], evening: [MOODS.sunset, 0.9, 0.75], day: [MOODS.day, 1, 1] };
+  let sky = L.sky.map(c => c.clone()), fog = L.fog && L.fog.clone(), sunC = L.sunC && L.sunC.clone(), expK = 1, lightK = 1, fade = 1;
+  for (const e of evs) {
+    const d = t - e.t; if (d < 0) continue;
+    if (e.to === "later" && d < 1.6) fade = Math.min(fade, Math.abs(d - 0.8) / 0.8);   // a few days later: out to black and back
+    const look = LOOKS[e.to]; if (!look) continue;
+    const u = ease(clamp01(d / 2.5)), [m, ek, lk] = look;
+    sky = sky.map((c, i) => c.lerp(new THREE.Color(m.sky[i]), u));
+    if (fog) fog.lerp(new THREE.Color(m.fog), u);
+    if (sunC) sunC.lerp(new THREE.Color(m.sun[0]), u);
+    expK = lerp(expK, ek, u); lightK = lerp(lightK, lk, u);
+  }
+  const key = sky.map(c => c.getHexString()).join("");
+  if (key !== L.key) {   // a new sky only when its colours changed
+    L.key = key;
+    if (S.scene.background && S.scene.background.dispose) S.scene.background.dispose();
+    S.scene.background = skyTexture(...sky.map(c => "#" + c.getHexString()));
+  }
+  if (fog) S.scene.fog.color.copy(fog);
+  if (L.sun) { L.sun.intensity = L.sunI * lightK; if (sunC) L.sun.color.copy(sunC); }
+  if (L.hemi) L.hemi.intensity = L.hemiI * (0.5 + 0.5 * lightK);
+  S.renderer.toneMappingExposure = L.exp * expK * fade;
+}
 
 function placeCamera(t) {
   const sh = placeShot(t);
   const cam = S.camera;
+  const jolt = (S.spec.time_events || []).find(e => e.to === "sudden" && t >= e.t && t < e.t + 0.5);
+  if (jolt) { const u = (t - jolt.t) / 0.5; cam.position.x += Math.sin(t * 60) * 0.09 * (1 - u); cam.position.y += Math.cos(t * 55) * 0.06 * (1 - u); }
   // focus: on whoever the shot is about (their face), else the middle of the group
   const tgt = sh && S.cast[sh.target], oth = sh && S.cast[sh.other];
   let fp = null;
@@ -685,6 +852,12 @@ function placeShot(t) {
   if (storyCamera(S.story, sh, u, cam, cx, S.cast)) return sh;
   const tgt = S.cast[sh.target], oth = S.cast[sh.other];
   const arc = ((Math.floor(sh.t0 * 7.3) % 2) ? 1 : -1) * (u - 0.5);   // -0.5..0.5 across the shot
+  if (sh.kind === "medium" && tgt) {   // from the chest up: the face and the hands (someone holding something)
+    const hp = headPos(tgt), sc = tgt.scale || 1, d = Math.max(3.0, fitDist(1.3 * sc + 0.6));
+    cam.position.set(hp.x + arc * 0.4 + 0.5, hp.y - 0.1 * sc, hp.z + d + 0.4 - u * 0.3);
+    cam.lookAt(hp.x, hp.y - 0.55 * sc, hp.z);
+    return sh;
+  }
   if ((sh.kind === "close" || sh.kind === "ots") && tgt) {
     const hp = headPos(tgt);
     const side = oth ? Math.sign(oth.root.position.x - tgt.root.position.x) || 1 : (tgt.root.position.x <= cx ? 1 : -1);
@@ -703,11 +876,11 @@ function placeShot(t) {
     cam.position.set(mx + arc * 1.2, Math.max(a.y, b.y) * 0.8 + 0.4, d - u * 0.7);
     cam.lookAt(mx, Math.max(a.y, b.y) * 0.62, 0);
   } else {
-    const half = (maxX - minX) / 2 + 2.2;
-    let d = Math.max(6.5, fitDist(half));
-    let y = topY * 0.55 + 1.2, dz = -u * 1.0, dx = arc * 1.6;
-    if (sh.kind === "establish") { d *= 1.35; y += 0.8; dz = -u * 1.6; dx = lerp(-1.2, 0, ease(u)); }
-    if (sh.kind === "pull") { dz = u * 3.5; y += u * 1.2; }
+    const half = (maxX - minX) / 2 + 2.5;
+    let d = Math.max(7.8, fitDist(half) * 1.15);
+    let y = topY * 0.45 + 0.95, dz = -u * 1.0, dx = arc * 1.6;
+    if (sh.kind === "establish") { d *= 1.38; y += 0.55; dz = -u * 1.6; dx = lerp(-1.2, 0, ease(u)); }
+    if (sh.kind === "pull") { dz = u * 3.5; y += u * 1.0; }
     if (sh.kind === "scenic") {   // the narrator: a slow sweep across the place, looking past the cast into the set
       // far back and to one side, so the place fills the picture and the cast is small in it
       const dir = (Math.floor(sh.t0 * 3.1) % 2) ? 1 : -1, e = ease(u);
@@ -722,7 +895,7 @@ function placeShot(t) {
       return sh;
     }
     cam.position.set(cx + dx, y, d + dz);
-    cam.lookAt(cx, topY * 0.45, 0);
+    cam.lookAt(cx, topY * 0.72, 0);
   }
   return sh;
 }
@@ -732,6 +905,7 @@ window.renderAt = (t) => {
   updateStory(S.story, t);   // things first (characters look at them), then again so thought bubbles follow heads
   for (const id in S.cast) animateCharacter(S.cast[id], t);
   updateStory(S.story, t);
+  timeLight(t);
   placeCamera(t);
   if (S.spec.finish === false) S.renderer.render(S.scene, S.camera);   // turned off: the plain render
   else S.post.render(S.scene, S.camera, t, S.look);   // the camera finish (post.js)

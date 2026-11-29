@@ -2,6 +2,7 @@
 
 > **Plan ID**: `PLAN-13`
 > **Status**: **Planned**: keys from separate projects and accounts (section 5b); waiting for "go"
+> **Roadmap**: independent (section 3), waiting for "go" (see [00_ROADMAP.md](00_ROADMAP.md)).
 > **Builds on**: the AI page (`studio/ai.py`), AI usage (`studio/usage.py`), the clip finder's model fallback (`studio/brain.py`)
 > **Modules**: `studio/ai.py`, `studio/config.py`, `studio/usage.py`, `studio/brain.py`, `studio/server.py`, `web/index.html`
 > **Estimated effort**: about 2 days.
@@ -121,3 +122,14 @@ N separate quotas, and calls move on to the next key at once. 429s stop being vi
    together.
 3. "Fill first" (keys used in your order) or "take turns" (spread over keys)? Fill first is recommended:
    predictable, and it uses the free key before the paid one.
+
+---
+
+## 7. Audit vs. Codebase Reality
+
+- **Status**: Still **Proposed / Planned** (`0%` built; `studio/ai.py` still uses a single key).
+
+## Local Enhancement Scope (Full Animated Series)
+
+1. **Hybrid Free-Cloud + Local LLM (`Ollama` / `LM Studio`) Fallback**: Add a `local_ollama` endpoint slot at the end (or selectable priority) of the key pool so script generation, acting cues, and continuity compaction never halt if cloud quotas hit 429.
+2. **Per-Stage Model/Key Routing**: Route heavy creative stages (`pitch_next_episodes`, `generate_episode_script`) to top-tier models while routing lightweight JSON/tagging passes (`write_acting`, `lengthen`) to fast local or lite models.

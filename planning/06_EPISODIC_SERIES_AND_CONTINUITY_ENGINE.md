@@ -1,7 +1,8 @@
 # Engineering Plan 06 — Episodic Series Engine & Narrative Continuity Memory
 
 > **Plan ID**: `PLAN-06`  
-> **Status**: **Approved (Strategic Master Blueprint)**  
+> **Status**: **Completed (JSON Storage; Multi-Short Flywheel Partial)**  
+> **Roadmap**: 3–5 shorts per episode in Step 7; database storage independent (section 3) (see [00_ROADMAP.md](00_ROADMAP.md)).
 > **Target Modules**: `studio/series.py` (New), `studio/memory.py` (New), [`studio/db.py`](file:///E:/YouTube/Automation/Clipper/studio/db.py), [`studio/storyteller.py`](file:///E:/YouTube/Automation/Clipper/studio/storyteller.py), [`studio/jobs.py`](file:///E:/YouTube/Automation/Clipper/studio/jobs.py), [`web/index.html`](file:///E:/YouTube/Automation/Clipper/web/index.html)  
 > **Estimated Effort**: 8 Days  
 
@@ -204,3 +205,16 @@ A complete YouTube content empire relies on a two-tier publishing model:
   - Series & Character creation interface in the web dashboard.
 - [ ] **Milestone 4: Dual-Format Rendering Pipeline**
   - Connect `studio/storyteller.py` (16:9) with `studio/jobs.py` (9:16) for automatic cross-repurposing.
+
+---
+
+## 8. Audit vs. Codebase Reality
+
+- **Completed**: `studio/series.py`, `studio/memory.py`, `get_continuity_context()`, `storyteller.py` pitches/walkthrough, Character/Location/Prop Vaults, and cross-scene prop persistence (stored in `series.json`).
+- **Pending / Partial**: SQLite `Series`/`Characters`/`Episodes` tables (uses JSON storage), VOD-to-Series ingestion, 3–5 Shorts auto-flywheel (currently produces 1 teaser short), and IP-Adapter image lock.
+
+## Local Enhancement Scope (Full Animated Series)
+
+1. **Zero-ASR 3–5 Shorts Auto-Flywheel**: Feed `episode_XXX_master.mp4` plus exact `tts.py` `all_words` timestamps directly into `brain.find_clips()` and `render.render_clip()` (skipping ASR) to produce 3–5 teaser shorts with a procedural *"Watch Full Episode"* end-card.
+2. **Automated Post-Episode Continuity Ledger**: Automatically extract `open_threads`, `rivalries`, `standings`/`clues`, and character state changes into `series.json` after each episode completes.
+3. **Character Outfit & Weather Variants**: Extend Character Vault entries with per-episode costume/weather overrides (`raincoat`, `nightwear`, `tournament_jersey`, `detective_coat`) consumed by `characters.js`.

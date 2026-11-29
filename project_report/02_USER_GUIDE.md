@@ -1,57 +1,142 @@
 # Clipper — User Guide & Operational Manual
 
-This guide provides an end-to-end operational manual for **Clipper**, from local startup and configuration to dashboard navigation, AI tuning, multi-platform OAuth connection, and job execution.
+This guide provides an end-to-end operational manual for **Clipper**, from setting up a new computer and local startup to dashboard navigation, AI tuning, multi-platform OAuth connection, and job execution.
 
 ---
 
-## 1. Prerequisites & Environment Check
+## 1. Before You Start: Install These Programs
 
-Before launching Clipper, ensure the following core dependencies are installed and available in your environment:
-
-| Dependency | Required Version | Verification Command | Description |
+| Program | Why Clipper needs it | Where to get it | Check it with |
 | :--- | :--- | :--- | :--- |
-| **Python** | 3.10 to 3.13 | `python --version` | Runtime engine for FastAPI and processing pipeline |
-| **FFmpeg & FFprobe** | 6.0+ (9.0 recommended) | `ffmpeg -version` | Audio/video demuxing, filtergraph rendering, layout composition |
-| **Git** | 2.30+ | `git --version` | Version control and upstream fork synchronization |
-| **AI API Key** | Google Gemini / OpenAI | Check `.env` file | Generative AI engine for transcript analysis and scoring |
+| **Python 3.10 or newer** (3.13 is used here) | Runs the server and everything it does | https://www.python.org/downloads/ (on Windows tick **Add python.exe to PATH**) | `python --version` |
+| **Git** | Gets the code and updates | https://git-scm.com/downloads | `git --version` |
+| **FFmpeg and FFprobe** | Cuts videos, mixes sound, makes every final video | Windows: `winget install Gyan.FFmpeg` · Mac: `brew install ffmpeg` · Linux: `sudo apt install ffmpeg` · https://ffmpeg.org/download.html | `ffmpeg -version` |
+| **Chrome or Edge** | Draws the AI Studio's 3D videos (in the background, no window) | Windows already has Edge · https://www.google.com/chrome/ | — |
+| **An AI key** | Picks clips; writes scripts, acting and designs | See section 8 | — |
 
 > [!NOTE]
-> On Windows, FFmpeg binaries must either be in your System `PATH` or explicitly configured via `PEAKCUT_FFMPEG_DIR` in your `.env` file (e.g., `PEAKCUT_FFMPEG_DIR=D:\Program Files\ffmpeg\bin`).
+> After installing FFmpeg, open a **new** terminal so it is found. If it still is not found, set its folder in `.env`:
+> `PEAKCUT_FFMPEG_DIR=<the folder that holds ffmpeg.exe>`. If Chrome is somewhere unusual, set `PEAKCUT_CHROME` to
+> the full path of `chrome.exe`.
+
+Leave about **3 GB** free for Clipper and its downloads, plus room for your videos and episodes.
 
 ---
 
-## 2. Launching Clipper Locally
+## 2. Setting Up a New Computer
 
-Clipper provides multiple convenient ways to launch locally depending on your workflow.
+Three things: get the code, run the setup once, start it.
 
-### Method A: Single-Click Batch Launcher (Recommended)
-In the root directory of the project, run:
+### Step 1. Get the code
+Use a short folder that stays put, such as `C:\peakcut` (Windows) or `~/peakcut` (Mac, Linux). A long or temporary
+folder breaks the speech model on Windows (Windows cannot open paths over 260 characters).
 ```cmd
-.\dev.bat
+git clone <this repository> C:\peakcut
+cd C:\peakcut
 ```
-This batch script automatically:
-1. Detects or creates the `.venv` virtual environment.
-2. Verifies installed packages and installs any missing requirements from `requirements.txt`.
-3. Verifies FFmpeg and FFprobe binary availability.
-4. Starts the Uvicorn ASGI server with hot-reload enabled at `http://127.0.0.1:8765`.
 
-### Method B: VS Code / Antigravity IDE (F5 Debugging)
-Pre-configured VS Code settings have been created in `.vscode/`:
-- Press **`F5`** to launch with interactive debugging and breakpoints.
-- Or open the Command Palette (`Ctrl+Shift+P`) -> **Tasks: Run Task** -> **Run Clipper Dev Server**.
+### Step 2. Run the setup, once
+- **Windows:** double-click **`setup.bat`** (or type `setup.bat` in the folder).
+- **Mac / Linux:** `sh setup.sh`
 
-### Method C: Direct Shell Command
-```bash
-# Activate virtual environment
-.\.venv\Scripts\activate
+`setup.bat` does all of this by itself, and is safe to run again at any time (what is already there is kept, and a
+download that was cut off just carries on):
+1. Makes Clipper's own Python environment in `.venv`.
+2. Installs the Python packages from `requirements.txt` (section 2.2).
+3. Runs **`python -m studio.fetch_assets`**: downloads every model and library (about **700 MB** the first time) into
+   the `data` folder (section 2.1), then checks FFmpeg and Chrome/Edge and says how to get them if missing.
 
-# Run Uvicorn directly
-python -m uvicorn peakcut.server:app --host 127.0.0.1 --port 8765 --reload
+The same by hand:
+```cmd
+python -m venv .venv
+.\.venv\Scripts\python -m pip install -r requirements.txt
+.\.venv\Scripts\python -m studio.fetch_assets
 ```
+
+Check what is there at any time:
+```cmd
+.\.venv\Scripts\python -m studio.fetch_assets status
+```
+```text
+  speech    ready
+  3d        ready
+  voices    ready
+  motions   ready
+  sounds    ready
+  cmu       missing (optional)
+  ffmpeg    found
+  ffprobe   found
+  Chrome or Edge found
+```
+
+### 2.1 What the setup downloads, and from where
+
+All free. Everything goes into the `data` folder, which is never published to GitHub (it also holds your work).
+
+| Group | What | Size | Used for | Downloaded from | Licence | Lands in |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `speech` | English speech model (Parakeet TDT 0.6b v2, int8) | 480 MB | Speech to text for finding clips | https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8.tar.bz2 | CC-BY-4.0 (NVIDIA) | `data/models/` |
+| `voices` | Kokoro voices (int8, many languages) | 132 MB | The extra voice option for Hindi and English | https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-int8-multi-lang-v1_0.tar.bz2 | Apache-2.0 | `data/models/` |
+| `3d` | Kenney 3D model packs: nature, city (commercial, suburban, roads), car, food, furniture, space, train, castle, pirate, holiday, survival, fantasy town, graveyard, platformer (16 packs, about 1,900 models) | 70 MB | Trees, rocks, buildings, roads, vehicles, boats, food, furniture in the 3D videos | https://kenney.nl/assets (e.g. https://kenney.nl/assets/nature-kit) | CC0 | `data/assets/models/` |
+| `motions` | Quaternius Universal Animation Library 1 and 2 (89 recordings; 43 become movements in `library.json`) | 25 MB | Character movements: drink, talk on the phone, fold arms, chop, swim, sneak, punch, cast a spell... (Motion Vault) | https://opengameart.org/content/universal-animation-library · https://opengameart.org/content/universal-animation-library-2 · https://quaternius.com | CC0 | `data/assets/motions/` |
+| `sounds` | Two sound effects: swish, boom (made quieter to match the built-in sounds) | < 1 MB | Scene changes in the 3D videos | https://github.com/heygen-com/hyperframes (skills/media-use/audio/assets/sfx) | Pixabay licence (free, no credit) | `data/music/sfx/` |
+| `cmu` *(optional)* | CMU motion capture in BVH form (2,548 recordings; 82 acted ones become movements) | 1 GB download, about 3 GB unpacked | More character movements: acting like animals, crying, laughing, drums, brushing teeth, peek-a-boo... | https://github.com/sfd158/cmu-mocap (data from https://mocap.cs.cmu.edu) | Free for any use | `data/assets/motions/` |
+| *(optional)* | Arabic speech model | 107 MB | Clipping videos in Arabic | In the app: **Settings → Speech models** | CC-BY-4.0 (NVIDIA) | `data/models/` |
+
+- Fetch one group again on its own: `.\.venv\Scripts\python -m studio.fetch_assets 3d` (or `speech`, `voices`,
+  `motions`, `sounds`, `cmu`).
+- The optional CMU collection is only fetched when asked for: `.\.venv\Scripts\python -m studio.fetch_assets cmu`.
+- Already inside the code, nothing to download: caption fonts (`studio/fonts/`), the facecam finder
+  (`studio/models/`, OpenCV YuNet), the 3D engine (`web/studio3d/vendor/`, three.js).
+- Anything new Clipper ever needs to download is added to `studio/fetch_assets.py`, so this one command always
+  covers everything.
+
+### 2.2 The Python packages (`requirements.txt`)
+
+Each is pinned to an exact version so every computer runs the same. The setup installs them.
+
+| Package | What it does in Clipper |
+| :--- | :--- |
+| [fastapi](https://pypi.org/project/fastapi/), [uvicorn](https://pypi.org/project/uvicorn/), [python-multipart](https://pypi.org/project/python-multipart/) | The web server and file uploads |
+| [httpx](https://pypi.org/project/httpx/) | Talking to AI services, and downloading |
+| [SQLAlchemy](https://pypi.org/project/SQLAlchemy/), [psycopg / psycopg-binary](https://pypi.org/project/psycopg/) | The database (SQLite on your computer, PostgreSQL on a server) |
+| [yt-dlp](https://pypi.org/project/yt-dlp/) | Downloading videos from YouTube, Twitch, Kick |
+| [sherpa-onnx](https://pypi.org/project/sherpa-onnx/) | Speech to text, and the Kokoro voices |
+| [edge-tts](https://pypi.org/project/edge-tts/) | The main voices for AI Studio episodes |
+| [numpy](https://pypi.org/project/numpy/), [soundfile](https://pypi.org/project/soundfile/) | Sound: music, effects, mixing |
+| [pillow](https://pypi.org/project/pillow/) | Pictures: thumbnails, caption images |
+| [websockets](https://pypi.org/project/websockets/) | Driving Chrome/Edge to draw the 3D videos |
+| [opencv-python-headless](https://pypi.org/project/opencv-python-headless/) | Finding a streamer's facecam |
 
 ---
 
-## 3. End-to-End User Journey
+## 3. Starting Clipper
+
+| Way | How | Notes |
+| :--- | :--- | :--- |
+| **A. `start.bat`** (recommended) | Double-click `start.bat` (Mac/Linux: `sh start.sh`) | Starts the server and opens http://127.0.0.1:8765 after a few seconds. Close the window to stop. |
+| **B. `start.bat dev`** (while changing code) | Type `start.bat dev` in the Clipper folder | Same, but restarts by itself whenever a code file changes (`PEAKCUT_AUTO_RELOAD=1`), and does not open the browser each time. |
+| **C. VS Code (F5)** | Press **F5**, or **Tasks: Run Task → Run Clipper Dev Server** | Uses the settings in `.vscode/` (this laptop only). |
+| **D. By hand** | `.\.venv\Scripts\python -m studio.server` | The plain command the others run. |
+
+Then open **http://127.0.0.1:8765**. There is no sign-in on your own computer. On first use, open the **AI** page,
+choose the service, paste the key and press **Save and test**.
+
+---
+
+## 4. Moving to a New Laptop
+
+1. On the new laptop: install the programs (section 1), get the code and run `setup.bat` (section 2).
+2. To keep your work, copy from the old Clipper folder into the new one:
+   - the **`data`** folder: series, episodes, characters, places, things, videos, clips, settings, AI key (and the
+     downloads, so the setup has less to fetch);
+   - the **`.env`** file, if you made one.
+3. Run `setup.bat` once more (it only fetches what is missing), then `start.bat`.
+4. Check **Settings → Storage** shows the right folder.
+
+---
+
+## 5. End-to-End User Journey
 
 ```mermaid
 flowchart LR
@@ -65,7 +150,7 @@ flowchart LR
 
 ---
 
-## 4. Web Dashboard Walkthrough
+## 6. Web Dashboard Walkthrough
 
 Once the server is running, open your browser and navigate to:
 ```
@@ -107,7 +192,7 @@ The user interface is lightweight, responsive, and completely dependency-free (p
 
 ---
 
-## 5. Job Configuration & Options
+## 7. Job Configuration & Options
 
 When creating a clipping job, Clipper allows granular control over output parameters:
 
@@ -123,7 +208,7 @@ When creating a clipping job, Clipper allows granular control over output parame
 
 ---
 
-## 6. AI Engine Configuration
+## 8. AI Engine Configuration
 
 Clipper relies on an LLM to read the full timestamped transcript and identify the most viral, captivating segments.
 
@@ -152,7 +237,7 @@ To run 100% offline without sending transcripts to third-party APIs:
 
 ---
 
-## 7. Social Accounts & Automated Publishing
+## 9. Social Accounts & Automated Publishing
 
 Clipper includes a built-in OAuth2 manager and publishing queue for multi-platform distribution:
 
@@ -173,7 +258,49 @@ Clipper includes a built-in OAuth2 manager and publishing queue for multi-platfo
 
 ---
 
-## 8. Troubleshooting & Common Issues
+## 10. AI Studio: Animated Series (3D Kids Episodes)
+
+The AI Studio makes whole 3D animated episodes (Hindi or English) on this laptop, free.
+
+1. **Series:** create a series (idea, format, 3D look: cinematic or toon). The AI suggests ideas and a cast.
+2. **Characters:** designed once and kept in the series' character vault, each with a chosen voice.
+3. **Episode:** the AI writes the script scene by scene, then the **acting** for each scene: who walks where, who
+   picks, gives, eats or opens what, who gets into a boat, where the camera looks. The acting chips under each line
+   show it; anything that cannot be shown yet is listed, not faked.
+4. **Places and things:** 57 place kits built from the 3D model library; places are kept in the location
+   vault, things in the Prop Vault (a library model, a built-in one, or designed by the AI from shapes).
+5. **Make:** voices, music (several versions per scene), sound effects, the 3D scenes and captions are made and joined
+   into the episode. A stopped production can be **resumed** from where it stopped.
+
+What the 3D scenes can act out today (plan 14, Stages 1–5): walking in and out (also through doors), picking
+from trees, holding, giving, eating, peeling, throwing, opening doors and gates, pushing, sitting, sleeping,
+clapping, falling, hiding, climbing, running, getting into a boat and rowing it, pointing, hugging, looking at things,
+plus night falling, evening, morning, "a few days later" and "suddenly" from the narration.
+
+### Movements
+Every action a script names is acted out by itself: the hand-made actions first, then 125 movements recorded from
+real people (acting like animals, crying, laughing, playing drums, brushing teeth, peek-a-boo...), and anything else
+is designed once by the AI and reused in every later episode.
+
+To see or manage them, press **🎬 Movements** at the top of the AI Series Studio (next to **New 3D Series**). It is
+one page for the whole studio, not tied to any series:
+- **✨ Designed by the AI**, newest first: the movements your stories needed, with when they were made and how often
+  they were used. **Rename**, **Redo** (the AI designs it again) or **Delete** one.
+- **🎥 Recorded from real people**: the 125 recordings; **Turn off** one you do not like.
+- **Generate a new movement**: its name and a sentence that uses it. If a recording already fits, that is used.
+- **▶ Preview** plays a small looping picture of a character doing it. It is made only when you press it (a few
+  seconds the first time), then kept.
+
+### New kinds of places
+When a story goes somewhere none of the 57 place kits fits (a volcano lab, an ice palace, a candy land), the place is
+designed once by the AI before the episode is made and kept in **📍 Locations**, so it looks the same in every
+episode. Change its set there like any other place.
+
+## 11. Troubleshooting & Common Issues
+
+### Issue 0: "Something is missing" (a model, voices, 3D models, movements)
+- **Solution**: run `setup.bat` again, or `.\.venv\Scripts\python -m studio.fetch_assets status` to see what is
+  missing and `.\.venv\Scripts\python -m studio.fetch_assets` to get it. A cut-off download carries on.
 
 ### Issue 1: "FFmpeg not found or tools.missing() returns ['ffmpeg']"
 - **Cause**: FFmpeg binaries are not in system PATH or are blocked.
@@ -194,7 +321,10 @@ Clipper includes a built-in OAuth2 manager and publishing queue for multi-platfo
 - **Cause**: First-time execution downloads the `sherpa-onnx` Parakeet TDT INT8 speech model (~480 MB) to `data/models/`.
 - **Solution**: Allow the download to finish. It only occurs once. Once cached locally in `data/models/`, all future speech recognition runs 100% offline.
 
-### Issue 4: "Port 8765 already in use"
+### Issue 4: "The 3D videos fail: no browser found"
+- **Solution**: install Chrome (Edge also works), or set `PEAKCUT_CHROME` in `.env` to the full path of `chrome.exe`.
+
+### Issue 5: "Port 8765 already in use"
 - **Cause**: Another instance of Clipper or Uvicorn is running.
 - **Solution**:
   ```powershell

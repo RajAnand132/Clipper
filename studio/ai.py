@@ -632,7 +632,10 @@ def _gemini(model, prompt, schema, timeout=None, temperature=0.4, images=None, a
     wrote = max(0, int(u.get("totalTokenCount") or 0) - sent)    # the answer, and any thinking counted with it
     try:
         text = "".join(p.get("text", "") for p in data["candidates"][0]["content"]["parts"])
-        parsed = _parse(text) if used_plain else json.loads(text)
+        try:
+            parsed = _parse(text) if used_plain else json.loads(text)
+        except ValueError:   # a slip in long JSON (a stray comma, a sentence around it): read it the forgiving way
+            parsed = _parse(text)
     except (KeyError, IndexError, TypeError, ValueError, AIError) as e:
         raise Unreadable("The AI's answer could not be read.", sent, wrote) from e
     return parsed, sent, wrote

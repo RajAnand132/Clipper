@@ -61,7 +61,9 @@ LEXICON = [
     ("crown", r"crown|mukut|ताज|मुकुट", "prop", "float"),
     ("kite", r"kites?|patang|पतंग", "prop", "fly"),
     ("balloons", r"balloons?|gubbare|gubbara|गुब्बारा|गुब्बारे", "prop", "fly"),
-    ("orb", r"glowing|shining|chamakti|चमकती|चमकता|रोशनी|roshni", "prop", "float"),
+    ("orb", r"orbs?|glowing|shining|chamakti|चमकती|चमकता|रोशनी|roshni|गोला|गोले", "prop", "float"),
+    ("door", r"doors?|darwaza|darwaja|darvaza|दरवाज़ा|दरवाजा|दरवाज़े|दरवाजे|दरवाज़ों|दरवाजों|किवाड़|किवाड़", "prop", "set"),
+    ("gate", r"gates?|phatak|फाटक|गेट|द्वार", "prop", "set"),
     ("bell", r"bells?|ghanti|घंटी", "prop", "pop"),
     ("boat", r"boat|naav|nav|नाव|कश्ती", "prop", "pop"),
     ("rocket", r"rocket|रॉकेट", "prop", "fly"),
@@ -177,10 +179,54 @@ def _match(word: str):
     return None
 
 
+# how many: "तीन केले" (three bananas), "ढेर सारे" (lots of)
+_COUNTS = [(re.compile(r"^(?:two|do|दो|दोनों|pair)$", re.I), 2), (re.compile(r"^(?:three|teen|tin|तीन)$", re.I), 3),
+           (re.compile(r"^(?:four|char|chaar|चार)$", re.I), 4), (re.compile(r"^(?:five|paanch|panch|पाँच|पांच)$", re.I), 5),
+           (re.compile(r"^(?:many|lots|several|kai|कई|ढेर|ढेरों|सारे|बहुत)$", re.I), 4)]
+# where it is, from the words of its line
+PLACE_WORDS = [
+    ("tree", re.compile(r"पेड़|पेड़ों|पेड|डाल|डाली|डालियों|शाख|tree|branch|लटक|hanging|hangs", re.I)),
+    ("hand", re.compile(r"हाथ में|हाथों में|हाथ मे|in (?:his|her|my|their|your) hands?|holding|पकड़े|पकड़ा", re.I)),
+    ("ground", re.compile(r"ज़मीन|जमीन|धरती|फ़र्श|फर्श|on the ground|on the floor", re.I)),
+]
+# what happens to it, at the word that says so
+EVENT_WORDS = [
+    ("sway", re.compile(r"^(?:हिल|हिलने|हिलते|हिलती|झूल|झूलने|झूलते|लहरा|लहराने|sway|sways|swaying|swing|swings|swinging|dangl)", re.I)),
+    ("fall", re.compile(r"^(?:गिर|गिरा|गिरी|गिरे|गिरने|fell|falls|falling|drops?|dropped)", re.I)),
+    ("fly_off", re.compile(r"^(?:उड़|उड़ा|उड़ी|उड़ने|उड़कर|flew|flies|flying)", re.I)),
+    ("glow", re.compile(r"^(?:चमक|चमकने|चमकते|चमकती|चमकीले|जगमग|glow|glows|glowing|shine|shines|shining|sparkl)", re.I)),
+    ("break", re.compile(r"^(?:टूट|टूटा|टूटी|टूटे|फूट|broke|breaks|broken|shatter)", re.I)),
+    ("open", re.compile(r"^(?:खुल|खुला|खुली|खुले|खुलने|खोल|खोला|खोली|खोलो|खोलते|opens?|opened|opening)", re.I)),
+]
+
+
+def placement(text: str) -> str:
+    """Where a thing is, from its line: "tree" (hanging on a tree), "hand" (held), "ground", or ""."""
+    for name, rx in PLACE_WORDS:
+        if rx.search(text or ""):
+            return name
+    return ""
+
+
+def events_in(line_words: list[dict]) -> list[dict]:
+    """What happens to a thing in its line, each at its word: [{"t", "do"}] (sway, fall, fly_off, glow, break)."""
+    out = []
+    for w in line_words:
+        k = _key(w.get("w", ""))
+        for name, rx in EVENT_WORDS:
+            if rx.match(k) and not any(e["do"] == name for e in out):
+                out.append({"t": round(float(w["s"]), 3), "do": name})
+    return out
+
+
 def _modifiers(prev_words: list[str]) -> dict:
     """Color hex and/or size scale from the 1-2 words right before a prop ("pink banana", "गुलाबी केला")."""
     out: dict = {}
     for w in prev_words:
+        for rx, n in _COUNTS:
+            if rx.match(w):
+                out["count"] = n
+                break
         for rx, hex_c in _CRX:
             if rx.match(w):
                 out["color"] = hex_c
@@ -192,11 +238,22 @@ def _modifiers(prev_words: list[str]) -> dict:
     return out
 
 
-def thing_named(text: str):
+def _match_extra(word: str, extra: list | None):
+    """A thing of the series' own Prop Vault (studio/anim3d/props.py), by one of its words."""
+    for name, rx, kind, how in extra or []:
+        if rx.match(word):
+            return name, kind, how
+    return None
+
+
+def thing_named(text: str, extra: list | None = None):
     """The lexicon entry a free-form "show" thing points to ("a red car" → car), or None."""
     toks = [_key(w) for w in str(text).split()]
+    m = _match_extra(" ".join(toks), extra)   # a whole name first ("treasure map"), then word by word
+    if m:
+        return m
     for i, w in enumerate(toks):
-        m = _match(w)
+        m = _match(w) or _match_extra(w, extra)
         if m:
             return m
         p = place_named(w)
@@ -205,7 +262,7 @@ def thing_named(text: str):
     return None
 
 
-def find_cues(lines: list[dict], spans: list, words: list[dict], scene_end: float) -> list[dict]:
+def find_cues(lines: list[dict], spans: list, words: list[dict], scene_end: float, extra: list | None = None) -> list[dict]:
     """[{name, kind, how, t0, t1, line, bubble}] in time order, at most MAX_PROPS props and MAX_FX effects."""
     cues: list[dict] = []
     seen: set[str] = set()
@@ -221,9 +278,14 @@ def find_cues(lines: list[dict], spans: list, words: list[dict], scene_end: floa
             # said again with a colour or size ("गुलाबी केले" after the script asked for "banana"): it keeps them
             have = next((c for c in cues if c["name"] == name), None)
             if have is not None and mods and kind in ("prop", "fx"):
-                for k in ("color", "scale"):
+                for k in ("color", "scale", "count"):
                     if k in mods and k not in have:
                         have[k] = mods[k]
+            if have is not None and kind == "prop" and 0 <= li < len(spans):   # "the door … opened", said later
+                lw = [w for w in words if spans[li][0] - 0.05 <= float(w["s"]) <= spans[li][1] + 0.05]
+                for e in events_in(lw):
+                    if e["t"] >= t - 0.05 and e not in have.setdefault("events", []):
+                        have["events"].append(e)
             return
         if kind == "prop" and sum(c["kind"] == "prop" for c in cues) >= MAX_PROPS:
             return
@@ -239,6 +301,16 @@ def find_cues(lines: list[dict], spans: list, words: list[dict], scene_end: floa
         seen.add(name)
         cue = {"name": name, "kind": kind, "how": "bubble" if bubble else how, "t0": round(max(0.0, t), 3),
                "t1": round(t1, 3), "line": li}
+        if kind == "prop" and 0 <= li < len(lines):   # where it is and what happens to it, from its line
+            lw = [w for w in words if spans and li < len(spans) and spans[li][0] - 0.05 <= float(w["s"]) <= spans[li][1] + 0.05]
+            pl = placement(text)
+            if pl:
+                cue["place"] = pl
+            ev = [e for e in events_in(lw) if e["t"] >= t - 0.05 or e["do"] in ("sway", "glow")]
+            if ev:
+                cue["events"] = ev
+        if mods and kind == "prop" and mods.get("count", 1) > 1:
+            cue["count"] = mods["count"]
         if mods and kind in ("prop", "fx"):   # a blue glow, golden sparkles, a pink banana
             if "color" in mods:
                 cue["color"] = mods["color"]
@@ -250,7 +322,7 @@ def find_cues(lines: list[dict], spans: list, words: list[dict], scene_end: floa
     for i, ln in enumerate(lines):
         for item in ln.get("show") or []:
             thing = item.get("thing") if isinstance(item, dict) else str(item)
-            m = thing_named(thing or "")
+            m = thing_named(thing or "", extra)
             if m and i < len(spans):
                 how = (item.get("how") if isinstance(item, dict) else "") or m[2]
                 mods = _modifiers([_key(w) for w in str(thing or "").split()])
@@ -269,7 +341,7 @@ def find_cues(lines: list[dict], spans: list, words: list[dict], scene_end: floa
         if _SNOW.match(k) and any(_FALL.match(x) for x in same_line):
             add("snowfall", "fx", "around", w["s"], li)
             continue
-        m = _match(k)
+        m = _match(k) or _match_extra(k, extra)
         if m:
             # the colour or size said just before it ("नीली चमक", "गुलाबी रंग के निशान"), else just after it
             # ("केले बिल्कुल गुलाबी"), in the same line

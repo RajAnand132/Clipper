@@ -175,8 +175,12 @@ short = {"scenes": [{"scene_num": 1, "lines": [{"speaker": "Bhalu", "text": "छ
                     {"scene_num": 2, "lines": [{"speaker": "Dadi", "text": " ".join(["शब्द"] * 130)}]}]}
 
 
-def fake_longer(model, prompt, schema, **k):
-    return ({"scenes": [{"scene_num": 1, "lines": [{"speaker": "Bhalu", "text": " ".join(["नया"] * 120)}]}]}, 1, 1)
+asked = []
+
+
+def fake_longer(model, prompt, schema, **k):   # one request per short scene now
+    asked.append(prompt)
+    return ({"lines": [{"speaker": "Bhalu", "text": " ".join(["नया"] * 120)}]}, 1, 1)
 
 
 with patch.object(ai, "ready", return_value=True), patch.object(ai, "models", return_value=["m"]), \
@@ -185,6 +189,14 @@ with patch.object(ai, "ready", return_value=True), patch.object(ai, "models", re
 check("a scene too short for its length gets its lines extended; a long enough one is left alone",
       storyteller.spoken_words(short["scenes"][0]) == 120 and storyteller.spoken_words(short["scenes"][1]) == 130
       and short["scenes"][0]["dialogue"].startswith("Bhalu:"))
+check("each short scene is its own request, with its word count and target", len(asked) == 1
+      and "Scene 1" in asked[0] and "about 126 words" in asked[0])
+many = {"scenes": [{"scene_num": k + 1, "lines": [{"speaker": "Bhalu", "text": "छोटा"}]} for k in range(20)]}
+asked.clear()
+with patch.object(ai, "ready", return_value=True), patch.object(ai, "models", return_value=["m"]),         patch.object(ai, "call", side_effect=fake_longer):
+    storyteller._lengthen_short_scenes(many, 60, "hi", "Bhalu", "")
+check("all 20 scenes of a long episode are lengthened, not only the first ones",
+      len(asked) == 20 and all(storyteller.spoken_words(sc) == 120 for sc in many["scenes"]))
 
 # ---------------------------------------------------------------- every part and held thing builds on every body
 if worker.available():

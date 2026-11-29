@@ -1,0 +1,114 @@
+# Engineering Plan 19 — 100% Local Cinema, Real Animation & Offline Assets
+
+> **Plan ID**: `PLAN-19` (first numbered 17; renumbered on 30 November, 17 is the Motion Vault)
+> **Status**: **Proposed**
+> **Roadmap**: Phases 1.5, 1.6 and the eyes/tails of 1.1 in Step 1; elbows and knees (1.1), roads and journey cameras (1.2, 1.3) in Step 2; Phases 3 and 4 in Step 6; extensions in Steps 1 and 8; Phase 1.4 and the motion clips of Phase 2 are already built (plan 14 Stages 5 and 5b); rigged .glb characters (Phase 2) are decided after Step 3 (see [00_ROADMAP.md](00_ROADMAP.md)).
+> **Builds on**: 3D Animation Engine (`PLAN-09`), Sets & Environments (`PLAN-12`), Show What Is Said (`PLAN-14`)
+> **Hardware Target**: Runs 100% locally & fast on modest GPUs (tested target: **2 GB VRAM / NVIDIA MX110** + Chrome WebGL2) — **no cloud AI APIs and no heavy 12–24 GB local AI models** (`Hunyuan3D`, `TRELLIS`, `Wan 2.1`).
+> **Modules**: `web/studio3d/runtime.js`, `web/studio3d/sets.js`, `web/studio3d/story.js`, `web/studio3d/post.js`, `web/studio3d/models.js`, `studio/anim3d/director.py`, `studio/anim3d/blocking.py`, `studio/sfx.py`, `studio/tts.py`
+
+---
+
+## 1. Executive Summary & Goals
+
+Today, PeakCut's 3D episodes render fast locally, but characters still look stiff ("talking heads") because:
+1. Limbs are single-piece capsules without knees, elbows, or torso twist.
+2. Props appear on the ground rather than being picked up and held in character hands.
+3. Ground planes are flat painted circles without 3D grass, PBR surface textures, or HDRI reflections.
+4. Characters use procedural primitive rigs instead of rigged `.glb` skeletons (`AnimationMixer` + Mixamo/Quaternius), and SFX are mostly synthesized.
+
+**Goal:** Maximize visual quality, fluid animation, and cinematic atmosphere using **100% local code + one-time free CC0 asset packs** stored in `data/assets/`.
+
+---
+
+## 2. Architecture & Dataflow
+
+```mermaid
+flowchart LR
+  A["Script + Stage Directions (storyteller.py)"] --> B["Director & Blocking (director.py / blocking.py)"]
+  B --> C["Scene Spec JSON (actions, hand_props, camera)"]
+  C --> D["Three.js Runtime (runtime.js)"]
+  E["Local CC0 Assets (data/assets/)\n- Quaternius/Mixamo .glb rigs & clips\n- Poly Haven 1K HDRIs & PBR maps\n- Freesound CC0 Foley SFX"] --> D
+  E --> F["Audio Mix (sfx.py / tts.py / soundtrack.py)"]
+  D --> G["150-Frame Chunked Render (worker.py)"]
+  F --> H["Final Master + Short + Auto-Cleanup (production.py / series.py)"]
+  G --> H
+```
+
+---
+
+## 3. Module Touchpoints
+
+| Layer | Files | Upgrade |
+|---|---|---|
+| **Character Rig & Motion** | `web/studio3d/runtime.js`, `web/studio3d/parts.js` | Articulated 2-joint limbs (elbows/knees), hip/chest twist, eyelids & pupil tracking, tail/ear/cape sway, `handAnchor`, `THREE.AnimationMixer` for `.glb` rigs |
+| **Roads & Journey Camera** | `studio/anim3d/blocking.py`, `studio/anim3d/director.py`, `web/studio3d/sets.js`, `web/studio3d/runtime.js` | Continuous `CatmullRomCurve3` roads & `city_roads/*.glb` lanes toward landmarks (mountain/temple/castle), group traversal, and `track_side` / `track_lead` / `track_dest` moving cameras |
+| **Prop Interaction & Physics** | `web/studio3d/story.js`, `studio/anim3d/director.py`, `studio/anim3d/blocking.py` | Hand-attached props (pick up, carry, hand over) + deterministic bounce/roll physics as a pure function of `t` |
+| **3D Environments & Lighting** | `web/studio3d/sets.js`, `web/studio3d/post.js`, `web/studio3d/models.js` | `THREE.InstancedMesh` grass/wildflowers, Poly Haven `1K` `.hdr` sky lighting (`RGBELoader`), PBR ground/wood/stone maps, volumetric light cones |
+| **Foley & Expressive Audio** | `studio/sfx.py`, `studio/tts.py` | CC0 Foley `.wav`/`.ogg` playback (`data/assets/sfx/`) before synth fallback + FFmpeg voice FX filters (cave echo, radio/robot, monster pitch) |
+
+---
+
+## 4. Phased Implementation Plan
+
+### Phase 1 — Pure Engine Upgrades *(Zero Downloads Required)*
+1. **Articulated Two-Joint Limbs, Eyelids & Secondary Motion (`runtime.js` + `parts.js`):**
+   - Split `limb()` into `upper` + `lower` (elbow/knee joint) + `hand`/`foot` and add `waist`/`chest` rotation on `body`.
+   - Add poses & acting: `run` (bent knees + forward lean), `sit`, `crouch_pickup`, `hug`, `cheer`, squash-and-stretch on `jump`/`bounce`, plus purposeful listener/background acting (carrying a lantern/staff, pointing ahead, inspecting clues).
+   - Add **upper/lower eyelids** (happy squint, angry furrow, scared wide), **pupil tracking** toward speakers/props, and **tail/ear/cape/scarf sway** driven by walking speed.
+2. **Continuous Roads & Destination Paths (`sets.js` + existing `city_roads/*.glb`):**
+   - Build a `road(K, curvePts, style)` helper using `THREE.CatmullRomCurve3` that lays a continuous dirt, cobble, or stone road from the foreground (`z = +12`) **all the way toward the destination landmark** (e.g., `mountain` at `z = -60`, `temple` at `z = -28`, `castle` at `z = -30`), lined with stones, fences, trees, or lanterns.
+   - Use the already-installed **95 `city_roads/*.glb` models** for asphalt lanes, sidewalks, crosswalks, and streetlights on urban sets.
+3. **Journey / Walking-Along-Road Mode & Moving Tracking Cameras (`blocking.py` + `director.py` + `runtime.js`):**
+   - When a scene/line describes travel (*"walking toward the mountain"*, *"पहाड़ की ओर चल पड़े"*, *"रास्ते पर चलते हुए"*), lift the static `[-6.5, 6.5] × [-3, 2.5]` box clamp and move the cast **together in staggered formation along the road curve** (`z = +8` → `z = -22`), turning slightly to converse while walking.
+   - Add 3 moving tracking cameras in `placeShot()`:
+     - `track_side` — Side dolly gliding parallel to the road as foreground grass/trees/lamps pass in parallax.
+     - `track_lead` — Front Steadicam moving backward ahead of the cast, framing their faces as they walk and talk.
+     - `track_dest` — Over-the-shoulder shot following behind/beside them looking **down the road straight toward the mountain/temple/castle ahead**.
+4. **Hand-Attached Props (`runtime.js` + `story.js` + `director.py`):**
+   - Expose `c.rightHand` / `c.leftHand` world anchors.
+   - Support `attach: { who, hand: "right", t0, t1 }` on story props so characters walk to a prop, pick it up, hold it while talking, or pass it to another character.
+5. **Instanced 3D Grass & Wildflowers (`sets.js`):**
+   - Add `grassField(K, count=2000)` using `THREE.InstancedMesh` (1 draw call) with subtle wind sway in `updateWorld(t)` for outdoor nature sets (`village`, `forest_green`, `forest_autumn`, `farm`, `jungle`, `field`, `garden`).
+6. **Volumetric Light Cones & Deterministic Bounce Physics (`sets.js` + `story.js`):**
+   - Additive soft cone beams for sunlight shafts, lanterns, and streetlamps at night.
+   - Deterministic bounce formula for `drop` props (`ball`, `apple`, `banana`, `coconut`, `coin`): damped parabolic bounces + slight roll, computed directly from `dt = t - p.t0`.
+
+### Phase 2 — Local Rigged `.glb` Characters & Motion Clips *(One-Time Free CC0 Pack)*
+1. **Asset Folder (`data/assets/anims/` & `data/assets/chars/`):**
+   - Store free CC0 rigged `.glb` characters (**Quaternius** stylized humans & animated animals) and **Adobe Mixamo** motion clips converted once to `.glb` via local **Blender**.
+2. **`AnimationMixer` Integration (`runtime.js` + `models.js`):**
+   - When `design.model_3d` points to a `.glb` rig, load it via `GLTFLoader` and bind `THREE.AnimationMixer(root)`.
+   - Cross-fade clips (`idle`, `walk`, `run`, `talk`, `wave`, `jump`, `sit`, `scared`, `dance`) deterministically using `mixer.setTime(t)` so `renderAt(t)` remains frame-exact for chunked rendering.
+   - Fall back seamlessly to the procedural 2-joint rig when `model_3d` is not set.
+
+### Phase 3 — Poly Haven HDRIs & PBR Textures *(One-Time Free CC0 Pack)*
+1. **Asset Folder (`data/assets/env/`):**
+   - Store 6–8 lightweight `1K` `.hdr` files (`dawn`, `day`, `sunset`, `night`, `indoor`) and tileable PBR maps (`grass`, `wood`, `stone`, `sand`, `cobble`).
+2. **Runtime Integration (`post.js` + `sets.js`):**
+   - Load `.hdr` via Three.js `RGBELoader` + `PMREMGenerator` (falling back to existing procedural `skyLight()` if missing) for crisp eye, water, and metal reflections.
+
+### Phase 4 — Real CC0 Foley SFX & Offline Voice Effects
+1. **CC0 Foley Library (`data/assets/sfx/` + `studio/sfx.py`):**
+   - Map `sfx.py` event names (`footstep_grass`, `footstep_wood`, `door_creak`, `thunder`, `birds`, `splash`, `crowd`) to real CC0 `.wav`/`.ogg` files when present, keeping numpy synthesis as automatic fallback.
+2. **Offline Voice Character Effects (`studio/tts.py`):**
+   - Support optional `voice_fx` tags (`cave_echo`, `robot`, `phone`, `monster`) via lightweight FFmpeg audio filters on Kokoro / Edge-TTS output.
+
+---
+
+## 5. Verification & Testing Protocol
+- **Determinism:** Calling `renderAt(t)` twice for the same `t` must produce identical frames (critical for 150-frame chunked resume in `worker.py`).
+- **Performance:** Keep frame render time smooth on 2 GB VRAM / integrated GPU (`InstancedMesh` single draw call, `1K` HDRIs, compressed `.glb`).
+- **Regression Suite:**
+  - `.venv\Scripts\python.exe tests/test_anim3d.py` (all 46 checks)
+  - `.venv\Scripts\python.exe tests/test_story.py` (all 29 checks)
+  - `.venv\Scripts\python.exe tests/test_characters.py` (all 44 checks)
+  - `.venv\Scripts\python.exe tests/test_sound.py` (all 64 checks)
+
+---
+
+## Local Enhancement Scope (Full Animated Series — Next Extensions)
+
+1. **Blender Headless `Eevee` Hero-Episode Preset**: Add an optional local `tools/blender/render_scene.py` preset for flagship season premieres/finales using Blender's fast Eevee rasterizer while keeping WebGL Three.js as the everyday default.
+2. **Procedural `InstancedMesh` Crowds & Ambient Wildlife**: Spawn background pedestrians, spectators, birds, or fish via a single GPU `InstancedMesh` draw call so busy cities, stadiums, and forests feel alive within the 2 GB VRAM budget.
+3. **Local WebGL Live Preview Player in Script Review**: Embed `render.html` in the Script Review tab so creators can scrub blocking, path-walking, and camera cuts locally at 30–60 fps before starting headless frame capture.

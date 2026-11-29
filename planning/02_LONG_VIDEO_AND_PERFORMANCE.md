@@ -1,7 +1,8 @@
 # Engineering Plan 02 — Long Video Support & GPU Hardware Acceleration
 
 > **Plan ID**: `PLAN-02`  
-> **Status**: **Approved (Ready for Implementation)**  
+> **Status**: **In Development (Partially Implemented)**  
+> **Roadmap**: the GPU encoder in Step 4; two-stage reading for long videos is independent (section 3) (see [00_ROADMAP.md](00_ROADMAP.md)).
 > **Target Modules**: [`studio/transcribe.py`](file:///E:/YouTube/Automation/Clipper/studio/transcribe.py), [`studio/jobs.py`](file:///E:/YouTube/Automation/Clipper/studio/jobs.py), [`studio/brain.py`](file:///E:/YouTube/Automation/Clipper/studio/brain.py), [`studio/render.py`](file:///E:/YouTube/Automation/Clipper/studio/render.py), [`.env`](file:///E:/YouTube/Automation/Clipper/.env)  
 > **Estimated Effort**: 4 Days  
 
@@ -149,3 +150,16 @@ def _get_video_encoder():
 - [ ] **Step 4**: Implement 2-stage hierarchical slicing in `studio/brain.py`.
 - [ ] **Step 5**: Implement chunked audio splitter in `studio/transcribe.py`.
 - [ ] **Step 6**: Test with a 2-hour YouTube video and verify memory stability.
+
+---
+
+## 5. Audit vs. Codebase Reality
+
+- **Implemented**: Parallel chunked RMS ASR in `studio/transcribe.py` + remote GPU ASR (`studio/asr_worker.py`), `jobs.py` 10-min block streaming & lookahead, and `h264_qsv` try-first in `render.py`.
+- **Pending**: Unified `_get_video_encoder()` (`h264_nvenc` / `h264_amf`) across `production.py` / `concat.py` / `anim3d/worker.py`, and 2-stage hierarchical LLM slicing in `brain.py`.
+
+## Local Enhancement Scope (Full Animated Series)
+
+1. **Unified Local Hardware Encoder Helper**: Extract `_get_video_encoder()` into `studio/media.py` (trying `h264_qsv` / `h264_nvenc` / `h264_amf` with safe `libx264` fallback on 2 GB VRAM laptops) and wire it into `production.py`, `concat.py`, and `anim3d/worker.py`.
+2. **Throttled Multi-Scene Render Pool**: Run parallel `render_scene` / FFmpeg composite workers gated by `studio/load.py` CPU/GPU telemetry so multi-scene episodes render faster without exhausting 2 GB VRAM.
+3. **2-Stage Local Continuity Compaction**: Add a 2-stage hierarchical summary/compaction pass in `memory.get_continuity_context()` so 50+ episode series stay within fast LLM context windows.

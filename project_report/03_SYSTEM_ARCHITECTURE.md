@@ -45,12 +45,15 @@ flowchart TD
         Render["FFmpeg Compositor<br/>(render.py / Pillow / ASS)"]
         LiveEng["Live Stream Engine<br/>(live.py / Rolling Buffer)"]
         SocialPub["Social Publisher<br/>(posting.py / OAuth2)"]
+        Studio["AI Studio<br/>(storyteller.py, production.py, anim3d/*)"]
+        Browser3D["3D Engine in headless Chrome/Edge<br/>(anim3d/worker.py → web/studio3d/)"]
     end
 
     subgraph Storage["Persistence & Local Storage Tier"]
         DB[("SQLite Database<br/>data/peakcut.db")]
         Models["Model Cache<br/>data/models/*"]
-        MediaFiles["Media Store<br/>data/jobs/* & data/clips/*"]
+        MediaFiles["Media Store<br/>data/users/* (clips) & data/series/* (episodes)"]
+        Assets["Downloaded Assets<br/>data/assets/* (3D models, movements)"]
     end
 
     UI --> Router
@@ -71,6 +74,10 @@ flowchart TD
     Render --> MediaFiles
     StateMachine --> DB
     Router --> DB
+    Router --> Studio
+    Studio --> Browser3D
+    Browser3D --> Assets
+    Studio --> MediaFiles
 ```
 
 ---
@@ -88,59 +95,80 @@ flowchart TD
 | **Computer Vision** | Face & Webcam Detection| **OpenCV (headless) & Pillow** | Temporal edge variance calculation, facecam bounding box isolation |
 | **Video Engine** | Compositor & Encoder | **FFmpeg & FFprobe (Gyan 9.0+)** | Complex filtergraphs, scaling, pad, overlay, audio loudnorm, H.264/AAC |
 | **Database** | Relational Store | **SQLite3 & SQLAlchemy 2.0+** | Local persistence of jobs, clips, creator profiles, and OAuth credentials |
+| **Voices** | Text to speech | **edge-tts**, **Kokoro** (via sherpa-onnx) | Character voices with exact word timings (AI Studio) |
+| **3D Engine** | Scene rendering | **three.js r160** in headless **Chrome/Edge** (DevTools protocol, `websockets`) | Plays the Director's scene spec frame by frame into ffmpeg |
+| **3D Assets** | Models & movements | **Kenney** packs (CC0), **Quaternius** + **CMU** motion libraries | Places, things and (Stage 5b) character movements |
+| **Music & SFX** | Sound synthesis | **numpy**, **soundfile** | Music, ambience and sound effects made locally |
+| **Setup** | Downloads | `setup.bat` / `start.bat`, `studio/fetch_assets.py` | One command installs every package and downloads every model |
 
 ---
 
 ## 4. Module-by-Module Breakdown
 
-### 4.1. `peakcut/server.py`
+### 4.1. `studio/server.py`
 The central HTTP entry point.
 - Configures FastAPI routes for jobs, settings, creators, media streaming, and live feeds.
 - Serves static assets from the `web/` directory.
 - Manages the `/api/sync` endpoint: uses atomic counter bumping (`ctx.bump()`) so clients only receive payload updates when state actually changes.
 
-### 4.2. `peakcut/jobs.py`
+### 4.2. `studio/jobs.py`
 The execution orchestrator.
 - Manages the job lifecycle: `queued` $\to$ `downloading` $\to$ `transcribing` $\to$ `analyzing` $\to$ `rendering` $\to$ `done` (or `failed`).
 - Enforces concurrency limits to prevent CPU exhaustion during parallel FFmpeg rendering.
 - Handles atomic cancellation signals: if a user cancels a job in the UI, child subprocesses (FFmpeg / yt-dlp) are terminated cleanly.
 
-### 4.3. `peakcut/transcribe.py`
+### 4.3. `studio/transcribe.py`
 The local offline speech-to-text runner.
 - Initializes the `sherpa-onnx` runtime using the NeMo Parakeet TDT INT8 model.
 - Transcribes extracted audio chunks without network requests.
 - Emits words with millisecond-accurate start and end timestamps (`[{word: "Hello", start: 0.12, end: 0.45}, ...]`).
 
-### 4.4. `peakcut/brain.py` & `peakcut/ai.py`
+### 4.4. `studio/brain.py` & `studio/ai.py`
 The viral intelligence engine.
 - Formulates multi-turn prompts containing full timestamped transcripts.
 - Instructs the LLM to identify high-retention segments using Hook-Story-Payoff metrics.
 - Enforces strict JSON schema validation on the AI response with automated syntactic auto-repair if the model outputs malformed JSON.
 
-### 4.5. `peakcut/facecam.py`
+### 4.5. `studio/facecam.py`
 The computer vision layout engine.
 - Samples video frames across temporal intervals.
 - Computes edge variance to detect static HUD boundaries (e.g., gamer facecam overlays).
 - Verifies facial presence using lightweight Haar/YuNet cascades.
 - Emits crop coordinates: top box (facecam) and bottom box (gameplay action).
 
-### 4.6. `peakcut/render.py`
+### 4.6. `studio/render.py`
 The FFmpeg composite builder.
 - Generates subtitle overlays: uses Pillow to render high-DPI subtitle frames or compiles ASS subtitle scripts with word-level highlight tags (`\k`).
 - Compiles complex FFmpeg filtergraphs: crops, aspect-ratio pads, overlays facecam and subtitles, and normalizes audio levels via `loudnorm`.
 - Encodes the final MP4 using `libx264` and `aac`.
 
-### 4.7. `peakcut/live.py`
+### 4.7. `studio/live.py`
 The live stream monitoring daemon.
 - Connects to ongoing live streams (Twitch, YouTube Live).
 - Maintains a local rolling circular buffer of the last 15-30 minutes of video.
 - Analyzes live chat velocity (spikes in messages per second) and audio decibel surges to auto-detect moments of peak excitement.
 
-### 4.8. `peakcut/posting.py` & `peakcut/db.py`
+### 4.8. `studio/posting.py` & `studio/db.py`
 Publishing and persistence.
 - Handles OAuth2 token refresh workflows for YouTube, TikTok, and Instagram.
 - Schedules uploads according to user-defined publishing windows.
 - Manages SQLite database schema migrations and transactions.
+
+---
+
+### 4.9. `studio/storyteller.py`, `studio/production.py`, `studio/anim3d/` (AI Studio)
+The animated series engine.
+- `storyteller.py` writes the script scene by scene and then the acting for each scene (AI).
+- `anim3d/director.py` turns a scene into a 3D scene spec; `blocking.py` plans the walks; `acting.py` reads the
+  script's acting; `props.py` is the Prop Vault; `sets.py` picks the place; `models.py` is the 3D model library.
+- `anim3d/worker.py` renders the spec in headless Chrome/Edge (`web/studio3d/`) straight into ffmpeg.
+- `production.py` makes the episode: voices, scenes, music, captions, joining; it resumes a stopped production.
+- Full description: [06_AI_STUDIO.md](06_AI_STUDIO.md).
+
+### 4.10. `studio/fetch_assets.py` & `studio/fetch_model.py`
+The downloads. `fetch_model.py` gets the speech models (English on first start, others on request);
+`fetch_assets.py` gets everything else in one command and checks FFmpeg and Chrome. See
+[07_SETUP_AND_ASSETS.md](07_SETUP_AND_ASSETS.md).
 
 ---
 

@@ -21,6 +21,7 @@ import json
 import logging
 import math
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -252,7 +253,11 @@ def _runtime_stamp() -> str:
     parts = [Path(anim3d.__file__).parent / "director.py", Path(anim3d.__file__).parent / "characters.py",
              Path(anim3d.__file__).parent / "story.py", anim3d.worker.RUNTIME_DIR / "runtime.js",
              anim3d.worker.RUNTIME_DIR / "story.js", anim3d.worker.RUNTIME_DIR / "parts.js",
-             anim3d.worker.RUNTIME_DIR / "sets.js", Path(anim3d.__file__).parent / "sets.py"]
+             anim3d.worker.RUNTIME_DIR / "sets.js", Path(anim3d.__file__).parent / "sets.py",
+             anim3d.worker.RUNTIME_DIR / "models.js", Path(anim3d.__file__).parent / "models.py",
+             anim3d.worker.RUNTIME_DIR / "post.js", Path(anim3d.__file__).parent / "blocking.py",
+             anim3d.worker.RUNTIME_DIR / "motion.js", Path(anim3d.__file__).parent / "motions.py",
+             Path(anim3d.__file__).parent / "acting.py", Path(anim3d.__file__).parent / "places.py"]
     h = hashlib.sha1()
     for p in parts:
         try:
@@ -333,11 +338,27 @@ def render_scene(sc: dict, idx: int, ep_dir: Path, series: dict, fmt: dict, lang
         except Exception:  # noqa: BLE001
             pass
 
-    # 1. voices
+    # 1. voices (cached per scene so Resume never re-synthesizes finished audio)
     at("voice")
     audio = ep_dir / f"{tag}.mp3"
-    words, spans = tts.synthesize_lines(sc["lines"], audio) if sc["lines"] else ([], [])
-    voice_dur = concat._get_duration(audio) if audio.is_file() and sc["lines"] else 0.0
+    voice_meta = ep_dir / f"{tag}.voice.json"
+    words, spans, voice_dur = [], [], 0.0
+    voice_cached = False
+    if sc["lines"] and audio.is_file() and voice_meta.is_file():
+        try:
+            vm = json.loads(voice_meta.read_text(encoding="utf-8"))
+            if keep_finished or vm.get("hash") == digest:
+                words, spans = vm.get("words", []), [tuple(x) for x in vm.get("spans", [])]
+                voice_dur = float(vm.get("voice_dur") or concat._get_duration(audio) or 0.0)
+                voice_cached = voice_dur > 0
+        except Exception:  # noqa: BLE001
+            voice_cached = False
+    if not voice_cached:
+        words, spans = tts.synthesize_lines(sc["lines"], audio) if sc["lines"] else ([], [])
+        voice_dur = concat._get_duration(audio) if audio.is_file() and sc["lines"] else 0.0
+        if voice_dur > 0:
+            voice_meta.write_text(json.dumps({"hash": digest, "words": words, "spans": spans,
+                                              "voice_dur": voice_dur}, ensure_ascii=False), encoding="utf-8")
     if voice_dur <= 0:
         audio = None
         voice_dur = float(sc.get("duration_sec") or fmt["motion"]["shot_sec"])
@@ -346,16 +367,26 @@ def render_scene(sc: dict, idx: int, ep_dir: Path, series: dict, fmt: dict, lang
     # 2. real 3D animation (studio/anim3d): characters act the scene, the camera cuts between them
     clips, used, spec3d = [], [], {}
     if anim3d.enabled_for(fmt):
-        if progress:
-            progress(f"Scene {idx}: setting up the 3D scene")
         clip3d = ep_dir / f"{tag}_3d.mp4"
-        at("animate", length=total)
-        spec3d = anim3d.render_scene_clip(sc, series, fmt, lang, spans, words, total, idx, aspect, clip3d,
-                                          seed_key=seed_key, progress=progress,
-                                          on_frame=lambda i, n: at("animate", i / max(1, n), i, n, total)) or {}
-        if spec3d:
-            clips, used = [clip3d], ["anim3d"]
-            (ep_dir / f"{tag}.scene.json").write_text(json.dumps(spec3d, ensure_ascii=False), encoding="utf-8")
+        scene_meta = ep_dir / f"{tag}.scene.json"
+        if clip3d.is_file() and clip3d.stat().st_size > 1000 and scene_meta.is_file():
+            try:
+                cached_spec = json.loads(scene_meta.read_text(encoding="utf-8"))
+                if keep_finished or cached_spec.get("_hash") == digest:
+                    spec3d, clips, used = cached_spec, [clip3d], ["anim3d"]
+            except Exception:  # noqa: BLE001
+                pass
+        if not clips:
+            if progress:
+                progress(f"Scene {idx}: setting up the 3D scene")
+            at("animate", length=total)
+            spec3d = anim3d.render_scene_clip(sc, series, fmt, lang, spans, words, total, idx, aspect, clip3d,
+                                              seed_key=seed_key, progress=progress,
+                                              on_frame=lambda i, n: at("animate", i / max(1, n), i, n, total)) or {}
+            if spec3d:
+                spec3d["_hash"] = digest
+                clips, used = [clip3d], ["anim3d"]
+                scene_meta.write_text(json.dumps(spec3d, ensure_ascii=False), encoding="utf-8")
 
     if not clips:   # no browser, or the 3D render failed: pictures + camera motion
         # 2. shots: picture -> movement
@@ -651,6 +682,29 @@ def _episode_cast_on_screen(scenes: list, script: dict, series: dict) -> None:
             sc["characters"] = cast[:3]
 
 
+def _place_key(sc: dict) -> str:
+    """Which place a scene is in, so two scenes in the same place share what stands there."""
+    st = sc.get("set") if isinstance(sc.get("set"), dict) else {}
+    return str(st.get("location_name") or st.get("place") or sc.get("setting") or "").strip().lower()
+
+
+def _left_in_place(spec_file: Path) -> list | None:
+    """The things a made scene left standing in its place (not thought bubbles, far-off places or things that flew
+    off), as they should stand at the start of the next scene there."""
+    try:
+        spec = json.loads(spec_file.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    out = []
+    for p in (spec.get("story") or {}).get("props") or []:
+        if p.get("how") in ("bubble", "far") or any(e.get("do") in ("fly_off",) for e in p.get("events") or []):
+            continue
+        keep = {k: p[k] for k in ("name", "x", "z", "color", "scale", "model", "recipe", "size") if k in p}
+        keep["how"] = "hang" if p.get("how") == "hang" else "set"
+        out.append(keep)
+    return out[:8]
+
+
 def build_episode(series: dict, ep_num: int, script: dict, ep_dir: Path, progress=None, on_status=None,
                   started_at: float | None = None, keep_finished: bool = False) -> dict:
     """Render every scene, stitch, score and cut the short.
@@ -663,6 +717,30 @@ def build_episode(series: dict, ep_num: int, script: dict, ep_dir: Path, progres
     scenes = [normalize_scene(s, series, fmt, lang) for s in script.get("scenes", [])]
     _episode_cast_on_screen(scenes, script, series)
     series = _remember_places(scenes, series, fmt)
+    if anim3d.enabled_for(fmt) and series.get("id"):   # every thing the script names gets its look first (Prop Vault)
+        try:
+            from studio import memory
+            from studio.anim3d import props as _props
+            if _props.prepare(series["id"], {"scenes": scenes}):
+                series = memory.get_series(series["id"]) or series
+        except Exception as e:  # noqa: BLE001
+            log.warning("preparing the episode's things failed: %s", e)
+        try:   # actions the acting asks for that are not hand-made: learned once (the Motion Vault), then kept
+            from studio.anim3d import motions as _motions
+            learned = _motions.prepare({"scenes": scenes}, (series.get("default_language") or "en").lower(),
+                                       series.get("title", ""))
+            if learned:
+                log.info("learned new movements: %s", ", ".join(learned))
+        except Exception as e:  # noqa: BLE001
+            log.warning("learning the episode's new movements failed: %s", e)
+        try:   # places no set kit fits (a volcano lab, an ice palace): designed once and kept in the Location Vault
+            from studio import memory
+            from studio.anim3d import places as _places
+            if _places.prepare(series["id"], scenes, (series.get("default_language") or "en").lower()):
+                series = memory.get_series(series["id"]) or series
+        except Exception as e:  # noqa: BLE001
+            log.warning("designing the episode's new places failed: %s", e)
+    carried: dict[str, list] = {}   # the things left standing in each place, for the next scene there
 
     def changed(st):
         if on_status:
@@ -679,6 +757,9 @@ def build_episode(series: dict, ep_num: int, script: dict, ep_dir: Path, progres
     made = []          # (scene index, scene, result) per made scene, for the music and the sound effects
     for i, sc in enumerate(scenes):
         idx = i + 1
+        place = _place_key(sc)
+        if place in carried:
+            sc["_carry"] = carried[place]   # what the last scene here left in the place is still there
         try:
             res = render_scene(sc, idx, ep_dir, series, fmt, lang, seed_key=f"{series.get('id')}:{ep_num}",
                                stage=lambda name, i=idx, **k: tr.scene(i, name, **k), keep_finished=keep_finished)
@@ -702,6 +783,9 @@ def build_episode(series: dict, ep_num: int, script: dict, ep_dir: Path, progres
             rendered.append(res["file"])
             scene_words.append((res.get("words") or [], res["duration"]))
             made.append((idx, sc, res))
+            left = _left_in_place(ep_dir / f"scene_{idx:02d}.scene.json")   # what it left standing in its place
+            if left is not None:
+                carried[place] = left
         elif tr.scenes[i]["stage"] != "failed":
             tr.scene(idx, "failed", error="This scene could not be made")
 
@@ -780,3 +864,26 @@ def build_episode(series: dict, ep_num: int, script: dict, ep_dir: Path, progres
             "short": short if short.is_file() else None,
             "duration": concat._get_duration(master) if master.is_file() else 0,
             "scenes": scenes, "format": fmt["id"], "progress": tr.status(), "sound": sound}
+
+
+def cleanup_episode_intermediates(ep_dir: Path, ep_num: int) -> dict:
+    """Remove per-scene intermediate files once master (and short) are built, keeping only playlist/player files:
+    episode_XXX_master.mp4, episode_XXX_short.mp4, episode_XXX_narrative_*.mp3, script.json, and progress.json."""
+    master = ep_dir / f"episode_{ep_num:03d}_master.mp4"
+    if not master.is_file() or master.stat().st_size < 10_000:
+        return {"removed": 0, "freed_bytes": 0}
+    removed, freed = 0, 0
+    for p in list(ep_dir.glob("scene_*")):
+        if p.is_file():
+            try:
+                sz = p.stat().st_size
+                p.unlink()
+                removed += 1
+                freed += sz
+            except OSError:
+                pass
+    for d in list(ep_dir.glob(".scene_*_3d_chunks")):
+        if d.is_dir():
+            shutil.rmtree(d, ignore_errors=True)
+    log.info("Cleaned %d scene intermediates in %s (freed %.1f MB)", removed, ep_dir.name, freed / (1024 * 1024))
+    return {"removed": removed, "freed_bytes": freed}

@@ -1,7 +1,8 @@
 # Engineering Plan 04 — Multi-Platform Publishing & Webhook Automation
 
 > **Plan ID**: `PLAN-04`  
-> **Status**: **Draft (Under Review)**  
+> **Status**: **In Development (Partially Implemented)**  
+> **Roadmap**: full 16:9 episode upload and playlist in Step 7; X/LinkedIn/Discord independent (section 3) (see [00_ROADMAP.md](00_ROADMAP.md)).
 > **Target Modules**: [`studio/posting.py`](file:///E:/YouTube/Automation/Clipper/studio/posting.py), [`studio/accounts.py`](file:///E:/YouTube/Automation/Clipper/studio/accounts.py), [`studio/db.py`](file:///E:/YouTube/Automation/Clipper/studio/db.py)  
 > **Estimated Effort**: 3 Days  
 
@@ -54,3 +55,16 @@ flowchart TD
 - [ ] **Step 3**: Add Discord Webhook URL input in **Settings $\to$ Notifications**.
 - [ ] **Step 4**: Format Discord rich embed with clip thumbnail, AI hook title, and virality score.
 - [ ] **Step 5**: Test multi-platform publishing and webhook delivery.
+
+---
+
+## 4. Audit vs. Codebase Reality
+
+- **Implemented**: YouTube Shorts, Instagram Reels, and TikTok OAuth2 & upload (`accounts.py`, `posting.py`), rate-limited schedule queue (`_next_slot`), Discord & Telegram alerts + daily digest (`alerts.py`), and campaign auto-posting (`campaigns.py`).
+- **Pending**: Twitter/X, LinkedIn, Slack, Discord rich embeds, `publish_logs` SQL table (currently `data/posts.json`), and exposing the hidden Settings UI tab for Discord/Telegram.
+
+## Local Enhancement Scope (Full Animated Series)
+
+1. **16:9 Full-Episode + Staggered Shorts Adapter**: Extend `posting.py` so completed animated episodes can publish as full 16:9 YouTube videos (without `#Shorts`) while staggering vertical teaser shorts across Shorts/Reels/TikTok.
+2. **Local Episode Release Bundle & Discord Embed**: Export a self-contained local folder per episode (`master.mp4`, `.jpg` thumbnail, `.srt`, metadata `.json`) and send a rich Discord embed when overnight rendering finishes.
+3. **Auto-Playlist Routing**: Automatically add newly published animated episodes to their per-series YouTube playlist using existing YouTube OAuth credentials.

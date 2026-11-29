@@ -8,24 +8,46 @@ Welcome to the comprehensive technical documentation and project report for **Cl
 
 | Chapter | Document | Description | Key Topics |
 | :---: | :--- | :--- | :--- |
-| **01** | [01_PROJECT_OVERVIEW.md](file:///E:/YouTube/Automation/Clipper/project_report/01_PROJECT_OVERVIEW.md) | **Executive Overview & Value Proposition** | What Clipper is, target audience, core capabilities, competitive comparison with OpusClip/Klap. |
-| **02** | [02_USER_GUIDE.md](file:///E:/YouTube/Automation/Clipper/project_report/02_USER_GUIDE.md) | **Operational Manual & User Guide** | Local startup (`dev.bat`, F5), web UI walkthrough, job submission, AI configuration, multi-platform OAuth. |
-| **03** | [03_SYSTEM_ARCHITECTURE.md](file:///E:/YouTube/Automation/Clipper/project_report/03_SYSTEM_ARCHITECTURE.md) | **System Architecture & Technical Design** | Micro-kernel design, tech stack matrix, module-by-module breakdown, sequence diagrams, database ERD. |
-| **04** | [04_PIPELINE_AND_ALGORITHMS.md](file:///E:/YouTube/Automation/Clipper/project_report/04_PIPELINE_AND_ALGORITHMS.md) | **Pipeline & Algorithm Deep-Dive** | Offline ASR (`sherpa-onnx`), Virality scoring formula, gaming facecam CV detection, live stream buffer, FFmpeg compositor. |
-| **05** | [05_ENHANCEMENT_ROADMAP.md](file:///E:/YouTube/Automation/Clipper/project_report/05_ENHANCEMENT_ROADMAP.md) | **Local Enhancement Roadmap** | Hormozi/MrBeast subtitles, auto-emojis, long-video map-reduce, GPU acceleration (NVENC), active speaker tracking. |
+| **01** | [01_PROJECT_OVERVIEW.md](01_PROJECT_OVERVIEW.md) | **Executive Overview & Value Proposition** | What Clipper is, target audience, core capabilities, competitive comparison with OpusClip/Klap. |
+| **02** | [02_USER_GUIDE.md](02_USER_GUIDE.md) | **Setup Guide, Operational Manual & User Guide** | Setting up a new computer (`setup.bat`, `fetch_assets`, every download link), starting it (`start.bat`, `start.bat dev`, F5), moving to a new laptop, web UI walkthrough, AI configuration, publishing, AI Studio, troubleshooting. |
+| **03** | [03_SYSTEM_ARCHITECTURE.md](03_SYSTEM_ARCHITECTURE.md) | **System Architecture & Technical Design** | Micro-kernel design, tech stack matrix, module-by-module breakdown, sequence diagrams, database ERD. |
+| **04** | [04_PIPELINE_AND_ALGORITHMS.md](04_PIPELINE_AND_ALGORITHMS.md) | **Pipeline & Algorithm Deep-Dive** | Offline ASR (`sherpa-onnx`), Virality scoring formula, gaming facecam CV detection, live stream buffer, FFmpeg compositor. |
+| **05** | [05_ENHANCEMENT_ROADMAP.md](05_ENHANCEMENT_ROADMAP.md) | **Local Enhancement Roadmap** | Clipping: Hormozi/MrBeast subtitles, auto-emojis, long-video map-reduce, GPU acceleration (NVENC), active speaker tracking. AI Studio: Stages 5b–7, plans 15–16. |
+| **06** | [06_AI_STUDIO.md](06_AI_STUDIO.md) | **AI Studio: 3D Animated Series** | From idea to episode, the Director, the vaults (characters, places, things), what can be acted out, the 3D engine, tests, plan status. |
+| **07** | [07_SETUP_AND_ASSETS.md](07_SETUP_AND_ASSETS.md) | **Setup System & Downloaded Assets** | `setup.bat` / `start.bat`, `fetch_assets` groups with every link and licence, safe downloads, the `data/` folder, adding a new download. |
+
+The engineering plans (one per feature, with their status) are in [`../planning/`](../planning/README.md).
 
 ---
 
 ## Quick Reference & Commands
 
-### Starting the Project Locally
+### Setting up a new computer (once)
+Install Python 3.10+, Git, FFmpeg and Chrome/Edge first ([02_USER_GUIDE.md, section 1](02_USER_GUIDE.md)), then:
 ```cmd
-# Using single-click batch runner
-.\dev.bat
+git clone <this repository> C:\peakcut
+cd C:\peakcut
+setup.bat
+```
+`setup.bat` makes the `.venv` Python environment, installs `requirements.txt`, and runs
+`python -m studio.fetch_assets`, which downloads every model and library (about 700 MB) and checks FFmpeg and
+Chrome. Mac/Linux: `sh setup.sh`. Full list of downloads and links: [02_USER_GUIDE.md, section 2.1](02_USER_GUIDE.md).
 
-# Or direct Python uvicorn runner
-.\.venv\Scripts\activate
-python -m uvicorn peakcut.server:app --host 127.0.0.1 --port 8765 --reload
+### Checking what is installed
+```cmd
+.\.venv\Scripts\python -m studio.fetch_assets status
+```
+
+### Starting the project
+```cmd
+# The normal way: starts the server and opens the browser
+start.bat
+
+# While changing code: restarts by itself when a file changes
+start.bat dev
+
+# The plain command
+.\.venv\Scripts\python -m studio.server
 ```
 
 ### Accessing the Web Dashboard
@@ -33,6 +55,63 @@ Open your browser to:
 ```
 http://127.0.0.1:8765
 ```
+
+### Running the tests
+```cmd
+.\.venv\Scripts\python tests\run.py
+.\.venv\Scripts\python tests\test_story.py
+.\.venv\Scripts\python tests\test_anim3d.py
+```
+
+---
+
+## What Has Been Developed (status on 29 November 2026)
+
+### Clipping (the original Clipper)
+Clips from any video or live stream: offline speech to text, AI picking the moments, vertical 9:16 renders with
+word-by-word captions and hooks, facecam layouts for gaming, creator workspaces, and posting to YouTube, Instagram
+and TikTok.
+
+### AI Studio: 3D animated series
+A whole 3D animated episode (Hindi or English) made on this laptop for free, from a story idea:
+
+| Area | What is built |
+| :--- | :--- |
+| **Series & ideas** | Series with a format and a 3D look (cinematic or toon); AI ideas and cast suggestions; up to 6 characters in a scene. |
+| **Characters** | Designed once and kept in the character vault, each with a chosen voice (Edge voices; Kokoro as an extra option). |
+| **Script** | Written scene by scene by the AI, with short scenes lengthened; no silent fallback to a template when the AI fails. |
+| **Acting** | A second AI step writes who does what at which word, the camera, and reactions; shown as acting chips under each line. |
+| **Places** | 57 place kits (jungle, river, village, city, airport, market, school, castle, ship, space...) built from 1,900 free 3D models; kept in the location vault, with pictures. |
+| **Things** | The Prop Vault: a library model, a built-in one, or an AI design from shapes; things hang on trees, sit in hands, stay where they were left between scenes. |
+| **Actions** | Walk in/out (also through doors), pick, hold, put, give, eat, peel, throw, open, push, sit, sleep, clap, fall, hide, climb, run, board a boat and row, point, hug, look. |
+| **Camera** | Shots follow who is talking and what is named; reaction shots; no talking shot longer than 6.5 s; narration shots. |
+| **Time & mood** | Night falls, evening, morning, "a few days later" (fade), "suddenly" (camera jolt), from the narration. |
+| **Sound** | Voices, several music versions per scene, sound effects from words and actions. |
+| **Making it** | Scenes rendered in a headless browser, joined with captions; a stopped production resumes where it stopped. |
+| **Setup** | `setup.bat` / `start.bat` and one download command (`studio.fetch_assets`) for every model and library. |
+
+### What comes next
+The order of work is **[planning/00_ROADMAP.md](../planning/00_ROADMAP.md)**: every plan's left-over pieces placed
+in one order, so nothing is scattered.
+
+| Step | What |
+| :--- | :--- |
+| **1. Living scenes** (next) | Wind in grass and leaves, golden light and lanterns, eyelids and eyes that follow the speaker, tails and ears that sway, background people and animals |
+| **2. Better bodies and journeys** | Elbows and knees, squash and stretch, roads to the destination with moving cameras |
+| **3. The check** | "What's on screen" per scene, and a full new test episode |
+| **4. Faster making** | One GPU encoder, overlapping scenes, clean cancel, accurate time left, an overnight queue |
+| **5. Ideas and show recipes** | Plans 15 and 16, all 57 sets in the picker, thought bubbles, things in containers |
+| **6. Richer look and sound** | Real skies and textures, real sound effects, character voice effects, the Hindi bubble font |
+| **7. Publishing** | 3–5 shorts per episode, thumbnails, full episodes on YouTube with a playlist |
+| **8. Workbench** | Live 3D preview in Script Review, splitting the biggest files, optional Blender hero episodes |
+
+--- | :--- | :--- |
+| **Stage 5b** (built) | **Motion Vault:** any action the script names is learned once and kept: built-in actions first, then learned ones, then 125 recorded movements (Quaternius, CMU), then designed by the AI (automatic, no page); new kinds of places designed once and kept. | [plan 14](../planning/14_SHOW_WHAT_IS_SAID.md), [plan 17](../planning/17_MOTION_VAULT.md) |
+| **Stage 6** | Living scenes: wind, background people and animals, lighting, tails and ears moving. | plan 14 |
+| **Stage 7** | "What's on screen" check per scene, and a full new test episode. | plan 14 |
+| **Then** | Ideas of every kind (genres, worlds, styles) and Show Recipes (one clear way to make a show). | [plan 15](../planning/15_IDEAS_OF_EVERY_KIND.md), [plan 16](../planning/16_SHOW_RECIPES.md) |
+
+---
 
 ### Git Fork Synchronization Strategy
 To keep your customized code safely isolated from upstream changes:

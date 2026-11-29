@@ -18,7 +18,9 @@ KITS = ["temple", "palace", "ruins", "ghat", "bazaar", "city_street", "highway",
         "snow", "space", "forest_green", "forest_autumn",
         "train_interior", "office", "cafe", "library", "lab", "rooftop", "playground", "garden", "lake", "waterfall",
         "jungle", "field", "haveli", "mela", "stage", "space_station", "planet", "underwater", "castle",
-        "haunted_house", "graveyard", "bus_stop", "bus_interior"]
+        "haunted_house", "graveyard", "bus_stop", "bus_interior",
+        # built from the model library (studio/anim3d/models.py KIT_MODELS)
+        "downtown", "future_city", "sky_world", "airport", "ship_deck", "market", "mall", "castle_town", "pirate_cove"]
 # the heart of each set (its temple, haveli, river, view): [x, y, z, size] for the camera to turn to when a line names it
 FOCUS = {"temple": [0, 4.5, -12, 6], "palace": [0, 5, -16, 8], "ruins": [0, 3.5, -12, 7], "ghat": [0, 1.5, -20, 9],
          "haveli": [0, 3.5, -10, 6], "castle": [0, 7, -16, 10], "haunted_house": [0, 6, -16, 8], "mountain": [0, 10, -60, 30],
@@ -28,22 +30,37 @@ FOCUS = {"temple": [0, 4.5, -12, 6], "palace": [0, 5, -16, 8], "ruins": [0, 3.5,
          "garden": [0, 2, -8, 5], "jungle": [0, 4, -12, 7], "field": [0, 1.5, -14, 8], "farm": [0, 2.5, -12, 6],
          "forest_green": [0, 4, -12, 7], "forest_autumn": [0, 4, -12, 7], "planet": [0, 4, -25, 10],
          "playground": [0, 2, -8, 5], "rooftop": [0, 5, -25, 12], "bus_stop": [0, 2, -6, 5], "city_street": [0, 4, -20, 10],
-         "highway": [0, 2, -15, 8]}
+         "highway": [0, 2, -15, 8], "downtown": [0, 8, -20, 12], "future_city": [0, 10, -22, 14],
+         "sky_world": [0, 7, -22, 12], "airport": [6, 3, -24, 10], "ship_deck": [0, 6, -10, 8], "market": [0, 2.5, -8, 6],
+         "mall": [0, 3, -11, 8], "castle_town": [0, 6, -22, 10], "pirate_cove": [9, 5, -30, 12]}
 # open sets, where a place named in a line can stand in the distance (elsewhere it is a thought bubble)
 OPEN = {"village", "farm", "field", "beach", "desert", "mountain", "forest_green", "forest_autumn", "jungle", "garden",
-        "playground", "snow", "ruins", "temple", "highway", "graveyard", "waterfall", "rooftop", "planet", "mela", "ghat"}
+        "playground", "snow", "ruins", "temple", "highway", "graveyard", "waterfall", "rooftop", "planet", "mela", "ghat",
+        "sky_world", "castle_town", "pirate_cove"}
 # a specific set and the general sets it was once filed under (before the specific one existed)
 BROADER = {"train_interior": {"station"}, "haveli": {"ruins", "palace", "room", "village"}, "mela": {"bazaar"},
            "haunted_house": {"ruins", "haveli", "room"}, "bus_stop": {"city_street"}, "bus_interior": {"bus_stop", "highway", "city_street", "room"}, "space_station": {"space"},
            "planet": {"space", "desert"}, "jungle": {"forest_green"}, "garden": {"forest_green"}, "lake": {"river"},
            "waterfall": {"river", "mountain"}, "field": {"farm"}, "graveyard": {"forest_autumn", "ruins"},
            "castle": {"palace"}, "library": {"school", "room"}, "office": {"room"}, "cafe": {"room", "kitchen"},
-           "lab": {"school", "hospital"}, "stage": {"school", "room"}, "playground": {"school"}, "rooftop": {"city_street"}}
+           "lab": {"school", "hospital"}, "stage": {"school", "room"}, "playground": {"school"}, "rooftop": {"city_street"},
+           "downtown": {"city_street"}, "future_city": {"city_street"}, "market": {"bazaar"}, "mall": {"room"},
+           "castle_town": {"castle", "village"}, "pirate_cove": {"beach"}, "ship_deck": {"beach"}, "airport": {"city_street"}}
 INDOOR = {"school", "hospital", "kitchen", "bedroom", "cave", "room", "train_interior", "office", "cafe", "library",
-          "lab", "stage", "space_station", "bus_interior"}
+          "lab", "stage", "space_station", "bus_interior", "mall"}
 
 # (word pattern, kit): first match wins, specific places before general ones
 PLACE_RULES = [
+    # the places built from the model library, before the general places they would otherwise fall into
+    (r"future city|futuristic|city of the future|high-?tech city|neon city|cyber ?city|smart city|भविष्य (?:का|के) शहर|हाई-?टेक शहर", "future_city"),
+    (r"airport|runway|aeroplane|airplane|flight|boarding gate|हवाई अड्डा|हवाई अड्डे|एयरपोर्ट|हवाई जहाज़|हवाई जहाज", "airport"),
+    (r"on (?:the|a) ship|ship'?s deck|deck of (?:the|a) ship|aboard|sailing ship|जहाज़ (?:पर|के डेक)|जहाज (?:पर|के डेक)", "ship_deck"),
+    (r"pirate|cove|treasure island|समुद्री डाकू|लुटेरों का (?:टापू|द्वीप)", "pirate_cove"),
+    (r"(?:above|on|in) the clouds|cloud (?:world|kingdom|land|castle)|sky (?:world|kingdom|island)|floating island|बादलों (?:के ऊपर|पर|का|में)|आसमान (?:का|के) (?:राज्य|महल)", "sky_world"),
+    (r"shopping mall|mall|shopping cent(?:re|er)|मॉल", "mall"),
+    (r"supermarket|street market|farmers'? market|vegetable market|fruit market|सब्ज़ी मंडी|सब्जी मंडी|फल (?:मंडी|बाज़ार|बाजार)", "market"),
+    (r"downtown|business district|office tower|skyscraper|high-?rise|corporate|financial district|गगनचुंबी|ऊँची इमारत|बिज़नेस", "downtown"),
+    (r"castle town|medieval town|kingdom town|town below the castle|क़िले (?:के नीचे|वाला) शहर", "castle_town"),
     (r"underwater|under the sea|ocean floor|coral reef|पानी के नीचे|समुद्र के नीचे", "underwater"),
     (r"space station|spaceship|space ship|starship|cockpit of|अंतरिक्ष स्टेशन|अंतरिक्ष यान", "space_station"),
     (r"alien planet|planet surface|on mars|\bmars\b|moon surface|another planet|दूसरे ग्रह", "planet"),
@@ -140,8 +157,11 @@ def scene_set(sc: dict, fmt: dict, series: dict, seed: int) -> dict:
     from studio import memory
     saved = memory.find_location(series, st.get("location_name") or sc.get("setting") or "") if series else None
     if saved:
+        # a place YOU fixed (edited in the Location Vault) always wins; one only remembered from an earlier script
+        # gives way to what this script says the place is (a remembered "mountain" must not hide this script's river)
         for k in ("kit", "era", "culture"):
-            if saved.get(k):
+            if saved.get(k) and (saved.get("edited") or not str(st.get(k) or "").strip()
+                                 or (k == "kit" and str(st.get(k)).strip().lower() not in KITS)):
                 st[k] = saved[k]
     text = scene_text(sc)
     kit = str(st.get("kit") or "").strip().lower()
@@ -189,6 +209,9 @@ def scene_set(sc: dict, fmt: dict, series: dict, seed: int) -> dict:
         out["seed"] = int(hashlib.md5(str(st["location_name"]).strip().lower().encode("utf-8")).hexdigest()[:8], 16)
     if saved:
         out["location_id"] = saved.get("id")
+        if saved.get("design") and (saved.get("design") or {}).get("items"):   # a new kind of place (places.py)
+            from studio.anim3d import places
+            out["design"] = places.layout(saved["design"], saved.get("id") or place)
     return out
 
 

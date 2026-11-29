@@ -23,6 +23,14 @@ are there, and only then offer to delete the old folder. Never delete anything w
 - The English speech model (about 480 MB) downloads by itself on first start; `python -m studio.fetch_model` gets it
   ahead of time. Other spoken languages (Arabic, about 107 MB) download only when asked for, in Settings → Speech
   models or with `python -m studio.fetch_model ar`.
+- **Setting up a computer**: `setup.bat` (Windows) or `sh setup.sh` does it all, and `start.bat` / `sh start.sh`
+  starts PeakCut; `project_report/02_USER_GUIDE.md` (sections 1–4) has every step and download link. By hand it is two commands:
+  `pip install -r requirements.txt` (in `.venv`), then `python -m studio.fetch_assets`,
+  which downloads everything else into the data folder (speech model, 3D models, voices, movements, sound effects;
+  about 700 MB, all free) and checks for ffmpeg and Chrome/Edge. The data folder is never published, so **anything
+  new that PeakCut downloads must be added to `studio/fetch_assets.py`**, and any new Python package to
+  `requirements.txt`, so a new computer gets it too. Do this straight away, without asking, and add its row to the
+  download tables in `project_report/02_USER_GUIDE.md` (2.1) and `project_report/07_SETUP_AND_ASSETS.md` (3.2).
 - Tests: `python tests/run.py`. It starts a throwaway copy on a spare port with an empty data folder. Run it
   before and after any change to `studio/`. No keys needed.
 - To try a risky change by hand without touching real data:
@@ -40,6 +48,7 @@ are there, and only then offer to delete the old folder. Never delete anything w
 | `studio/jobs.py` | The video pipeline and the fair queue |
 | `studio/live.py` | Live recording and clipping |
 | `studio/transcribe.py`, `studio/asr_worker.py` | Speech to text, here or on a second machine, one model per spoken language |
+| `studio/fetch_assets.py` | One command for every download: speech model, 3D models, voices, movements, sound effects; checks ffmpeg and Chrome |
 | `studio/fetch_model.py` | The speech models (`MODELS`: one row per spoken language) and downloading them |
 | `tools/export_arabic_model.py` | How the Arabic model was converted for sherpa-onnx (run once, on Google Colab) |
 | `studio/render.py` | Cutting, layouts and captions (ffmpeg and Pillow) |

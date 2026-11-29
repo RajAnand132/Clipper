@@ -638,8 +638,163 @@ Object.assign(KITS, {
   } },
 });
 
+// ---------------------------------------------------------------- places built from the model library
+// (studio/anim3d/models.py KIT_MODELS lists what each one loads). K.place(id, x, z, height, rot, y) puts a model in
+// the set and returns null when it did not load: every place then builds simple shapes in its stead.
+const SKY = ["a", "b", "c", "d", "e"].map(k => "city_commercial/building-skyscraper-" + k);
+const tower = (K, id, x, z, h, rot, c, night) => K.place(id, x, z, h, rot) || building(K, x, z, h * 0.35, h, h * 0.3, c, night, rot);
+function aeroplane(K, x, z, rot = 0, s = 1) {   // a passenger plane: body, wings, tail, engines and a row of windows
+  const g = new THREE.Group(), white = K.mat(0xf4f6f8, 0.35), blue = K.mat(0x2f6fd0, 0.4), grey = K.mat(0x9aa4b0, 0.4);
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(1.1, 12, 8, 18), white); body.rotation.z = Math.PI / 2; body.position.y = 2.2; g.add(body);
+  const stripe = new THREE.Mesh(new THREE.CylinderGeometry(1.12, 1.12, 11, 18, 1, true, -0.4, 0.8), blue); stripe.rotation.z = Math.PI / 2; stripe.position.y = 2.2; g.add(stripe);
+  const wing = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.18, 14), white); wing.position.set(0.5, 1.8, 0); g.add(wing);
+  const tailF = new THREE.Mesh(new THREE.BoxGeometry(2.2, 3, 0.18), blue); tailF.position.set(-6.4, 4, 0); g.add(tailF);
+  const tailW = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.14, 5), white); tailW.position.set(-6.4, 2.6, 0); g.add(tailW);
+  for (const sz of [-3.6, 3.6]) { const e = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.45, 1.8, 14), grey); e.rotation.z = Math.PI / 2; e.position.set(1.2, 1.2, sz); g.add(e); }
+  for (let k = 0; k < 12; k++) for (const sz of [-1.08, 1.08]) { const w = new THREE.Mesh(new THREE.CircleGeometry(0.13, 10), glow(0x24324a)); w.position.set(-4.4 + k * 0.85, 2.55, sz); w.rotation.y = sz > 0 ? 0 : Math.PI; g.add(w); }
+  for (const [wx, wz] of [[3.8, 0], [-0.2, -1.2], [-0.2, 1.2]]) { const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.3, 12), K.mat(0x222222, 0.8)); wh.rotation.x = Math.PI / 2; wh.position.set(wx, 0.35, wz); g.add(wh); }
+  g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  g.position.set(x, 0, z); g.rotation.y = rot; g.scale.setScalar(s); K.scene.add(g); return g;
+}
+function cloudPuff(K, x, y, z, s) {   // a soft white cloud of a few balls
+  const m = K.mat(0xffffff, 1);
+  for (let k = 0; k < 5; k++) { const b = new THREE.Mesh(new THREE.SphereGeometry((0.9 + K.R() * 0.7) * s, 16, 12), m); b.position.set(x + (k - 2) * 0.9 * s, y + K.R() * 0.4 * s, z + (K.R() - 0.5) * s); b.scale.y = 0.7; K.scene.add(b); }
+}
+function neon(K, x, y, z, h, c) { const n = new THREE.Mesh(new THREE.BoxGeometry(0.12, h, 0.12), glow(c)); n.position.set(x, y, z); K.scene.add(n); halo(K, x, y, z, Math.min(3, h * 0.4), c, 0.45); }
+
+const LIB_KITS = {
+  // a modern business district: office towers, a plaza with a fountain, benches, a road with cars
+  downtown: { ground: 0xbdb7ab, build(K) {
+    const night = isNight(K), cols = [0xc9d2dc, 0xd9cbb8, 0xb8c4d0];
+    for (let k = 0; k < 10; k++) tower(K, SKY[k % 5], -27 + k * 6, -20 - (k % 2) * 7, 20 + K.R() * 14, 0, cols[k % 3], night);
+    for (const s of [-1, 1]) for (let k = 0; k < 2; k++) tower(K, "city_commercial/building-" + "jklmn"[(k + (s > 0 ? 2 : 0)) % 5], s * 15, -5 - k * 8, 11 + K.R() * 5, s < 0 ? Math.PI / 2 : -Math.PI / 2, cols[k % 3], night);
+    plane(K, 90, 5, 0x3c3f45, 0, 0.012, -12);
+    for (let k = 0; k < 12; k++) plane(K, 1.6, 0.22, 0xf4f4f4, -33 + k * 6, 0.02, -12);
+    K.place("car/sedan", -9, -11.2, 1.4, Math.PI / 2); K.place("car/taxi", 7, -12.8, 1.4, -Math.PI / 2); K.place("car/suv", 18, -11.2, 1.6, Math.PI / 2);
+    K.place("fantasy_town/fountain-round-detail", 0, -7, 1.0) || cyl(K, 1.8, 2, 0.6, 0xbab4a8, 0, 0.3, -7, 24);
+    for (const s of [-1, 1]) {
+      for (let k = 0; k < 2; k++) K.place("city_roads/light-curved", s * 7.6, -2 - k * 8, 5, s < 0 ? 0 : Math.PI);
+      K.place("holiday/bench", s * 8.6, 1.8, 0.9, s < 0 ? Math.PI / 2 : -Math.PI / 2);
+      K.place("furniture/pottedPlant", s * 8.4, -3.8, 1.3); K.tree(s * 11, -9, 0.8, [0x4f9a3a, 0x3f8a34]);
+    }
+  } },
+  // a high-tech city of the future: dark glass towers lined with neon, glowing roads, craft hovering in the air
+  future_city: { ground: 0x2a3040, build(K) {
+    const neonC = [0x3bd8ff, 0xff3bd0, 0x9dff3b, 0xffe066];
+    for (let k = 0; k < 12; k++) {
+      const x = -30 + k * 5.5, z = -18 - (k % 3) * 6, h = 22 + K.R() * 18;
+      const t = K.place(SKY[k % 5], x, z, h, 0, 0, [[/./, 0x5a6a8a]]) || building(K, x, z, 6, h, 5, 0x3a4058, true);
+      neon(K, x - 1.6, h * 0.5, z + 2.6, h * 0.8, neonC[k % 4]);
+    }
+    for (const s of [-1, 1]) for (let k = 0; k < 2; k++) { const x = s * 14, z = -4 - k * 8, h = 16 + K.R() * 8; K.place(SKY[(k + 2) % 5], x, z, h, s < 0 ? Math.PI / 2 : -Math.PI / 2, 0, [[/./, 0x5a6a8a]]); neon(K, x - s * 2.2, h * 0.45, z, h * 0.7, neonC[(k + 1) % 4]); }
+    for (const z of [-11, -13]) { const l = new THREE.Mesh(new THREE.PlaneGeometry(90, 0.12), glow(0x3bd8ff)); l.rotation.x = -Math.PI / 2; l.position.set(0, 0.02, z); K.scene.add(l); }
+    for (let k = 0; k < 9; k++) { const l = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 6), glow(neonC[k % 4])); l.rotation.x = -Math.PI / 2; l.position.set(-16 + k * 4, 0.021, -2); K.scene.add(l); }
+    [["space/craft_speederA", -8, -9, 4.5, 0.4], ["space/craft_speederB", 6, -14, 6.5, -0.6], ["space/craft_speederD", 14, -7, 3.6, 2.6], ["space/craft_racer", -15, -16, 8, 1.2]]
+      .forEach(([id, x, z, y, r]) => { K.place(id, x, z, 1.3, r, y); halo(K, x, y - 0.4, z, 1.6, 0x3bd8ff, 0.5); });
+    K.place("space/hangar_roundGlass", 0, -26, 7); K.place("car/race-future", -9, -12, 1.1, Math.PI / 2);
+    for (const s of [-1, 1]) K.place("city_roads/light-square", s * 7.6, -3, 4.5, s < 0 ? 0 : Math.PI);
+  } },
+  // a world on the clouds: a soft white floor, floating grass islands with trees, a rainbow
+  sky_world: { ground: 0xf3f6ff, build(K) {
+    for (let k = 0; k < 30; k++) { const a = K.R() * Math.PI, r = 22 + K.R() * 30; cloudPuff(K, Math.cos(a) * r * (K.R() < 0.5 ? -1 : 1), -1.2 + K.R() * 0.6, -6 - Math.sin(a) * r, 0.8 + K.R() * 0.9); }
+    for (let k = 0; k < 14; k++) { const s = K.R() < 0.5 ? -1 : 1; cloudPuff(K, s * (8 + K.R() * 8), -0.5 + K.R() * 0.4, 2 - K.R() * 14, 0.5 + K.R() * 0.5); }
+    for (const [x, y, z, h] of [[-11, 2.4, -12, 2.6], [12, 3.4, -15, 3], [-4, 5.5, -24, 3.4], [17, 1.8, -8, 2.2], [-19, 4.5, -20, 3]]) {
+      const isl = K.place(K.R() < 0.5 ? "platformer/block-grass-large-tall" : "platformer/block-grass-large", x, z, h, K.R() * 6, y);
+      if (isl) { K.place("platformer/tree", x, z, h * 1.1, K.R() * 6, y + h); K.place("platformer/flowers", x + 1, z + 1, 0.6, 0, y + h); }
+      else cloudPuff(K, x, y, z, 2);
+      cloudPuff(K, x, y - 0.6, z, 1.2);
+    }
+    for (let k = 0; k < 6; k++) { const arc = new THREE.Mesh(new THREE.TorusGeometry(26 - k * 0.9, 0.45, 8, 60, Math.PI), new THREE.MeshBasicMaterial({ color: [0xff4d4d, 0xff9a2e, 0xffe066, 0x5ad86a, 0x4a9aff, 0x9a6aff][k], transparent: true, opacity: 0.8, fog: false })); arc.position.set(0, -2, -55); K.scene.add(arc); }
+    for (const s of [-1, 1]) { K.place("platformer/flowers-tall", s * 8, -2, 0.9); K.place("platformer/flag", s * 9, -4, 2.4); }
+  } },
+  // an airport: a runway with a plane, the terminal, the control tower, luggage carts and cones
+  airport: { ground: 0x8e8c86, build(K) {
+    const night = isNight(K);
+    plane(K, 160, 16, 0x34363a, 0, 0.012, -24);
+    for (let k = 0; k < 18; k++) plane(K, 3, 0.35, 0xf4f4f4, -70 + k * 8, 0.02, -24);
+    for (const z of [-17, -31]) plane(K, 160, 0.25, 0xf2c12e, 0, 0.02, z);
+    aeroplane(K, 6, -24, 0.15);
+    tower(K, "city_commercial/building-n", -16, -9, 9, Math.PI / 2, 0xd9dee6, night); tower(K, "city_commercial/building-k", 17, -10, 8, -Math.PI / 2, 0xd9dee6, night);
+    cyl(K, 0.9, 1.1, 14, 0xe6e8ea, -24, 7, -36, 16); const cab = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 1.6, 2.2, 16), glow(night ? 0x2a3a6a : 0x8fc8e8)); cab.position.set(-24, 15, -36); K.scene.add(cab); cyl(K, 2.4, 2.4, 0.4, 0xd0d4d8, -24, 16.3, -36, 16);
+    K.place("car/delivery-flat", -9, -6, 1.6, 0.3); K.place("car/delivery", 11, -7, 2.2, -0.4);
+    for (let k = 0; k < 4; k++) { K.place("survival/box", -9.6 + k * 0.6, -4.6, 0.45, K.R()); K.place("car/cone", -6 + k * 4, -15.6, 0.6); }
+    for (const s of [-1, 1]) K.place("city_roads/light-square", s * 8, -2, 5, s < 0 ? 0 : Math.PI);
+  } },
+  // on the deck of a sailing ship at sea: planks, rails, the mast and its ropes, cannons, barrels and crates
+  ship_deck: { ground: 0x2f7fb8, build(K) {
+    box(K, 16, 0.6, 34, 0x8a5a32, 0, -0.27, -6);
+    for (let k = -7; k <= 7; k++) box(K, 0.04, 0.02, 34, 0x6e4426, k, 0.035, -6);
+    for (const s of [-1, 1]) {
+      box(K, 0.5, 1.6, 34, 0x6e4426, s * 8.1, 0.5, -6);
+      for (let k = 0; k < 9; k++) cyl(K, 0.08, 0.08, 1.1, 0x5a3820, s * 7.7, 0.55, 8 - k * 3.8, 8);
+      box(K, 0.2, 0.12, 34, 0x5a3820, s * 7.7, 1.1, -6);
+      for (let k = 0; k < 2; k++) K.place("pirate/cannon", s * 6.8, -2 - k * 6, 1.3, s < 0 ? -Math.PI / 2 : Math.PI / 2);
+    }
+    K.place("pirate/mast-ropes", 0, -13, 10.5) || cyl(K, 0.3, 0.35, 10.5, 0x6e4426, 0, 5.25, -13, 12);
+    K.place("pirate/flag-pirate-high", 0, -18, 5.2);
+    K.place("pirate/barrel", -6.2, 3, 1.1); K.place("pirate/barrel", -6.4, 4.2, 1.1, 1); K.place("pirate/crate", 6.4, 3.4, 1); K.place("pirate/crate-bottles", 6.2, -14, 1.1); K.place("pirate/chest", -5.8, -15, 1);
+    water(K, 240, 240, 0, -20, 0x2f7fb8);
+  } },
+  // a street market: stalls with awnings and parasols, carts, fruit and vegetables piled up, shops behind
+  market: { ground: 0xc9b9a0, build(K) {
+    const night = isNight(K), stalls = ["fantasy_town/stall", "fantasy_town/stall-green", "fantasy_town/stall-red"];
+    const food = ["apple", "banana", "orange", "watermelon", "pumpkin", "cabbage", "grapes", "tomato", "carrot", "pineapple"];
+    for (const s of [-1, 1]) for (let k = 0; k < 3; k++) {
+      const x = s * (9.6 + (k % 2) * 0.6), z = -1 - k * 5, rot = s < 0 ? Math.PI / 2 : -Math.PI / 2;
+      if (!K.placeFit(stalls[(k + (s > 0 ? 1 : 0)) % 3], x, z, 3.4, rot)) stall(K, x, z, rot, 0xd8343c, 0xf4f4f4);
+      box(K, 1.6, 0.8, 1.2, 0x8a5a32, x - s * 1.6, 0.4, z + 1.6);
+      for (let f = 0; f < 4; f++) K.place("food/" + food[(k * 3 + f + (s > 0 ? 5 : 0)) % food.length], x - s * 1.6 + (f % 2 - 0.5) * 0.6, z + 1.4 + Math.floor(f / 2) * 0.4, 0.32, K.R() * 6, 0.8);
+    }
+    K.placeFit("fantasy_town/cart", -4.5, -9, 2.6, 0.4); K.placeFit("fantasy_town/cart-high", 5, -10, 2.8, -0.3);
+    K.place("city_commercial/detail-parasol-a", -3, -12, 3.2); K.place("city_commercial/detail-parasol-b", 3.4, -13, 3.2);
+    for (let k = 0; k < 7; k++) tower(K, "city_commercial/building-" + "abcdh"[k % 5], -21 + k * 7, -19, 9 + K.R() * 3, 0, [0xe6d3c3, 0xd9c7b0, 0xb9c4d0][k % 3], night);
+    stringLights(K, -9, 9, 4.6, -6);
+  } },
+  // inside a shopping mall: a bright hall, shop fronts along the back, an upper floor, benches, plants and lamps
+  mall: { indoor: true, build(K) {
+    plane(K, 44, 34, 0xe8e4dc, 0, 0, -2, 0.35);
+    for (let k = 0; k < 10; k++) plane(K, 44, 0.04, 0xd0cac0, 0, 0.003, -18 + k * 3.4);
+    const back = new THREE.Mesh(new THREE.PlaneGeometry(44, 16), K.mat(0xf2efe8, 0.9)); back.position.set(0, 8, -14); K.scene.add(back);
+    for (const s of [-1, 1]) { const side = new THREE.Mesh(new THREE.PlaneGeometry(34, 16), K.mat(0xf2efe8, 0.9)); side.position.set(s * 16, 8, 1); side.rotation.y = -s * Math.PI / 2; K.scene.add(side); }
+    const shops = ["a", "b", "d", "g", "h"].map(k => "city_commercial/building-" + k);
+    for (let k = 0; k < 5; k++) { const x = -12 + k * 6; if (!K.place(shops[k], x, -11.5, 6, 0)) box(K, 5, 4, 2, [0xd8343c, 0x2f6fd0, 0xf2c12e, 0x3f9a3a, 0xb57bff][k], x, 2, -12.5); }
+    box(K, 44, 0.4, 3, 0xdedad2, 0, 7.6, -8.5);
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(44, 1, 0.06), new THREE.MeshStandardMaterial({ color: 0xbfe0f5, transparent: true, opacity: 0.35, roughness: 0.1 })); rail.position.set(0, 8.3, -7); K.scene.add(rail);
+    for (let k = -3; k <= 3; k++) { const l = new THREE.Mesh(new THREE.PlaneGeometry(3, 1), glow(0xfff6e0)); l.rotation.x = Math.PI / 2; l.position.set(k * 6, 15.8, -3); K.scene.add(l); }
+    for (const s of [-1, 1]) {
+      K.place("furniture/benchCushion", s * 9, 0.5, 1, s < 0 ? Math.PI / 2 : -Math.PI / 2) || box(K, 2, 0.5, 0.7, 0x8a6a4a, s * 9, 0.25, 0.5);
+      K.place("furniture/pottedPlant", s * 8.2, -4.5, 1.6); K.place("furniture/plantSmall1", s * 9.6, 3.5, 1); K.place("furniture/lampSquareFloor", s * 10.5, -2, 2.6);
+    }
+    K.place("fantasy_town/fountain-round-detail", 0, -6.5, 0.9);
+    const lamp = new THREE.PointLight(0xfff2dc, 2.2, 40); lamp.position.set(0, 12, 0); K.scene.add(lamp);
+  } },
+  // a castle town: the castle with its towers and gate at the back, houses, a fountain, carts, banners and lamps
+  castle_town: { ground: 0x9a9a7a, build(K) {
+    const night = isNight(K);
+    for (const s of [-1, 1]) { if (K.place("castle/tower-square", s * 9, -22, 9)) K.place("castle/tower-square-roof", s * 9, -22, 6, 0, 9); else cyl(K, 2, 2.2, 10, 0x9a9a98, s * 9, 5, -22, 12); K.place("castle/flag-banner-long", s * 9 - s * 2.2, -20.4, 7, 0, 3); }
+    if (K.place("castle/tower-hexagon-base", 0, -28, 10)) K.place("castle/tower-hexagon-roof", 0, -28, 6, 0, 10);
+    for (let k = -3; k <= 3; k++) if (k) K.place("castle/wall", k * 2.6, -22, 5, 0) || box(K, 2.6, 5, 1, 0x9a9a98, k * 2.6, 2.5, -22);
+    K.place("castle/gate", 0, -22, 5.5);
+    for (const s of [-1, 1]) for (let k = 0; k < 2; k++) K.house(s * 13, -4 - k * 8, s < 0 ? Math.PI / 2 : -Math.PI / 2, [0xf3e2c4, 0xe8d0b0][k], [0xb5532b, 0x6a4a8a][k]);
+    K.place("fantasy_town/fountain-round-detail", 0, -9, 1.1);
+    K.placeFit("fantasy_town/cart", -6, -13, 2.6, 0.6); K.placeFit("fantasy_town/stall-red", 8.5, -13, 3.4, -Math.PI / 2);
+    for (const s of [-1, 1]) for (let k = 0; k < 2; k++) { K.place("fantasy_town/lantern", s * 7.4, -2 - k * 7, 3.2); if (night) halo(K, s * 7.4, 3, -2 - k * 7, 1.6, 0xffb84a, 0.8); }
+    for (const s of [-1, 1]) K.place("fantasy_town/banner-red", s * 10.6, -6, 2.6, s < 0 ? Math.PI / 2 : -Math.PI / 2, 2);
+  } },
+  // a pirate cove: a sandy shore, a pirate ship at anchor, a wooden dock, palms, a treasure chest and barrels
+  pirate_cove: { ground: 0xf0d9a0, build(K) {
+    water(K, 240, 70, 0, -46, 0x2a9fd0);
+    K.place("pirate/ship-pirate-large", 9, -30, 14, -0.5);
+    if (K.place("pirate/structure-platform-dock", -8, -10, 1.3)) K.place("pirate/structure-platform-dock", -8, -14.5, 1.3);
+    K.place("pirate/boat-row-small", -3, -15, 1.1, 0.8); K.place("pirate/flag-pirate", -9.5, -9, 4);
+    for (const [x, z, r] of [[-10, -3, 0], [11, -5, 1.4], [-13, 2, 2.2], [14, 1.5, 3.3]]) K.place(K.R() < 0.5 ? "pirate/palm-detailed-bend" : "pirate/palm-detailed-straight", x, z, 6.5, r) || K.tree(x, z, 1.2, [0x3f8a34], false);
+    K.place("pirate/chest", 8.5, 2.6, 1.0, -0.5); K.place("pirate/barrel", -8.4, 3.2, 1.1); K.place("pirate/rocks-sand-a", -17, -10, 4, 0.7);
+  } },
+};
+Object.assign(KITS, LIB_KITS);
+
 // ---------------------------------------------------------------- every kit gets the beauty pass and its culture and era
-const URBAN = new Set(["city_street", "bazaar", "bus_stop", "highway", "rooftop", "station", "mela"]);
+const URBAN = new Set(["city_street", "bazaar", "bus_stop", "highway", "rooftop", "station", "mela", "downtown", "market", "airport"]);
 const NATURE = new Set(["temple", "ruins", "river", "lake", "garden", "playground", "field", "mountain", "waterfall", "jungle", "castle", "palace"]);
 for (const [name, kit] of Object.entries(KITS)) {
   if (kit._dressed) continue;
@@ -650,7 +805,7 @@ for (const [name, kit] of Object.entries(KITS)) {
     if (kit.indoor || ["planet", "underwater"].includes(name)) return;
     const cult = K.w.culture || "indian", era = K.w.era || "modern";
     // depth: varied ground, soft bushes to the sides in front, a far horizon behind
-    groundPatches(K, 14, [kit.ground ? new THREE.Color(kit.ground).offsetHSL(0, 0, -0.05).getHex() : 0x5f9f40, kit.ground ? new THREE.Color(kit.ground).offsetHSL(0, 0, 0.04).getHex() : 0x7fbf50]);
+    if (!["future_city", "sky_world", "ship_deck"].includes(name)) groundPatches(K, 14, [kit.ground ? new THREE.Color(kit.ground).offsetHSL(0, 0, -0.05).getHex() : 0x5f9f40, kit.ground ? new THREE.Color(kit.ground).offsetHSL(0, 0, 0.04).getHex() : 0x7fbf50]);
     if (NATURE.has(name)) { for (const s of [-1, 1]) bush(K, s * (8.5 + K.R() * 2), 3.5 + K.R() * 2, 0.9 + K.R() * 0.4); farHills(K, isNight(K) ? 0x2a3a3a : 0x8fae6a); }
     if (URBAN.has(name) && !["rooftop", "bus_stop"].includes(name)) skyline(K, isNight(K) ? 0x2a3048 : 0x8a93a6);
     // culture: what a street there looks like

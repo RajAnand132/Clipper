@@ -1,7 +1,8 @@
 # Engineering Plan 10 — Episode Production Progress (what is happening, how long it takes)
 
 > **Plan ID**: `PLAN-10`
-> **Status**: **Built, in testing** (live test by the owner pending)
+> **Status**: **Completed** (live-verified + extended with chunked 3D resume & cleanup)
+> **Roadmap**: cancel, time-left memory and the queue in Step 4 (see [00_ROADMAP.md](00_ROADMAP.md)).
 > **Builds on**: Plan 08 (production engine), Plan 09 (3D renderer)
 > **Modules**: `studio/progress.py` (new), `studio/production.py`, `studio/series.py`, `studio/concat.py`,
 > `studio/soundtrack.py`, `studio/memory.py`, `studio/server.py`, `web/index.html`, `tests/test_progress.py`
@@ -96,3 +97,16 @@ finished card and toast, no page errors.
 - Cancel button (stop a production cleanly).
 - Per-format speed memory (Horror vs Kids) once there are enough runs.
 - Queue view when several episodes are approved one after another.
+
+---
+
+## 7. Audit vs. Codebase Reality
+
+- **Completed**: Full `studio/progress.py` tracker, live browser UI, `VoiceServiceError` safe-stop, per-scene `voice.json` + `scene.json` caching, 150-frame chunked 3D resume in `anim3d/worker.py`, and `cleanup_episode_intermediates()` in `production.py`.
+- **Pending**: Items in Section 6 (Cancel button, per-format ETA memory, multi-episode queue view).
+
+## Local Enhancement Scope (Full Animated Series)
+
+1. **Clean Cancel & Checkpoint Preservation**: Add a Cancel button in the Production panel that stops FFmpeg/Chrome workers cleanly while keeping completed scenes and 150-frame 3D chunks intact for instant resume.
+2. **Per-`(format, look, height)` ETA Calibration**: Record `(format, render_style, height)` render speeds in `render_speed.json` so ETA predictions stay accurate across `toon` vs `real` and 720p vs 1080p episodes.
+3. **Overnight Season Batch Queue UI**: Queue multiple approved episodes sequentially with per-episode status, disk-space check, and automatic intermediate cleanup.

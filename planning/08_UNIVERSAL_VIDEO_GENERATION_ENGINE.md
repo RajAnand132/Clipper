@@ -1,7 +1,8 @@
 # Engineering Plan 08 — Universal AI Video Generation Engine (any genre, 2D / 3D / photoreal)
 
 > **Plan ID**: `PLAN-08`
-> **Status**: **In Development** (Phase A built and tested; B–D are the roadmap)
+> **Status**: **In Development** (Phase A complete + `anim3d/`, `sfx.py`, `progress.py`, `concepts.py` extras built; Phases B–D pending)
+> **Roadmap**: the GPU encoder in Step 4; the shorts flywheel in Step 7; providers and one-off videos independent (section 3) (see [00_ROADMAP.md](00_ROADMAP.md)).
 > **Builds on**: Plan 05 (episodic 3D engine), Plan 06 (series memory), Plan 07 (Hindi voice)
 > **Modules**: `studio/formats.py` (new), `studio/providers.py` (new), `studio/production.py` (new),
 > `studio/soundtrack.py` (new), `studio/tts.py`, `studio/storyteller.py`, `studio/series.py`, `studio/memory.py`,
@@ -162,3 +163,16 @@ dialogue (sidechain) and normalises to **−14 LUFS**.
   kids episode (master 1920×1080 with sound, 9:16 short, scene cache).
 - Live check (done 2026-11-27): a two-scene horror episode through `POST /api/series/{id}/episodes/1/approve`
   with real edge-tts voices and Pollinations pictures produced the master and the short.
+
+---
+
+## 6. Audit vs. Codebase Reality
+
+- **Implemented**: `formats.py` (22 formats), `providers.py`, `production.py`, `soundtrack.py`, `music.py`, `tts.py`, plus `anim3d/`, `sfx.py`, `progress.py`, and `concepts.py`.
+- **Pending**: One-off video UI, Format switcher UI on existing series, Script Editor v2 (`lines[]`/`shots[]`), Settings $\to$ AI Studio tab, ComfyUI `workflows/*.json` + IP-Adapter, T1/T2 video providers, 3–5 shorts flywheel, and GPU encoder in `production.py`.
+
+## Local Enhancement Scope (Full Animated Series)
+
+1. **Complete Phase B Script Editor v2 & Local Provider Diagnostics**: Expose `lines[]`/`shots[]` editing and a local health check panel in Settings $\to$ AI Studio verifying `Ollama`, `Kokoro`, `ComfyUI`, and `Chrome/WebGL` readiness.
+2. **Local ComfyUI Workflow Templates (`workflows/*.json`)**: Ship lightweight 2D/3D style-lock workflows with Character Vault IP-Adapter references for series that opt into T1/T2 image/still-to-motion shots.
+3. **Hardware GPU Encoder & Multi-Scene `xfade`**: Wire unified GPU encoding and smooth `xfade` scene transitions into `production.py` for episodes with 5+ scenes.

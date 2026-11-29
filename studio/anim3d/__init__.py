@@ -59,10 +59,55 @@ def render_scene_clip(sc: dict, series: dict, fmt: dict, lang: str, spans: list,
     try:
         with worker.Browser() as b:
             ok = b.render(spec, out_mp4, progress=tick)
+        if ok and spec.get("motions"):   # how often each learned or recorded movement is used (Movements page)
+            try:
+                from studio.anim3d import motions
+                motions.used([a["name"] for a in spec.get("actions") or [] if a.get("type") == "motion"])
+            except Exception as e:  # noqa: BLE001
+                log.warning("counting the movements used failed: %s", e)
         return spec if ok else None
     except Exception as e:  # noqa: BLE001
         log.warning("3D render of scene %s failed: %s", idx, e)
         return None
+
+
+def motion_preview(name: str, fmt: dict, out_gif: Path, browser=None) -> bool:
+    """A small looping picture (GIF) of a plain character doing a learned or recorded movement, for the Movements
+    page. Made only when someone presses Preview, then kept. `browser`: an open worker.Browser to use."""
+    from PIL import Image
+    import io
+    from studio.anim3d import motions
+    n = motions.canon(name)
+    rec = motions.all_motions().get(n) or motions.library().get(n)
+    if not rec:
+        return False
+    secs = float(rec.get("seconds") or 2.0)
+    d = characters.design_for({"name": "Meera", "species": "Kid", "visual_anchor": "a cheerful girl"}, fmt)
+    spec = {"w": 240, "h": 240, "fps": 12, "duration": secs + 0.8, "seed": 5, "fov": 40, "finish": False,
+            "render_style": fmt.get("render_style", "cinematic"), "world": {"preset": "forest_green", "mood": "day"},
+            "cast": [{"id": "c", "name": "Meera", "design": d, "x": 0, "z": 0, "yaw": 0}],
+            "lines": [], "words": [], "emotions": [], "motions": {n: rec},
+            "actions": [{"who": "c", "type": "motion", "name": n, "t0": 0.2, "t1": round(0.2 + secs, 2)}],
+            "shots": [{"kind": "medium", "target": "c", "t0": 0, "t1": secs + 1}]}
+    frames = max(8, min(14, int(secs * 4)))
+    times = [round(0.2 + secs * k / frames, 3) for k in range(frames)]
+    try:
+        if browser is None:
+            with worker.Browser() as b:
+                pics = b.snapshots(spec, times)
+        else:
+            pics = browser.snapshots(spec, times)
+        imgs = [Image.open(io.BytesIO(p)).convert("RGB").quantize(colors=96, dither=Image.Dither.NONE) for p in pics]
+        if not imgs:
+            return False
+        out_gif.parent.mkdir(parents=True, exist_ok=True)
+        part = out_gif.with_name(out_gif.name + ".part.gif")
+        imgs[0].save(part, save_all=True, append_images=imgs[1:], duration=int(secs * 1000 / frames), loop=0)
+        part.replace(out_gif)
+        return True
+    except Exception as e:  # noqa: BLE001
+        log.warning("preview of the movement %s failed: %s", n, e)
+        return False
 
 
 def portrait(character: dict, fmt: dict, out_jpg: Path) -> bool:

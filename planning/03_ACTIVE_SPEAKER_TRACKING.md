@@ -1,7 +1,8 @@
 # Engineering Plan 03 — Active Speaker Tracking (Pan & Scan)
 
 > **Plan ID**: `PLAN-03`  
-> **Status**: **Draft (Under Review)**  
+> **Status**: **In Development (Shot-Based Implementation Built)**  
+> **Roadmap**: independent (section 3): following whoever speaks, clipping side (see [00_ROADMAP.md](00_ROADMAP.md)).
 > **Target Modules**: [`studio/facecam.py`](file:///E:/YouTube/Automation/Clipper/studio/facecam.py), [`studio/render.py`](file:///E:/YouTube/Automation/Clipper/studio/render.py)  
 > **Estimated Effort**: 5 Days  
 
@@ -57,3 +58,16 @@ Where:
 - [ ] **Step 2**: Implement `track_active_speakers()` in `studio/facecam.py` returning an array of $(t, x_{\text{crop}})$ keyframes.
 - [ ] **Step 3**: Compile trajectory into an FFmpeg `crop` filter expression (`crop=w=ih*9/16:h=ih:x='...':y=0`).
 - [ ] **Step 4**: Add UI toggle `[x] Active Speaker Tracking (Pan & Scan)` to Job creation options.
+
+---
+
+## 5. Audit vs. Codebase Reality
+
+- **Implemented**: YuNet ONNX model at `studio/models/face_detection_yunet_2023mar.onnx`, multi-speaker shot framing in `studio/split.py` (`full` / `split` / `fit` + `_alive()`), wired into `render.py` (`layout == "podcast"`) and `templates.py` (`b-podcast`), plus `facecam.py`.
+- **Pending**: Audio VAD + Mouth Aspect Ratio ($MAR$) active-speaker selection, continuous EMA crop panning, and standalone job toggle.
+
+## Local Enhancement Scope (Full Animated Series)
+
+1. **Zero-Cost 16:9 $\to$ 9:16 Character Panning**: In `make_short()`, pan the 9:16 crop window directly to the speaking 3D character using `director.py` speaker `spans` and `spec3d` character X-coordinates (no extra face-detection pass needed on animated episodes).
+2. **Audio VAD + $MAR$ for 2-Person Wide Shots**: Add Mouth Aspect Ratio + audio energy correlation in `split.py` to handle wide two-character shots cleanly.
+3. **Smooth EMA Crop Panning on Stills**: Apply EMA horizontal panning between alternating speakers on `ken_burns` / `virtual_framing` scenes.

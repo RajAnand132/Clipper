@@ -50,6 +50,11 @@ DIR_OUT = re.compile(r"चला जाता|चली जाती|चले �
                      r"\bleaves?\b|walks? (?:off|away|out)|exits?|runs? (?:off|away|out)", re.I)
 
 
+# the script's acting moves (studio/anim3d/acting.py), as the stage-direction words they stand for
+ACT_WORDS = {"come_closer": "पास आकर", "walk_to": "पास आकर", "hug": "गले लगते हुए", "touch": "कंधे पर हाथ रखते हुए",
+             "step_back": "पीछे हटते हुए", "pace": "टहलते हुए", "walk_out": "चला जाता है", "walk_in": "अंदर आते हुए"}
+
+
 def directions(text: str) -> str:
     """Only the stage directions of a line: what is in (...), [...] or *...*."""
     return " ".join("".join(m) for m in STAGE.findall(text or ""))
@@ -158,6 +163,13 @@ def plan(cast: list[dict], lines: list[dict], total: float, world: dict, seed: i
             first_line[l["who"]] = l["s"]
 
     def walk_in(c, t_end=None, t0=None):
+        if c.get("enter_from"):   # in through a door or gate (director._with_things_moves)
+            dx, dz = c["enter_from"]
+            seg = _walk_in(c, [(dx, dz - 0.8), (dx, dz + 0.6), (c["x"], c["z"])], t_end, t0)
+            c["walk"].append(seg)
+            c["show"] = seg["t0"]
+            c["route"] = "door"
+            return
         routes = _routes(c, cast, kind, preset)
         name, route, _ = rng.choices(routes, weights=[r[2] for r in routes])[0]
         seg = _walk_in(c, route, t_end, t0)
@@ -180,6 +192,10 @@ def plan(cast: list[dict], lines: list[dict], total: float, world: dict, seed: i
         w = l["who"]
         if w in by_id and l["s"] == first_line.get(w) and len(cast) > 1 and (DIR_IN.search(d) or (DIR_NEAR.search(d) and l["s"] >= 3)):
             arrivals[w] = l["s"]
+    for l in lines:   # the script's own acting (studio/anim3d/acting.py): "walk_in" at a word
+        for m in l.get("moves") or []:
+            if m.get("act") == "walk_in" and m.get("who") in by_id and len(cast) > 1 and m["who"] not in arrivals:
+                arrivals[m["who"]] = max(1.0, float(m.get("t", l["s"])))
 
     # 1. walking in at the start: the first scene of an episode, and about a third of the others
     first_talker = next((l["who"] for l in lines if l["who"]), cast[0]["id"])
@@ -197,6 +213,9 @@ def plan(cast: list[dict], lines: list[dict], total: float, world: dict, seed: i
 
     # 2. arriving later: whoever the script brings in, or now and then someone just before their first line
     for cid, at in arrivals.items():
+        if by_id[cid].get("enter_from"):   # through a door: it opens at the word, then they step through
+            walk_in(by_id[cid], t0=at + 0.6)
+            continue
         walk_in(by_id[cid], t_end=at + 0.8)   # still walking up as they start to speak
     if len(cast) > 1 and not arrivals:
         late = [c for c in cast if c["id"] not in walkers and first_line.get(c["id"], 0) >= max(5.0, total * 0.3)]
@@ -264,6 +283,13 @@ def plan(cast: list[dict], lines: list[dict], total: float, world: dict, seed: i
             return False
         h = spot(c, t0)
         s = -1 if h[0] <= 0 else 1
+        if c.get("exit_to"):   # out through a door or gate: through it, and gone behind it
+            dx, dz = c["exit_to"]
+            pts = [h, [dx, round(dz + 0.6, 2)], [dx, round(dz - 0.9, 2)]]
+            d = _len(pts) / SPEED
+            c["walk"].append({"t0": round(t0, 2), "t1": round(t0 + d, 2), "pts": [[round(p[0], 2), round(p[1], 2)] for p in pts], "kind": "out"})
+            c["hide"] = round(t0 + d, 2)
+            return True
         if kind == "aisle":
             pts = [h, [round(h[0] * 0.3, 2), -3.2], [0.0, -9.9]]
         elif kind == "bus":
@@ -287,29 +313,40 @@ def plan(cast: list[dict], lines: list[dict], total: float, world: dict, seed: i
     def toward_of(c, o, t):
         return 1 if spot(o, t)[0] > spot(c, t)[0] else -1
 
-    # 3. what the stage directions say, first, so nothing else gets in their way
-    directed: set[int] = set()
+    # 3. what the stage directions and the script's acting say, first, so nothing else gets in their way.
+    # An order: (line index, who moves, the direction's words, who it is towards, when, may leave now)
+    orders = []
+    spots = []   # (who, when, where to, how fast): walking to a thing
     for i, l in enumerate(lines):
         who, d = l["who"], dirs[i]
-        if not d:
-            continue
-        if who not in by_id:
-            c = named(d, None)
-            if not c or not present(c["id"], l["s"]):
+        if d:
+            if who not in by_id:
+                c = named(d, None)
+                if c and present(c["id"], l["s"]):
+                    orders.append((i, c, d, named(d, c), l["s"], last_line.get(c["id"], -1) <= l["s"]))
+            elif not (who in arrivals and l["s"] == arrivals[who]):
+                orders.append((i, by_id[who], d, named(d, by_id[who]), l["s"], last_line.get(who) == l["s"]))
+        for m in l.get("moves") or []:   # explicit acting from the script: any character, at its word
+            c = by_id.get(m.get("who"))
+            if c and m.get("act") == "to_point" and m.get("to"):   # to where a thing stands (director._with_things_moves)
+                spots.append((c, float(m.get("t", l["s"])), tuple(m["to"]), m.get("speed") or STEP_SPEED))
                 continue
-        else:
-            if who in arrivals and l["s"] == arrivals[who]:
-                continue
-            c = by_id[who]
-        t = l["s"]
-        dur = l["e"] - l["s"]
+            words = ACT_WORDS.get(m.get("act"))
+            if c and words and present(c["id"], float(m.get("t", l["s"]))):
+                t = float(m.get("t", l["s"]))
+                orders.append((i, c, words, by_id.get(m.get("near")), t, last_line.get(c["id"], -1) <= t))
+    directed: set[int] = set()
+    for i, c, d, named_near, t, may_leave in sorted(orders, key=lambda o: o[4]):
+        l = lines[i]
+        who = c["id"]
+        dur = max(0.5, l["e"] - t)
         others = [o for o in cast if o is not c and present(o["id"], t)]
-        near = named(d, c) or (min(others, key=lambda o: math.dist(spot(o, t), spot(c, t))) if others else None)
+        near = named_near or (min(others, key=lambda o: math.dist(spot(o, t), spot(c, t))) if others else None)
         if near and not present(near["id"], t):
             near = None
         here = spot(c, t)
         ok = False
-        if DIR_OUT.search(d) and last_line.get(who) == l["s"] and len(cast) > 1:
+        if DIR_OUT.search(d) and may_leave and len(cast) > 1:
             ok = leave(c, t + 0.3)
         elif DIR_TOUCH.search(d) and near:   # petting, a hug, a hand on the shoulder: right up to them
             tw, there = toward_of(c, near, t), spot(near, t)
@@ -331,6 +368,10 @@ def plan(cast: list[dict], lines: list[dict], total: float, world: dict, seed: i
             ok = go(c, t + 0.2, (here[0] + out * 1.1, here[1] + 0.8), back_at=t + min(dur - 1.0, 3.0), speed=1.2)
         if ok:
             directed.add(i)
+
+    for c, t, to, speed in sorted(spots, key=lambda o: o[1]):   # walk over to the thing, and stay there
+        if present(c["id"], t):
+            go(c, t + 0.1, to, speed=speed) or go(c, t + 0.1, (spot(c, t)[0] + (to[0] - spot(c, t)[0]) * 0.6, to[1]), speed=speed)
 
     # 3a. then what the feeling of a line suggests, while talking and while listening
     for i, l in enumerate(lines):

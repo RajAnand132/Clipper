@@ -1,7 +1,8 @@
 # Engineering Plan 07 — Organic Hindi Language Models, Voiceover & Devanagari Typography
 
 > **Plan ID**: `PLAN-07`  
-> **Status**: **Approved (Language & Cultural Adaptation Blueprint)**  
+> **Status**: **Completed (Integrated Across Modules)**  
+> **Roadmap**: the Modak font and caption script choice in Step 6; Hindi speech recognition is independent (section 3) (see [00_ROADMAP.md](00_ROADMAP.md)).
 > **Target Modules**: `studio/hindi.py` (New), `studio/tts.py` (New), [`studio/roman.py`](file:///E:/YouTube/Automation/Clipper/studio/roman.py), [`studio/brain.py`](file:///E:/YouTube/Automation/Clipper/studio/brain.py), [`studio/render.py`](file:///E:/YouTube/Automation/Clipper/studio/render.py)  
 > **Estimated Effort**: 3 Days  
 
@@ -115,3 +116,16 @@ Creators can pick their subtitle script:
 - [ ] **Step 3**: Download and add `Modak-Regular.ttf` into `studio/fonts/` for bouncy Hindi cartoon typography.
 - [ ] **Step 4**: Add Hindi language selector to the web dashboard (`[x] Language: Hindi / Hinglish`).
 - [ ] **Step 5**: Test script generation and voice rendering on a 60-second Hindi cartoon teaser.
+
+---
+
+## 6. Audit vs. Codebase Reality
+
+- **Completed**: Colloquial Hindi/Hinglish prompts (`storyteller.py`, `brain.py`), Indian Neural Voices + `cast_voice()` (`tts.py`), Devanagari/Urdu subtitle rendering (`render.py`, `roman.py`), UI language selector, plus **Offline Kokoro Hindi TTS (`studio/kokoro.py`)** via `sherpa-onnx` with schwa-dropping `hindi_sounds()`.
+- **Pending**: `Modak-Regular.ttf` font file, Series Studio UI toggle for Devanagari vs. Hinglish subtitles, and Hindi ASR support in `fetch_model.py`.
+
+## Local Enhancement Scope (Full Animated Series)
+
+1. **Bundle `Modak-Regular.ttf` (OFL)**: Add `Modak-Regular.ttf` to `studio/fonts/` for bouncy Hindi cartoon typography in kids/comedy formats.
+2. **Series Studio Subtitle Script Toggle**: Expose a per-series `Devanagari` / `Hinglish` / `Both` subtitle script selector in Series Studio wired to `roman.py`.
+3. **Offline Kokoro + FFmpeg Vocal FX Presets**: Add zero-internet FFmpeg formant/EQ/reverb presets (`radio`, `cavern`, `robot`, `child`, `monster`) on top of local `kokoro.py` voices for distinct animated character timbres.

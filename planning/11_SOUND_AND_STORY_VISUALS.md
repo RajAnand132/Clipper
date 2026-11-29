@@ -2,6 +2,7 @@
 
 > **Plan ID**: `PLAN-11`
 > **Status**: **In Development**: P1 (theme music), P3 (sound effects) and P4 (story visuals) are built; P2 and P5 to do
+> **Roadmap**: real sound-effect packs (P2) in Step 6; cue chips and explainer cards (P5) with Step 8's preview (see [00_ROADMAP.md](00_ROADMAP.md)).
 > **Builds on**: Plan 08 (soundtrack, formats), Plan 09 (3D runtime and Director), Plan 10 (progress)
 > **Modules**: `studio/soundtrack.py`, `studio/sfx.py` (new), `studio/anim3d/director.py`, `studio/anim3d/props.py`
 > (new), `web/studio3d/runtime.js`, `web/studio3d/props/` (new), `studio/storyteller.py`, `studio/formats.py`,
@@ -234,3 +235,16 @@ word.
 1. Music source: free pack with automatic credits in the description (recommended), built-in synth only, or both?
 2. Comedy laugh track: on by default for Comedy, or off?
 3. Start with P1 (music) or P4 (story visuals)?
+
+---
+
+## 9. Audit vs. Codebase Reality
+
+- **Completed**: P1 (theme music via `studio/music.py` with 8 variations/mood), P3 (`studio/sfx.py`), P4 (`studio/anim3d/props.py` + `story.js`), `animals.py`, `kokoro.py`, `blocking.py`, `post.js`, **16 `PROP_MODELS`**, and **53 procedural props** with color/size modifiers.
+- **Pending**: P2 CC0 music/SFX pack manager and P5 UI cue chips / 3D explainer cards.
+
+## Local Enhancement Scope (Full Animated Series)
+
+1. **Local CC0 Audio Pack Manager**: Organize local `.wav`/`.ogg` packs under `data/music/` and `data/music/sfx/` with automatic CC-BY attribution generation for YouTube descriptions.
+2. **Editable `music` / `sfx` / `show` Cue Chips**: Surface inline cue chips in the Script Editor so creators can tweak sound effects and story-visual props before rendering.
+3. **3D Explainer `card` Billboard Prop**: Add a 3D floating/billboard `card` prop in `story.js` for showing titles, clues, scoreboard stats, or diagrams directly inside 3D scenes.

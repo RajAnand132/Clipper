@@ -1,7 +1,7 @@
 # Engineering Plan 05 — Autonomous 3D Episodic Series, Storyteller & Compilation Engine
 
 > **Plan ID**: `PLAN-05`  
-> **Status**: **Approved (Finalized Master Blueprint)**  
+> **Status**: **Completed (Superseded/Extended by Plans 08–14)**  
 > **Target Modules**: `studio/memory.py` (New), `studio/storyteller.py` (New), `studio/tts.py` (New), `studio/visuals.py` (New), `studio/concat.py` (New), [`studio/render.py`](file:///E:/YouTube/Automation/Clipper/studio/render.py), [`studio/server.py`](file:///E:/YouTube/Automation/Clipper/studio/server.py), [`web/index.html`](file:///E:/YouTube/Automation/Clipper/web/index.html)  
 > **Estimated Effort**: 7 Days  
 
@@ -351,6 +351,13 @@ To support long-form storytelling (3–10 minutes) rather than static 2-scene te
 
 ---
 
+## 6. Audit vs. Codebase Reality
+
+- **Completed**: All core modules (`studio/memory.py`, `studio/storyteller.py`, `studio/tts.py`, `studio/visuals.py`, `studio/concat.py`, `studio/series.py`), `/api/series/*` endpoints, AI Series Studio UI, and `#clipdlg` player.
+- **Extended Beyond Plan**: Evolved into the WebGL Three.js 3D engine (`studio/anim3d/`, `studio/studio3d/`), `studio/production.py`, `studio/formats.py`, `studio/soundtrack.py`, `studio/sfx.py`, Location/Prop Vaults, and `studio/progress.py`.
+
+---
+
 ## 6. Verification Protocol
 
 1. **TTS & Word Boundary Test**:
@@ -362,3 +369,9 @@ To support long-form storytelling (3–10 minutes) rather than static 2-scene te
    - Generate script $\to$ simulate user approval $\to$ confirm background render triggers cleanly.
 4. **End-to-End Multi-Scene Render**:
    - Render a 3-scene test episode; verify 3D camera parallax motion, audio sync, bouncing subtitles, and seamless `xfade` transitions into a finished 16:9 MP4.
+
+## Local Enhancement Scope (Full Animated Series)
+
+1. **Overnight Batch Season Queue**: Add a local queue that takes `Ep N`, `Ep N+1`, `Ep N+2` approved scripts and renders them sequentially overnight using `studio/progress.py` and `cleanup_episode_intermediates()` between episodes.
+2. **Local 16:9 Thumbnail Generator**: Automatically extract the peak-action frame from `anim3d/worker.py` and composite bold Hindi/English episode title text + character cutout via Pillow into `episode_XXX_thumb.jpg`.
+3. **Sidecar Subtitle Export**: Export clean `.srt` and `.ass` sidecar files alongside `master.mp4` for multi-language YouTube CC upload.

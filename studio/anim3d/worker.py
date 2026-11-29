@@ -71,6 +71,17 @@ class _Quiet(http.server.SimpleHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         super().end_headers()
 
+    def translate_path(self, path):
+        """/models/<pack>/<file> comes from the model library in the data folder (studio/anim3d/models.py), the
+        rest from web/studio3d. Nothing outside the library can be reached through /models/."""
+        clean = path.split("?", 1)[0].split("#", 1)[0]
+        if clean.startswith("/models/"):
+            from studio.anim3d import models
+            lib = models.LIB.resolve()
+            f = (lib / clean[len("/models/"):].replace("\\", "/")).resolve()
+            return str(f) if f.is_relative_to(lib) else str(lib / "_none_")
+        return super().translate_path(path)
+
 
 _server_lock = threading.Lock()
 _server: dict = {}
@@ -131,6 +142,10 @@ class Browser:
     def snapshot(self, spec: dict, t: float, out_jpg: Path) -> bool:
         return asyncio.run(self._snapshot(spec, t, out_jpg))
 
+    def snapshots(self, spec: dict, times: list) -> list[bytes]:
+        """Pictures (JPEG) of one scene at several times, set up once: for a movement's short preview."""
+        return asyncio.run(self._snapshots(spec, times))
+
     async def _session(self):
         import websockets
         ws = await websockets.connect(self.ws_url, max_size=400_000_000)
@@ -163,6 +178,7 @@ class Browser:
         return ws, ev
 
     async def _render(self, spec, out_mp4: Path, progress, timeout_per_frame) -> bool:
+        import hashlib
         ws, ev = await self._session()
         try:
             info = await ev("window.setup(" + json.dumps(spec, ensure_ascii=False) + ")", timeout=120)
@@ -170,24 +186,85 @@ class Browser:
             fps = int(spec.get("fps", 30))
             frames = max(1, int(round(float(spec["duration"]) * fps)))
             out_mp4.parent.mkdir(parents=True, exist_ok=True)
-            ff = subprocess.Popen(["ffmpeg", "-y", "-v", "error", "-f", "image2pipe", "-framerate", str(fps), "-i", "-",
-                                   "-vf", "scale=in_range=pc:out_range=tv,format=yuv420p", "-color_range", "tv",
-                                   "-c:v", "libx264", "-preset", "veryfast", "-crf", "17", "-pix_fmt", "yuv420p",
-                                   "-r", str(fps), str(out_mp4)],
-                                  stdin=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=NO_WINDOW)
+            chunk = 150
+
+            def encode_range(s0: int, s1: int, target: Path, t_start: float, done_before: int) -> None:
+                ff = subprocess.Popen(
+                    ["ffmpeg", "-y", "-v", "error", "-f", "image2pipe", "-framerate", str(fps), "-i", "-",
+                     "-vf", "scale=in_range=pc:out_range=tv,format=yuv420p", "-color_range", "tv",
+                     "-c:v", "libx264", "-preset", "veryfast", "-crf", "17", "-pix_fmt", "yuv420p",
+                     "-r", str(fps), str(target)],
+                    stdin=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=NO_WINDOW)
+                return ff
+
+            async def run_range(s0: int, s1: int, target: Path, t_start: float, done_before: int) -> bool:
+                ff = encode_range(s0, s1, target, t_start, done_before)
+                try:
+                    for i in range(s0, s1):
+                        url = await ev(f"window.renderAt({i / fps:.5f})", timeout=timeout_per_frame)
+                        ff.stdin.write(base64.b64decode(url.split(",", 1)[1]))
+                        if progress and (i % fps == 0 or i == s1 - 1):
+                            rendered_now = (i - s0 + 1)
+                            el = max(0.01, time.time() - t_start)
+                            left = el / rendered_now * (frames - i - 1)
+                            progress(i + 1, frames, left)
+                finally:
+                    ff.stdin.close()
+                    ff.wait(timeout=300)
+                return ff.returncode == 0 and target.is_file() and target.stat().st_size > 500
+
+            if frames <= chunk:
+                return await run_range(0, frames, out_mp4, time.time(), 0)
+
+            cdir = out_mp4.parent / f".{out_mp4.stem}_chunks"
+            spec_hash = hashlib.sha1(json.dumps(spec, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()[:16]
+            hfile = cdir / "spec.hash"
+            if cdir.is_dir() and (not hfile.is_file() or hfile.read_text(encoding="utf-8").strip() != spec_hash):
+                shutil.rmtree(cdir, ignore_errors=True)
+            cdir.mkdir(parents=True, exist_ok=True)
+            hfile.write_text(spec_hash, encoding="utf-8")
+
+            parts: list[Path] = []
             t0 = time.time()
-            try:
-                for i in range(frames):
-                    url = await ev(f"window.renderAt({i / fps:.5f})", timeout=timeout_per_frame)
-                    ff.stdin.write(base64.b64decode(url.split(",", 1)[1]))
-                    if progress and (i % fps == 0 or i == frames - 1):
-                        el = time.time() - t0
-                        left = el / (i + 1) * (frames - i - 1)
-                        progress(i + 1, frames, left)
-            finally:
-                ff.stdin.close()
-                ff.wait(timeout=300)
-            return out_mp4.is_file() and out_mp4.stat().st_size > 1000
+            ci = 0
+            for s0 in range(0, frames, chunk):
+                s1 = min(frames, s0 + chunk)
+                part = cdir / f"c_{ci:04d}.mp4"
+                tmp = cdir / f"c_{ci:04d}.tmp.mp4"
+                if part.is_file() and part.stat().st_size > 500:
+                    if progress:
+                        progress(s1, frames, 0.0)
+                    t0 = time.time()
+                else:
+                    ok = await run_range(s0, s1, tmp, t0, s0)
+                    if not ok:
+                        tmp.unlink(missing_ok=True)
+                        return False
+                    tmp.replace(part)
+                parts.append(part)
+                ci += 1
+
+            list_file = cdir / "concat.txt"
+            list_file.write_text("".join(f"file '{p.resolve().as_posix()}'\n" for p in parts), encoding="utf-8")
+            p = subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", str(list_file),
+                                "-c", "copy", str(out_mp4)],
+                               capture_output=True, text=True, creationflags=NO_WINDOW, timeout=180)
+            ok = p.returncode == 0 and out_mp4.is_file() and out_mp4.stat().st_size > 1000
+            if ok:
+                shutil.rmtree(cdir, ignore_errors=True)
+            return ok
+        finally:
+            await ws.close()
+
+    async def _snapshots(self, spec, times) -> list[bytes]:
+        ws, ev = await self._session()
+        try:
+            await ev("window.setup(" + json.dumps(spec, ensure_ascii=False) + ")", timeout=120)
+            out = []
+            for t in times:
+                url = await ev(f"window.renderAt({t})", timeout=60)
+                out.append(base64.b64decode(url.split(",", 1)[1]))
+            return out
         finally:
             await ws.close()
 

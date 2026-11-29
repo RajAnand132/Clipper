@@ -2,6 +2,7 @@
 
 > **Plan ID**: `PLAN-01`  
 > **Status**: **Completed (Implemented & Verified)**  
+> **Roadmap**: small caption extras are independent (section 3) (see [00_ROADMAP.md](00_ROADMAP.md)).
 > **Target Modules**: [`studio/templates.py`](file:///E:/YouTube/Automation/Clipper/studio/templates.py), [`studio/render.py`](file:///E:/YouTube/Automation/Clipper/studio/render.py), [`studio/brain.py`](file:///E:/YouTube/Automation/Clipper/studio/brain.py)  
 > **Estimated Effort**: 3 Days  
 
@@ -186,3 +187,16 @@ for line in lines:
 - [ ] **Step 3**: Add retention progress bar filter to `studio/render.py`.
 - [ ] **Step 4**: Test rendering on `data/users/u_local/style-sample.mp4` and verify visually.
 - [ ] **Step 5**: Commit changes to `develop` branch.
+
+---
+
+## 5. Audit vs. Codebase Reality
+
+- **Completed**: `b-hormozi`, `b-mrbeast`, `b-rapid` plus additional presets (`b-box`, `b-fill`, `b-word`, `b-minimal`, `b-full`, `b-podcast`, `b-cam`), custom user template CRUD + live browser style preview (`web/index.html`), Hinglish trigger keywords (`bhai`, `yaar`, `gajab`, `panga`, `jugaad`), and campaign logo/note overlays.
+- **Pending**: `b-mrbeast` `\frz-2` tilt, external `keywords.json`, blurred neon cam glow, and retention bar/hook cards on 16:9 scenes.
+
+## Local Enhancement Scope (Full Animated Series)
+
+1. **Speaker-Colored & Emotion-Driven ASS Subtitles**: Extend `_caption_look` in `studio/production.py` so each character in an animated series gets a consistent ASS primary/outline color and active-word highlight tint driven by scene mood/emotion.
+2. **Series-Branded Intro Slates & Chapter Markers**: Burn a local 3-second animated title card / "Previously On..." slate and FFmpeg chapter metadata into `master.mp4` using bundled fonts and local overlays.
+3. **Per-Series Keyword-to-Sticker Map**: Support a local per-series JSON map pairing Hinglish/English keywords with custom 2D character reaction stickers on 9:16 teaser shorts.

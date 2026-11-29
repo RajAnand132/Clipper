@@ -378,6 +378,70 @@ def register_location(series_id: str, loc: dict) -> dict | None:
     return rec
 
 
+def save_location_design(series_id: str, name: str, design: dict) -> dict | None:
+    """Keep the design of a new kind of place (one no set kit fits: studio/anim3d/places.py): its base set and the
+    things that dress it. The place is remembered first if it is new; a set the owner fixed is kept."""
+    loc = register_location(series_id, {"name": name, "kit": design.get("base", "")})
+    series = get_series(series_id)
+    if not loc or not series:
+        return None
+    for rec in series.get("locations", []) or []:
+        if rec.get("id") == loc.get("id"):
+            rec["design"] = design
+            if not rec.get("edited"):
+                rec["kit"] = design.get("base", rec.get("kit", ""))
+            _save_json(SERIES_DIR / series_id / "series.json", series)
+            return rec
+    return None
+
+
+def save_prop(series_id: str, prop: dict) -> dict | None:
+    """Add a thing to the series' Prop Vault, or update the one with the same id (studio/anim3d/props.py)."""
+    series = get_series(series_id)
+    if not series or not prop.get("id"):
+        return None
+    props = series.setdefault("props", [])
+    for i, p in enumerate(props):
+        if p.get("id") == prop["id"]:
+            props[i] = {**p, **prop}
+            break
+    else:
+        props.append(dict(prop, created_at=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())))
+    _save_json(SERIES_DIR / series_id / "series.json", series)
+    return prop
+
+
+def delete_prop(series_id: str, prop_id: str) -> bool:
+    series = get_series(series_id)
+    if not series:
+        return False
+    before = len(series.get("props") or [])
+    series["props"] = [p for p in series.get("props") or [] if p.get("id") != prop_id]
+    if len(series["props"]) == before:
+        return False
+    _save_json(SERIES_DIR / series_id / "series.json", series)
+    return True
+
+
+def delete_location(series_id: str, loc_id: str) -> bool:
+    """Remove a place from the series' Location Vault, with its pictures. Episodes already made keep their look;
+    a scene that names the place later simply makes it again."""
+    series = get_series(series_id)
+    if not series:
+        return False
+    locs = series.get("locations", []) or []
+    keep = [x for x in locs if x.get("id") != loc_id]
+    if len(keep) == len(locs):
+        return False
+    series["locations"] = keep
+    _save_json(SERIES_DIR / series_id / "series.json", series)
+    pics = SERIES_DIR / series_id / "locations"
+    if pics.is_dir():
+        for f in pics.glob(f"{loc_id}_*.jpg"):
+            f.unlink(missing_ok=True)
+    return True
+
+
 def update_location(series_id: str, loc_id: str, updates: dict) -> dict | None:
     """Rename a place, change its set, era or culture, or give it a new layout."""
     series = get_series(series_id)

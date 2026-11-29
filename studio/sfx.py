@@ -662,9 +662,9 @@ def screen_sfx(spec: dict | None) -> list[tuple[float, str, float]]:
 
 
 # ---------------------------------------------------------------- the background sound of a place
-WATER = {"river", "ghat", "lake", "beach", "waterfall"}
-CROWD = {"bazaar", "mela", "station", "stadium", "cafe"}
-ROAD = {"city_street", "highway", "bus_stop"}
+WATER = {"river", "ghat", "lake", "beach", "waterfall", "ship_deck", "pirate_cove"}
+CROWD = {"bazaar", "mela", "station", "stadium", "cafe", "market", "mall", "airport", "castle_town"}
+ROAD = {"city_street", "highway", "bus_stop", "downtown", "future_city"}
 NATURE = {"forest_green", "forest_autumn", "jungle", "garden", "village", "farm", "field", "playground", "mountain",
           "temple", "ruins", "palace", "haveli"}
 
@@ -702,7 +702,7 @@ def scene_beds(world: dict | None, fallback: str = "") -> list[tuple[str, float,
         beds.append(("crowd", 0.55 if night else 0.75, indoor))
     elif kit in ROAD:
         beds.append(("traffic", 0.6, False))
-    elif kit in ("cave", "haunted_house", "graveyard", "castle", "desert"):
+    elif kit in ("cave", "haunted_house", "graveyard", "castle", "desert", "sky_world"):
         beds.append(("wind", 0.35, False))
     elif not indoor and weather not in ("rain", "storm"):
         if night:

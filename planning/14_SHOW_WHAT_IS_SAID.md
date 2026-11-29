@@ -1,8 +1,8 @@
 # Engineering Plan 14 — Show What Is Said, and Make Scenes Feel Real
 
 > **Plan ID**: `PLAN-14`
-> **Status**: **Stage 1 built** (29 November); models downloaded (16 Kenney CC0 packs, 1,889 models, 68 MB, in
-> `data/assets/models/_zips`); Stage 2 next
+> **Status**: **In Development (Stages 1–5 and 5b built; Stage 4 UI polish & Stages 6–7 pending)**
+> **Roadmap**: Stage 6 is Step 1, Stage 7 is Step 3, the Stage 4 leftovers are in Step 5 (see [00_ROADMAP.md](00_ROADMAP.md)).
 > **Builds on**: story visuals (plan 11), sets (plan 12), the 3D engine (plan 09), the blocking planner
 > (`studio/anim3d/blocking.py`)
 > **Modules**: `studio/anim3d/story.py`, `studio/anim3d/director.py`, `studio/anim3d/blocking.py`,
@@ -312,7 +312,25 @@ How it was done:
 8. **The look:** a per-series choice, **Real** (the film finish) or **Toon**, with Real as the default for new
    series.
 
-### Stage 2 — The model library (about 3 days)
+### Stage 2 — The model library (about 3 days) — **built**
+
+How it was done:
+- **The library:** `studio/anim3d/models.py` unpacks the 16 Kenney CC0 packs (1,889 models, 52 MB) into
+  `data/assets/models/lib`. It writes `models.json`, with each model's pack, file, size and words. Run it with
+  `python -m studio.anim3d.models`. The render helper serves the files at `/models/…`, and only from the library.
+- **Loading:** `web/studio3d/models.js` uses Three.js's GLTFLoader (r160, vendored in `vendor/addons`). It loads
+  the models a scene needs before the place is built (the director lists them in `spec.models`). Models marked
+  "unlit" get normal lighting, with their colours read correctly.
+- **Nature:** outdoor places get real trees (green, autumn, dark, pine, palm), grey stones, grass, flowers, bushes
+  and mushrooms. These are painted in the place's own colours (`paint`), and snowy pines keep their snow.
+- **Story things:** 16 things are real models when named: banana, apple, coconut, cake, egg, honey, ice cream,
+  box, gift, treasure chest, coin, key, jewel, car, boat and ghost. A colour said for one replaces its texture.
+- **New places (in `sets.js`, `LIB_KITS`):** downtown, future_city, sky_world, airport (with a built aeroplane),
+  ship_deck, market, mall, castle_town and pirate_cove. Each has its words in English and Hindi, a camera focus,
+  its sounds, and shapes to fall back on.
+- **Without the library**, every place is built from shapes exactly as before.
+
+The plan as written before the build:
 1. **Unpack the downloaded packs** (Kenney, CC0) into a library in the data folder, with a list of every model:
    name, kind (tree, building, vehicle, furniture, food...), size and tags in English and Hindi.
 2. **The 3D engine loads real models** (the GLTF loader for the vendored Three.js r160). Anything without a model
@@ -327,14 +345,72 @@ How it was done:
    - an office tower;
    - a castle town and a pirate cove, from the packs.
 
-### Stage 3 — The script writes the acting (Part 0, about 2 days)
+### Stage 3 — The script writes the acting (Part 0, about 2 days) — **built**
+
+How it was done:
+- **`studio/anim3d/acting.py`** is the one list of what can be acted out: 18 actions (8 moves, 9 gestures, look
+  at), 7 faces and 6 camera shots. The script writer is shown exactly this list. Other words are turned into the
+  nearest action ("enters" → walk_in, "points" → point, "leave" → walk_out). Things coming in a later stage (eat,
+  sit, pick, climb...) are noted, not faked.
+- **The script comes first, the acting right after, scene by scene.** The main script is words only, as fast as
+  before. Then Script Review asks `POST /api/series/{sid}/script/acting` (`storyteller.write_acting`) for each
+  scene, three at a time, about 4 seconds each. Each scene's 🎭 Acting row shows "adding…" and then fills in, with
+  **Retry** / **Add acting** per scene. One slow scene never holds up the script or the other scenes.
+- **New fields in the script:**
+  - each scene: `setup` (`things` with colour, count, size and where; `start` positions);
+  - each line: `do` (who, act, target, at which word, while talking), `camera` (shot, on, with) and `react` (who,
+    face, to, at).
+- **The director carries it out:**
+  - start positions, keeping how each character faces;
+  - moves through the blocking planner, for any character, not only the speaker (`lines[i]["moves"]`);
+  - gestures, faces and looks at their words, taking priority over the automatic ones;
+  - the shot asked for, which no automatic arrival shot replaces;
+  - setup things standing in the place from the start (`how: "set"`), with a later mention cutting to them
+    instead of adding a copy;
+  - camera on a thing.
+  - What was done and what was left out (and why) is kept in `spec["acting"]`, for the "What's on screen" check in
+    Stage 7.
+- **Script Review shows the acting** in plain words under each scene ("🎬 Chiki walks over to Balu at
+  'दौड़कर'", "🎥 close-up on Balu", "📦 3 pink banana · right"), and × removes any item.
+- **Also fixed:** no flash cuts shorter than 0.3 s; a name said in the first moments cuts to that character after
+  the opening view instead of replacing it.
+
+The plan as written before the build:
 - **For each scene:** the setup (things with colour, number and place; where characters start), and the place
   and music.
 - **For each line:** actions (`"do"`), camera and reactions.
 - **Limits:** only actions the engine can do. Every action is checked before rendering, and you can see and edit
   them on the script approval screen.
 
-### Stage 4 — Any thing, kept in place; the camera goes to who is named (Parts A + C, about 5 days)
+### Stage 4 — Any thing, kept in place; the camera goes to who is named (Parts A + C, about 5 days) — **built**
+
+How it was done:
+- **Prop Vault** (`studio/anim3d/props.py`, `series["props"]`):
+  - a thing named in a script (setup, "show", what is pointed or looked at) is a built-in thing, a vault thing, a
+    library model found by name ("barrel"), or a new design the AI makes from 3–14 simple shapes, with the words
+    viewers say for it ("टोकरी", basket);
+  - `production.build_episode` prepares them before the scenes, at most 12 new per episode;
+  - the director listens for the vault's words, so "टोकरी" shows the series' basket;
+  - the engine builds designs with `fromRecipe`.
+- **From the words** (`story.py`):
+  - numbers ("तीन केले" → three bananas);
+  - placement: on a tree (`hang`: it was there all along, among the leaves of the nearest tree, or a small tree when
+    the place has none), in a hand (`hand`: the holder's arm comes forward, with a medium shot from the chest up),
+    on the ground;
+  - events at their word: sway, fall, fly off, glow, break.
+- **Things stay:** what a scene left standing in its place is there at the start of the next scene in the same place
+  (`_carry`). A thing already in the place is cut to when named, never added twice.
+- **Camera** (`director._camera_rules`):
+  - a group shot at "सब / तीनों / दोस्तों / everyone";
+  - a listener's reaction at the end of a surprising or exciting line;
+  - no talking shot longer than 6.5 s: it changes angle every ~4.5 s.
+
+**Not done in Stage 4** (moved to later):
+- a page to see, recolour and redesign the series' things;
+- a character who is named but not in the scene appearing in a thought bubble;
+- containers ("in the basket", "on the table").
+
+The plan as written before the build:
 - **Prop Vault:** a library model first, then a built-in recipe, then an AI design from shapes. Each thing keeps
   its colour, number and size.
 - **Things are placed:** hanging on a tree, on the ground, in a hand or in a basket, and they stay there.
@@ -347,6 +423,41 @@ How it was done:
 - **Doing while talking.**
 - **The narrator's actions are acted out, step by step at their words.**
 - **Time and mood changes:** night falls, morning, "a few days later", "suddenly".
+
+### Stage 5b — Any action, learned once and kept: the Motion Vault (about 6–7 days) — **built**
+Merged in from plan 17 (29 November); the details are in [17_MOTION_VAULT.md](17_MOTION_VAULT.md).
+- **Look first, make only what is new, keep it.** An action the script asks for is looked for in this order: the
+  ~40 hand-made actions, the Motion Vault (learned before), the motion library (recorded movements), and only then
+  designed by the AI. Whatever is made is saved and reused in every later episode, with no second AI call.
+- **AI-designed movements:** key poses over time for the joints the characters already have, played smoothly.
+- **The motion library:** downloaded (29 November, all free for any use): Quaternius libraries 1 and 2, 89 named
+  movements (dance, sit, swim, pick up, push, eat, open a chest, water plants, throw, climb, nod, no, lie down, fold
+  arms...), and the CMU motion-capture collection, about 2,500 more. No new characters are needed: only the angles
+  of the shoulders, hips, spine and head are kept.
+- **A Movements page** to see, redo, rename or delete what was learned.
+- `python -m studio.fetch_assets` fetches the libraries on any new computer.
+- **New kinds of places learn too** (added 29 November): a place that none of the 57 set kits fits (a volcano lab,
+  an ice palace) is designed by the AI from library models and shapes, then kept, the way new things already are.
+  Characters (character vault) and things (Prop Vault) already learn this way; the check is that every path looks in
+  its vault first.
+
+| Part | What | Status |
+| :--- | :--- | :--- |
+| 1 | AI-designed movements: `studio/anim3d/motions.py` (the Motion Vault: look up, design with the AI, make safe, keep), `web/studio3d/motion.js` (plays the key poses smoothly, loops), the acting step uses a learned movement instead of leaving it out, production learns new ones before the scenes, the script writer may use any clear action verb | **Built** |
+| 2 | The motion library: the Quaternius recordings turned into the same key poses (`studio/anim3d/motion_library.py` → `<data>/assets/motions/library.json`, 43 movements: drink, talk on the phone, fold arms, chop, water plants, plant, harvest, swim, sneak, punch, sword, cast a spell, faint, get up, shake head, explain...), found by English and Hindi words, used before the AI; `fetch_assets` builds it | **Built** |
+| 2b | The CMU collection (2,548 recordings): 82 acted single actions chosen from its index (`CMU_CLIPS`: animal impressions, crying, laughing, shivering, drums, violin, piano, brushing teeth, combing hair, sweeping, digging, sewing, fishing, peek-a-boo, high five, bow, chicken dance, airplane, cartwheel...), read from BVH files; the liveliest 6 s of each, without the actor's starting "T" pose; the face never looks down more than 25°. 125 movements in all | **Built** |
+| 3 | The vault, complete: how often each movement is used (counted when a scene is made), recorded ones can be turned off, learned ones renamed (the old name still finds them) or designed again; the library is always looked in before the AI (`motions.recipe`, `prepare`); things, characters and places are looked up in their vaults first as before | **Built** |
+| 4 | The **🎬 Movements** page (30 November, owner's choice of place): a button in the AI Series Studio's top bar, next to New 3D Series, opening one page for the whole studio (not per series or episode): the movements the AI designed first (newest first, when made, uses; rename, redo, delete), the recorded ones folded below (turn off/on), "Generate a new movement", search in English or Hindi. A preview is made **only when ▶ Preview is pressed**, one at a time, then kept (no rendering otherwise). Routes `/api/studio/motions…`, `anim3d.motion_preview` | **Built** |
+| 5 | New kinds of places (`studio/anim3d/places.py`): the script writer may say `"kit": "new"` for a place none of the 57 kits fits (a volcano lab, an ice palace, a candy land); before the episode is made the AI designs it once ("Studio: design a place"): the closest kit as its base, plus 4–10 kinds of things that dress it (a library model when the name is plain, otherwise drawn from shapes: a "lava rock" keeps its glowing top), laid out around the stage (inside the walls for a room; far away for volcanoes and mountains), the same way every time; kept in the series' Location Vault as the place's design | **Built** |
+
+What Part 1 does, checked by `tests/test_story.py` (Stage 5b part) with renders of "pour" and "salute":
+- an action that is not hand-made ("pours", "डालती") is listed as "learned when the episode is made" until it is;
+- before an episode is made, each new action is designed once by the AI ("Studio: design a movement") and kept in
+  `<data>/assets/motions/vault.json` for the whole studio; the next time it costs nothing;
+- "pours", "pour" and its Hindi words find the same movement;
+- angles are clamped to what a body can do, so a movement can never bend a character wrongly;
+- the scene plays it at its word, for its length (a repeating one, like crying, for as long as the line lasts).
+- Limit: the characters have no elbows or knees, so a salute is a raised arm, not a hand at the forehead.
 
 ### Stage 6 — Living, real-looking scenes (Part D, about 4 days with the library)
 - **Wind:** grass, leaves and water move.
@@ -387,3 +498,16 @@ leaves out.
    illustrated card with text on screen? Or never put text on screen?
 5. **Background people and animals (D2):** on for every scene, or only for busy places (bazaar, village,
    station)?
+
+---
+
+## 10. Audit vs. Codebase Reality
+
+- **Implemented Ahead of Doc**: Stages 1–5 core engine (`studio/anim3d/story.py`, `acting.py`, `director.py` action/camera/reaction passes, `web/studio3d/story.js`, `sets.js` living details) are built.
+- **Pending**: Stage 4/5 UI polish (Prop Vault UI tab / `"What's on screen"` one-click design) and Stages 6–7.
+
+## Local Enhancement Scope (Full Animated Series)
+
+1. **Prop Vault UI Tab & One-Click AI Design**: Add a Prop Vault tab in Series Studio and a one-click AI design button for any dropped/missing item flagged in `"What's on screen"`.
+2. **GPU Shader Wind & Water Ripples**: Animate foliage sway and water ripples via lightweight vertex/UV shaders in `web/studio3d/sets.js` (zero extra CPU cost on 2 GB VRAM).
+3. **Compound Acting Macros**: Add multi-step acting macros (`investigate`, `celebrate`, `chase`, `cook`) in `studio/anim3d/acting.py` so characters chain walking, reaching, and reacting fluidly.

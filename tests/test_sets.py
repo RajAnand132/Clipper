@@ -127,4 +127,52 @@ if worker.available():
     check(f"all {len(kits)} sets render by day and on a rainy night", ok)
 else:
     print("SKIP render checks: no Chrome or Edge")
+
+# ---------------------------------------------------------------- the model library (plan 14, Stage 2)
+from studio.anim3d import models  # noqa: E402
+NEW = ["downtown", "future_city", "sky_world", "airport", "ship_deck", "market", "mall", "castle_town", "pirate_cove"]
+check("the new places are known and the script writer is offered them", all(k in sets.KITS for k in NEW))
+for words, kit in [("a futuristic city of neon", "future_city"), ("हवाई अड्डे पर", "airport"), ("on the ship's deck", "ship_deck"),
+                   ("pirate cove", "pirate_cove"), ("बादलों के ऊपर", "sky_world"), ("मॉल में", "mall"), ("सब्ज़ी मंडी", "market"),
+                   ("downtown office tower", "downtown"), ("castle town", "castle_town")]:
+    check(f"'{words}' is the {kit}", world(words)["preset"] == kit)
+check("the old places still match as before", world("bazaar")["preset"] == "bazaar" and world("city street")["preset"] == "city_street"
+      and world("beach")["preset"] == "beach")
+check("without the library, places are built from shapes as before",
+      not models.available() and models.world_set("village", False) == {} and models.prop_model("banana") is None)
+real = Path("data/assets/models/lib/models.json")
+if real.is_file():
+    models.LIB, models.CATALOG = real.parent, real
+    models.catalog.cache_clear()
+    check("the library lists its models with their sizes", len(models.catalog()) > 1000
+          and all(m["size"] and max(m["size"]) > 0 for m in models.catalog().values()))
+    groups = models.world_set("forest_autumn", False)
+    check("an outdoor place gets real trees, autumn ones too, stones, grass and flowers",
+          all(groups.get(g) for g in ("tree", "tree_fall", "pine", "rock", "grass", "flower")))
+    check("indoors and in other worlds no trees are brought in", models.world_set("kitchen", True) == {}
+          and models.world_set("space", False) == {})
+    check("every new place's models are in the library", all(i in models.catalog() for k in NEW for i in models.KIT_MODELS[k]))
+    check("a banana is a real banana", models.prop_model("banana") == "food/banana")
+    if worker.available():
+        ok = True
+        with worker.Browser() as b:
+            for k in NEW + ["village", "jungle"]:
+                spec = director.build_spec({"setting": k, "set": {"kit": k}, "lines": [{"speaker": "Raju", "text": "चलो!"}]},
+                                           {"default_language": "hi", "characters": [{"name": "Raju"}]}, kids, "hi",
+                                           [(0.3, 2.0)], [], 3.0, 1, "16:9", "lib-" + k, size=(320, 180), fps=12)
+                ok = ok and bool(spec["models"]) and b.snapshot(spec, 1.0, data / f"lib_{k}.jpg")
+        check(f"all {len(NEW)} new places and real-tree places render with their models", ok)
+else:
+    print("SKIP model library checks: no library in data/assets/models")
+from studio import memory  # noqa: E402
+dsid = memory.create_series("Delete Places", default_language="hi")["id"]
+memory.register_location(dsid, {"name": "Sabzi Mandi", "kit": "market"})
+memory.register_location(dsid, {"name": "A pasted prompt by mistake", "kit": "temple"})
+pics = data / "series" / dsid / "locations"
+pics.mkdir(parents=True, exist_ok=True)
+(pics / "a-pasted-prompt-by-mistake_0_temple__.jpg").write_bytes(b"x")
+check("a place can be deleted, with its pictures, and only that one",
+      memory.delete_location(dsid, "a-pasted-prompt-by-mistake")
+      and [l["id"] for l in memory.get_series(dsid)["locations"]] == ["sabzi-mandi"] and not list(pics.glob("a-pasted*"))
+      and not memory.delete_location(dsid, "a-pasted-prompt-by-mistake"))
 print("ALL PASS")

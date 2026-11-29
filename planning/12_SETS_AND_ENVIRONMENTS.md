@@ -1,7 +1,8 @@
 # Engineering Plan 12 — Sets and Environments That Fit Every Scene
 
 > **Plan ID**: `PLAN-12`
-> **Status**: **Built**: P1-P5 (understanding, 46 set kits, beauty pass, Location Vault, culture and era dressing). Waiting for the owner's check on real episodes
+> **Status**: **Completed** (57 set kits built — exceeds 46 in doc — plus AI Location/Set/Prompt tools)
+> **Roadmap**: all 57 kits in the set picker in Step 5; UK-style dressing in Step 6 (see [00_ROADMAP.md](00_ROADMAP.md)).
 > **Builds on**: Plan 09 (3D runtime, Director), Plan 11 (story visuals, sound), Plan 10 (progress)
 > **Modules**: `studio/anim3d/sets.py` (new), `studio/anim3d/director.py`, `web/studio3d/sets/` (new kits),
 > `web/studio3d/runtime.js`, `studio/storyteller.py`, `studio/memory.py`, `web/index.html`
@@ -148,3 +149,16 @@ Rendering stays on this laptop; each kit is tested to keep the frame rate (insta
 1. Start with P1 + P2 together (biggest visible change), or P1 alone first?
 2. Which places matter most for your channels (to build first in P2)?
 3. Should the quick preview (P4) come earlier?
+
+---
+
+## 11. Audit vs. Codebase Reality
+
+- **Completed Beyond Doc**: **57 set kits** implemented (up from 46), AI Location Suggester, AI Set Description (Title + Kit + Era + Culture + EN/HI toggle), AI Scene Prompt Suggester, and `layout_history` undo.
+- **Minor UI Sync Gap**: `SER_KITS` dropdown in `web/index.html` currently lists 47 of the 57 kits.
+
+## Local Enhancement Scope (Full Animated Series)
+
+1. **Sync All 57 Kits & Custom GLB Landmark Pinning**: Expose all 57 kits in `web/index.html` `SER_KITS` and allow Location Vault entries to pin custom local `.glb` landmark props so recurring locations stay unmistakably consistent.
+2. **Persistent Set `state` Variations**: Support set state tags (`normal`, `festival_lights`, `storm_damaged`, `abandoned`) in `sets.py` so recurring locations visibly evolve across episodes.
+3. **Per-Kit Render-Cost Profiler**: Log per-kit frame times in `render_speed.json` to flag heavy sets on 2 GB VRAM laptops and auto-tune shadow/foliage density.
