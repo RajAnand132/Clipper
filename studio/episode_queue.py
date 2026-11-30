@@ -149,6 +149,45 @@ def being_made() -> list:
     return out
 
 
+def interrupted_episodes() -> list:
+    """Episodes stopped part-way (or when PeakCut closed) across all series, not already waiting in the queue."""
+    from studio import series as series_engine
+    with _lock:
+        waiting_keys = {(it["sid"], int(it["ep_num"])) for it in _read()["items"] if it.get("state") == "waiting"}
+    out = []
+    for s in memory.list_series():
+        sid = s.get("id")
+        if not sid:
+            continue
+        for st in series_engine.list_productions(sid):
+            if st.get("status") != "interrupted":
+                continue
+            ep_num = int(st.get("ep_num") or 0)
+            if (sid, ep_num) in waiting_keys:
+                continue
+            title = st.get("title") or ""
+            if not title:
+                try:
+                    sc = json.loads((series_engine._ep_dir(sid, ep_num) / "script.json").read_text(encoding="utf-8"))
+                    title = str(sc.get("title") or "")
+                except Exception:  # noqa: BLE001
+                    title = ""
+            out.append({
+                "sid": sid,
+                "ep_num": ep_num,
+                "series_title": s.get("title", ""),
+                "title": title,
+                "status": "interrupted",
+                "percent": st.get("percent", 0),
+                "message": st.get("message", ""),
+                "can_resume": bool(st.get("can_resume", True)),
+                "scene_count": st.get("scene_count"),
+                "scenes_done": st.get("scenes_done"),
+                "now": time.time(),
+            })
+    return out
+
+
 def _guess_left(waiting: list) -> float | None:
     """Roughly how long the waiting episodes take, from the speeds this machine has measured (studio/progress.py)."""
     from studio import progress

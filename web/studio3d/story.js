@@ -12,7 +12,7 @@ const lerp = (a, b, u) => a + (b - a) * u;
 const handPoint = arm => arm.userData.tip ? arm.userData.tip.localToWorld(new THREE.Vector3(0, 0, 0.12))
   : arm.localToWorld(new THREE.Vector3(0, arm.userData.handY || -0.6, 0.12));
 // the way a vehicle people get into faces: down the road (away from the camera), or towards its own side
-export const rideYaw = p => p.away ? Math.PI / 2 : (p.side || 1) > 0 ? 0 : Math.PI;
+export const rideYaw = p => p.seat_thing ? 0 : p.away ? Math.PI / 2 : (p.side || 1) > 0 ? 0 : Math.PI;
 const VEHICLES = new Set(["car", "bicycle", "auto", "bus", "tractor", "cart", "scooter"]);
 const ROLLS = new Set(["ball", "coconut", "apple", "orange", "mango", "coin", "egg", "melon", "watermelon", "pumpkin", "football", "marble", "orb"]);
 const backOut = x => { x = clamp01(x); const c = 1.9; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
@@ -51,6 +51,49 @@ export const PROPS = {
     bar(P(-0.6, 0.4), P(0, 0.45)); bar(P(0, 0.45), P(0.45, 0.95)); bar(P(-0.6, 0.4), P(-0.25, 0.95)); bar(P(-0.25, 0.95), P(0.45, 0.95)); bar(P(0.6, 0.4), P(0.45, 0.95));
     g.add(mesh(new THREE.BoxGeometry(0.3, 0.06, 0.15), M(0x222222), -0.25, 1.0, 0));
     return { g, size: 1.1, wheels };
+  },
+  // things to sit on (about 1 unit long; the seat along x, the back at -z)
+  bench() {
+    const g = new THREE.Group(), wood = M(0x9a6a3a, 0.75), iron = M(0x3a3d44, 0.5, { metalness: 0.4 });
+    for (let k = 0; k < 3; k++) g.add(mesh(new THREE.BoxGeometry(1.4, 0.04, 0.11), wood, 0, 0.42, -0.13 + k * 0.13));
+    for (let k = 0; k < 2; k++) g.add(mesh(new THREE.BoxGeometry(1.4, 0.1, 0.035), wood, 0, 0.62 + k * 0.14, -0.24).rotateX(-0.15));
+    for (const x of [-0.6, 0.6]) { g.add(mesh(new THREE.BoxGeometry(0.06, 0.42, 0.34), iron, x, 0.21, 0)); g.add(mesh(new THREE.BoxGeometry(0.05, 0.5, 0.05), iron, x, 0.65, -0.24)); }
+    return { g, size: 1.4 };
+  },
+  chair() {
+    const g = new THREE.Group(), wood = M(0x8a5a2b, 0.7);
+    g.add(mesh(new THREE.BoxGeometry(0.5, 0.06, 0.5), wood, 0, 0.45, 0));
+    g.add(mesh(new THREE.BoxGeometry(0.5, 0.5, 0.05), wood, 0, 0.72, -0.23));
+    for (const [x, z] of [[-0.22, -0.22], [0.22, -0.22], [-0.22, 0.22], [0.22, 0.22]]) g.add(mesh(new THREE.BoxGeometry(0.05, 0.45, 0.05), wood, x, 0.22, z));
+    return { g, size: 0.95 };
+  },
+  sofa() {
+    const g = new THREE.Group(), cloth = M(0x2f7fe0, 0.85), cush = M(0x5aa0f0, 0.9);
+    g.add(mesh(new THREE.BoxGeometry(1.5, 0.28, 0.62), cloth, 0, 0.2, 0));
+    for (const x of [-0.37, 0.37]) g.add(mesh(new THREE.BoxGeometry(0.7, 0.1, 0.56), cush, x, 0.39, 0.02));
+    g.add(mesh(new THREE.BoxGeometry(1.5, 0.45, 0.16), cloth, 0, 0.55, -0.24));
+    for (const x of [-0.8, 0.8]) g.add(mesh(new THREE.BoxGeometry(0.14, 0.4, 0.62), cloth, x, 0.38, 0));
+    return { g, size: 1.6 };
+  },
+  stool() {
+    const g = new THREE.Group(), cane = M(0xc9a46f, 0.85);
+    g.add(mesh(new THREE.CylinderGeometry(0.24, 0.2, 0.46, 14), cane, 0, 0.23, 0));
+    g.add(mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.05, 16), M(0xb08a5a, 0.8), 0, 0.48, 0));
+    return { g, size: 0.55 };
+  },
+  log() {
+    const g = new THREE.Group();
+    g.add(mesh(new THREE.CylinderGeometry(0.2, 0.22, 1.5, 14), M(0x7a4b28, 0.9), 0, 0.2, 0).rotateZ(Math.PI / 2));
+    for (const x of [-0.76, 0.76]) g.add(mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.02, 14), M(0xc9a46f, 0.9), x, 0.2, 0).rotateZ(Math.PI / 2));
+    return { g, size: 1.5 };
+  },
+  charpai() {   // a woven cot on four legs
+    const g = new THREE.Group(), wood = M(0x8a5a2b, 0.75);
+    g.add(mesh(new THREE.BoxGeometry(1.6, 0.05, 0.85), M(0xe2c48a, 0.95), 0, 0.42, 0));   // the woven top
+    for (const z of [-0.42, 0.42]) g.add(mesh(new THREE.BoxGeometry(1.7, 0.07, 0.07), wood, 0, 0.42, z));
+    for (const x of [-0.82, 0.82]) g.add(mesh(new THREE.BoxGeometry(0.07, 0.07, 0.9), wood, x, 0.42, 0));
+    for (const [x, z] of [[-0.8, -0.4], [0.8, -0.4], [-0.8, 0.4], [0.8, 0.4]]) g.add(mesh(new THREE.CylinderGeometry(0.05, 0.04, 0.42, 8), wood, x, 0.21, z));
+    return { g, size: 1.7 };
   },
   // a cooking pot on three stones, a small fire under it
   pot() {
@@ -300,7 +343,7 @@ export const PROPS = {
       g.add(mesh(new THREE.SphereGeometry(0.035, 6, 6), B(0x111111), s * 0.09, 0.78, 0.59));
       for (const z of [-0.22, 0.22]) g.add(mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.34, 8), fur, s * 0.14, 0.17, z));
     }
-    g.add(mesh(new THREE.CylinderGeometry(0.035, 0.05, 0.3, 8), fur, 0, 0.62, -0.45)).rotation.x = -0.7;
+    g.add(mesh(new THREE.CylinderGeometry(0.035, 0.05, 0.3, 8), fur, 0, 0.62, -0.45).rotateX(-0.7));   // the tail (only the tail tilts)
     return { g, size: 1.0 };
   },
   cat() {
@@ -323,7 +366,7 @@ export const PROPS = {
     const g = grp(body, head, mesh(new THREE.TubeGeometry(trunk, 12, 0.11, 8, false), sk));
     for (const s of [-1, 1]) {
       g.add(mesh(new THREE.BoxGeometry(0.08, 0.65, 0.5), sk, s * 0.55, 1.4, 0.75));
-      g.add(mesh(new THREE.ConeGeometry(0.05, 0.35, 8), M(0xfdf6e3), s * 0.2, 1.08, 1.35)).rotation.x = 1.1;
+      g.add(mesh(new THREE.ConeGeometry(0.05, 0.35, 8), M(0xfdf6e3), s * 0.2, 1.08, 1.35).rotateX(1.1));   // a tusk (only the tusk tilts)
       for (const z of [-0.45, 0.45]) g.add(mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.7, 10), sk, s * 0.36, 0.35, z));
     }
     return { g, size: 2.0 };
@@ -759,6 +802,13 @@ export function buildStory(scene, spec, cast, world = {}) {
     // a real model from the library when there is one (models.js), at the size the shape had
     const real = p.model && hasModel(p.model) ? modelFit(p.model, built.size) : null;
     if (real && VEHICLES.has(p.name) && real.children[0]) real.children[0].rotation.y = Math.PI / 2;
+    if (ROLLS.has(p.name)) {   // a round thing rolls round its middle: its parts go into a pivot at its measured centre
+      const box = new THREE.Box3().setFromObject(built.g), mid = box.getCenter(new THREE.Vector3());
+      const spin = new THREE.Group(), kids = [...built.g.children];
+      kids.forEach(ch => { built.g.remove(ch); ch.position.sub(mid); spin.add(ch); });
+      spin.position.copy(mid); built.g.add(spin);
+      built.spin = spin; built.spinR = Math.max(0.05, (box.max.y - box.min.y) / 2);
+    }
     if (real) built = { g: real, size: built.size };
     const g = built.g; g.visible = false;
     if (p.color != null) tintProp(g, p.color);
@@ -798,7 +848,9 @@ export function updateStory(story, t) {
       y = 6 * (1 - bounceOut(dt / 0.9));
       if (ROLLS.has(p.name) && dt > 0.9) {   // a round thing rolls on a little after its bounces, and stops
         const u = Math.min(1.4, dt - 0.9), roll = (1 - Math.pow(1 - u / 1.4, 2)) * 0.9 * (p.side || 1);
-        x += roll; g.rotation.z = -roll / Math.max(0.12, (b.size || 0.4) * 0.5);
+        // it turns round its own middle (b.spin, set up when it is built), so it stays on the ground as it rolls
+        x += roll;
+        if (b.spin) b.spin.rotation.z = -roll / Math.max(0.12, b.spinR || 0.3);
       }
     }
     else if (p.how === "drive") { const u = ease(dt / 1.7); x = p.x + p.side * 13 * (1 - u); g.rotation.y = p.side < 0 ? 0 : Math.PI;   // in from its own side, facing the way it goes
@@ -859,7 +911,7 @@ export function updateStory(story, t) {
     }
     if (gone) { g.visible = false; continue; }
     g.visible = true; g.position.set(x, y, z);
-    if (p.ridden) g.rotation.y = rideYaw(p);   // a vehicle people get into faces the way it will go
+    if (p.ridden || p.seat_thing) g.rotation.y = rideYaw(p);   // a vehicle faces the way it will go, a seat faces us
     if ((p.events || []).some(ev => ev.do === "break" && t - ev.t > 0.35)) g.scale.set(1.25 * s * (p.scale || 1), 0.25 * s * (p.scale || 1), 1.25 * s * (p.scale || 1));
     else g.scale.setScalar(Math.max(0.001, s * (p.scale || 1)));
     if (b.light) b.light.intensity = (b.light.userData.base ??= b.light.intensity) * (0.8 + 0.25 * Math.sin(t * 17) * Math.sin(t * 7.3));

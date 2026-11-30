@@ -195,4 +195,16 @@ q = episode_queue.get()
 check("a queued episode already made is marked made at once", next(x for x in q["items"] if x["id"] == k["id"])["state"] == "done")
 check("Start then has nothing to make", not episode_queue.start()["ok"])
 check("nothing is being made afterwards", episode_queue.being_made() == [])
+# an episode stopped outside the queue shows up in interrupted_episodes(); waiting/completed ones do not
+d99 = series_engine._ep_dir(sid, 99)
+d99.mkdir(parents=True, exist_ok=True)
+(d99 / "script.json").write_text(json.dumps(script("Ninety-nine, paused", "A pause.")), encoding="utf-8")
+intr = episode_queue.interrupted_episodes()
+check("interrupted episode outside queue is listed",
+      any(x["ep_num"] == 99 and x["title"] == "Ninety-nine, paused" for x in intr)
+      and not any(x["ep_num"] == 2 for x in intr))
+w_item = episode_queue.add(sid, script("Eight", "Waiting in queue."))["item"]
+check("waiting episode in queue is not duplicated in interrupted_episodes",
+      not any(x["ep_num"] == w_item["ep_num"] for x in episode_queue.interrupted_episodes()))
+episode_queue.remove(w_item["id"])
 print("ALL PASS")

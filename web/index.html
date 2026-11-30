@@ -1857,6 +1857,15 @@
       }
     }
 
+    @media (max-width: 760px) {
+      .nsm .nsm-row {
+        grid-template-columns: 1fr
+      }
+      .dlg.nsm {
+        padding: 18px 16px !important
+      }
+    }
+
     label.sw {
       display: flex;
       align-items: center;
@@ -5119,7 +5128,8 @@
     }
 
     dialog::backdrop {
-      background: rgba(14, 12, 11, .42);
+      background: rgba(14, 12, 11, .48);
+      backdrop-filter: blur(2px);
       animation: fadein .16s ease
     }
 
@@ -5129,7 +5139,10 @@
       max-width: 100%;
       display: flex;
       flex-direction: column;
-      gap: 14px
+      gap: 14px;
+      background: var(--bg, #fff);
+      border-radius: 18px;
+      box-shadow: 0 24px 60px rgba(14, 12, 11, .22)
     }
 
     .dlg h2 {
@@ -18088,6 +18101,49 @@
       z-index: 25
     }
 
+    .ser-hub-filter {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: nowrap;
+      margin-bottom: 16px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .ser-hub-tabs {
+      display: flex;
+      gap: 6px;
+      flex-wrap: nowrap;
+      align-items: center;
+      flex-shrink: 0;
+    }
+
+    .ser-hub-search-inp {
+      height: 34px;
+      flex: 1 1 180px;
+      min-width: 0;
+      max-width: 260px;
+      font-size: 13px;
+    }
+
+    @media (max-width: 1120px) {
+      .ser-hub-filter {
+        flex-wrap: wrap;
+      }
+
+      .ser-hub-tabs {
+        flex-wrap: wrap;
+        max-width: 100%;
+      }
+
+      .ser-hub-search-inp {
+        flex: 1 1 100%;
+        max-width: 100%;
+      }
+    }
+
     .pick.open {
       position: relative;
       z-index: 35
@@ -22966,7 +23022,7 @@
       S.queueLoading = false;
       if (S.queueOpen && S.view === "series") { const box = $("#seriesStudio") || $("#view"); if (box) box.innerHTML = serQueuePage(); }
       clearTimeout(_queueTimer);   // while the page is open and the queue runs, it is looked at again every 5 s
-      if (S.queueOpen && (S.queue?.state === "running" || (S.prodAll || []).length)) _queueTimer = setTimeout(serQueueLoad, 5000);
+      if (S.queueOpen && (S.queue?.state === "running" || (S.prodAll || []).some(p => p.status !== "interrupted"))) _queueTimer = setTimeout(serQueueLoad, 5000);
     }
     function serQueuePage() {
       const head = `<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap;margin-bottom:16px">
@@ -23018,7 +23074,18 @@
         </div>`;
       }).join("");
       const now = prod.map(p => {
-        const pct = Math.round(p.percent || 0), lv = { ...p, status: "rendering" };
+        const pct = Math.round(p.percent || 0);
+        if (p.status === "interrupted") {
+          return `<div class="pp-row" style="grid-template-columns:28px 1fr auto auto">
+          <span class="pp-ic">⏸</span>
+          <span class="pp-name" style="white-space:normal">${esc(p.series_title || "")} · Episode ${p.ep_num}${p.title ? ` · ${esc(p.title)}` : ""}
+            <small class="sub" style="display:block;font-size:11.5px">${esc(p.message || "Stopped part-way")}${pct ? ` · ${pct}%` : ""}</small>
+            ${pct ? `<div class="pp-bar sm"><i style="width:${pct}%"></i></div>` : ""}</span>
+          <span class="pill sm">Stopped</span>
+          <span style="display:flex;gap:4px;flex-wrap:wrap">${p.can_resume !== false ? `<button type="button" class="btn sm primary" data-act="ser-prod-resume" data-sid="${esc(p.sid)}" data-ep="${p.ep_num}">▶ Resume production</button>` : ""}<button type="button" class="btn sm ghost" data-act="ser-prod-script" data-sid="${esc(p.sid)}" data-ep="${p.ep_num}" title="Open its saved script in Script Review (no AI calls)">📝 Open the saved script</button></span>
+        </div>`;
+        }
+        const lv = { ...p, status: "rendering" };
         return `<div class="pp-row on" style="grid-template-columns:28px 1fr auto auto">
           <span class="pp-ic">●</span>
           <span class="pp-name" style="white-space:normal">${esc(p.series_title || "")} · Episode ${p.ep_num}${p.title ? ` · ${esc(p.title)}` : ""}
@@ -23668,7 +23735,7 @@
       const list = S.seriesList || [];
       const totalEps = list.reduce((a, x) => a + (x.episodes_count ?? (x.episodes || []).length ?? 0), 0);
       const totalChars = list.reduce((a, x) => a + (x.characters_count ?? (x.characters || []).length ?? 0), 0);
-      const prod = S.prodAll || [], qItems = (S.queue?.items || []).filter(x => x.state === "waiting" || x.state === "making");
+      const prod = S.prodAll || [], renderingCount = prod.filter(p => p.status !== "interrupted").length, qItems = (S.queue?.items || []).filter(x => x.state === "waiting" || x.state === "making");
       const activeIds = new Set([...prod.map(p => p.sid), ...qItems.map(x => x.sid)]);
       const curTab = S.serHubTab || "recent";
       const q = (S.serHubSearch || "").trim().toLowerCase();
@@ -23696,7 +23763,7 @@
         return true;
       });
       const shown = (curTab === "recent" && !q && !fmtVal) ? filtered.slice(0, 6) : filtered;
-      const kpis = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:18px">
+      const kpis = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:12px;margin-bottom:18px">
         <div class="card ser-kpi-card">
           <div class="sub" style="font-size:11.5px;font-weight:600">🎬 Total Shows</div>
           <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap">
@@ -23708,7 +23775,7 @@
           <div class="sub" style="font-size:11.5px;font-weight:600">🎞️ Episodes Made</div>
           <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap">
             <b style="font-size:24px;line-height:1.1">${totalEps}</b>
-            <span class="ser-kpi-pill">${prod.length ? `⚡ ${prod.length} rendering` : `✨ ${sorted.filter(s => (s.episodes_count || 0) > 0).length} active`}</span>
+            <span class="ser-kpi-pill">${renderingCount ? `⚡ ${renderingCount} rendering` : `✨ ${sorted.filter(s => (s.episodes_count || 0) > 0).length} active`}</span>
           </div>
         </div>
         <div class="card ser-kpi-card ser-kpi-btn" data-act="q-open" role="button" tabindex="0" title="Open Overnight Queue" style="background:linear-gradient(145deg, var(--brand-soft) 0%, #ffffff 100%);border-color:var(--brand-line)">
@@ -23736,15 +23803,15 @@
         { k: "recent", label: `🕒 Recently Worked On (${Math.min(6, sorted.length)})` },
         { k: "all", label: `📁 All Shows (${list.length})` }
       ];
-      const fmtSelect = `<div style="flex-shrink:0">${searchPicker("ser_hub_fmt", "🎭", "Filter by format or genre", fmtOpts, fmtVal, "Search formats or genres...")}</div>`;
-      const filterBar = `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:nowrap;margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid var(--line)">
-        <div style="display:flex;gap:6px;flex-wrap:nowrap;align-items:center;flex-shrink:0">${tabs.map(tb => {
+      const fmtSelect = `<div style="flex-shrink:0;max-width:100%">${searchPicker("ser_hub_fmt", "🎭", "Filter by format or genre", fmtOpts, fmtVal, "Search formats or genres...")}</div>`;
+      const filterBar = `<div class="ser-hub-filter">
+        <div class="ser-hub-tabs">${tabs.map(tb => {
         const on = curTab === tb.k && !fmtVal;
         return `<button type="button" class="btn sm" data-act="ser-hub-tab" data-t="${tb.k}" style="height:34px;padding:0 12px;border-radius:999px;white-space:nowrap;font-weight:${on ? "700" : "600"};background:${on ? "var(--brand-soft)" : "var(--muted)"};border:1px solid ${on ? "var(--brand-line)" : "var(--line)"};color:${on ? "var(--brand-ink)" : "var(--text)"}">${tb.label}</button>`;
       }).join("")}${fmtSelect}</div>
-        <input id="ser_hub_search" value="${esc(S.serHubSearch || "")}" oninput="S.serHubSearch=this.value;serHubCards()" placeholder="Search shows, genre, language…" style="height:34px;flex:1;min-width:170px;max-width:260px;font-size:13px" />
+        <input id="ser_hub_search" class="ser-hub-search-inp" value="${esc(S.serHubSearch || "")}" oninput="S.serHubSearch=this.value;serHubCards()" placeholder="Search shows, genre, language…" />
       </div>`;
-      const cards = shown.length ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:14px">${shown.map(x => {
+      const cards = shown.length ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr));gap:14px">${shown.map(x => {
         const eps = x.episodes_count ?? (x.episodes || []).length ?? 0;
         const chars = x.characters_count ?? (x.characters || []).length ?? 0;
         const locs = x.locations_count ?? (x.locations || []).length ?? 0;
@@ -24002,7 +24069,7 @@
             <p class="sub">${esc(sc.synopsis || '')} (${sc.scenes.length} Scenes)</p>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button class="btn" data-act="ser-approve-queue" style="font-size:14px;padding:10px 18px" title="Approve it and make it later, one after the other with the others in the queue (e.g. overnight)">🌙 Add to the overnight queue</button>
+            <button class="btn" data-act="ser-approve-queue" style="font-size:14px;padding:10px 18px" title="Start making this episode in the background right away so you can start multiple episodes at once">🌙 Start in Queue</button>
             <button class="btn primary" data-act="ser-approve-prod" style="font-size:14px;padding:10px 18px">
               ${ic("play")} 🚀 Approve & Start Full Production
             </button>
@@ -25221,6 +25288,11 @@
           const done = busy(b, "Resuming…");
           try {
             await send(`/api/series/${encodeURIComponent(d.sid)}/episodes/${encodeURIComponent(d.ep)}/resume`, {});
+            if (S.queueOpen) {
+              toast(`Resuming Episode ${d.ep}…`, "ok");
+              serQueueLoad();
+              return;
+            }
             // which episode is being made: its card then shows no Resume button while it runs
             S.serProdStatus = { ...(S.serProdStatus || {}), status: "rendering", ep_num: +d.ep, message: "Starting again…" };
             S.serProdSid = d.sid;
@@ -26054,12 +26126,12 @@
         }
         if (a === "ser-approve-queue") {
           syncDomToDraftScript();
-          const done = busy(b, "Adding…");
+          let epNum = S.draftScript?._ep_num || (S.activeSeries?.episodes || []).length + 1;
+          if (!S.draftScript?._ep_num) try { epNum = (await api(`/api/series/${encodeURIComponent(S.activeSeriesId)}/next-episode`)).ep_num || epNum; } catch { }
+          const done = busy(b, "Starting…");
           try {
-            const { _ep_num, ...script } = S.draftScript;
-            const r = await send("/api/studio/queue", { sid: S.activeSeriesId, script, ep_num: _ep_num || null });
-            S.queue = null; S.queueCount = (S.queueCount || 0) + 1;
-            toast(`Episode ${r.item.ep_num} is in the overnight queue. Open 🌙 Queue and press Start when you are ready.`, "ok");
+            await send(`/api/series/${encodeURIComponent(S.activeSeriesId)}/episodes/${epNum}/approve`, { script: S.draftScript });
+            toast(`Episode ${epNum} started! Track it in 🌙 Queue → Being made now.`, "ok");
             done();
             drawSeriesStudio();
           } catch (err) { toast(err.message, "bad"); done(); }
@@ -26102,12 +26174,11 @@
           } catch (err) { toast(err.message, "bad"); }
           return serQueueLoad();
         }
-        if (a === "ser-prod-queue") {   // a stopped episode: carried on later, in the queue
+        if (a === "ser-prod-queue") {   // start/resume immediately in the background
           b.disabled = true;
           try {
-            await send("/api/studio/queue", { sid: d.sid, ep_num: +d.ep });
-            S.queueCount = (S.queueCount || 0) + 1;
-            toast(`Episode ${d.ep} is in the overnight queue: it carries on from where it stopped.`, "ok");
+            await send(`/api/series/${encodeURIComponent(d.sid)}/episodes/${encodeURIComponent(d.ep)}/resume`, {});
+            toast(`Episode ${d.ep} started! Track it in 🌙 Queue → Being made now.`, "ok");
           } catch (err) { toast(err.message, "bad"); b.disabled = false; }
           return;
         }

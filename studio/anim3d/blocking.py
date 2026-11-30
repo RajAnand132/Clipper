@@ -77,6 +77,9 @@ def _len(pts: list) -> float:
     return sum(math.dist(pts[i], pts[i + 1]) for i in range(len(pts) - 1))
 
 
+EDGE_Z = {"station": -2.1}   # where the floor the characters stand on ends behind them (the platform's edge)
+
+
 def setting(preset: str) -> str:
     if preset in AISLE:
         return "aisle"
@@ -132,9 +135,9 @@ def _routes(c: dict, cast: list[dict], kind: str, preset: str) -> list[tuple[str
         for s, edge in ((-1, left), (1, right)):
             if edge:
                 out.append(("side " + ("left" if s < 0 else "right"), [(s * 12.0, round(z + 0.8, 2)), (x, z)], 3))
-                if kind == "outdoor" and preset not in WATERY:
+                if kind == "outdoor" and preset not in WATERY and preset not in EDGE_Z:   # (not behind a platform's edge)
                     out.append(("path behind " + ("left" if s < 0 else "right"), [(s * 12.5, -4.2), (x, -2.4), (x, z)], 2))
-        if kind == "outdoor" and preset not in WATERY and not (left or right):
+        if kind == "outdoor" and preset not in WATERY and preset not in EDGE_Z and not (left or right):
             out.append(("path behind", [(near * 12.5, -4.2), (x, -2.4), (x, z)], 3))
         out.append(("front", front, 1))
     return out
@@ -258,6 +261,8 @@ def plan(cast: list[dict], lines: list[dict], total: float, world: dict, seed: i
         """Walk to `to` at t0; come back at back_at (or stay there)."""
         a = spot(c, t0)
         to = (max(-6.5, min(6.5, to[0])), max(-3.0, min(2.5, to[1])))
+        if preset in EDGE_Z:   # a place whose floor ends behind them (a station platform): not past its edge
+            to = (to[0], max(EDGE_Z[preset], to[1]))
         if kind in ("aisle", "bus"):   # stay between the seats
             to = (max(-4.2, min(4.2, to[0])), max(-1.6, min(1.4, to[1])))
         d = math.dist(a, to)

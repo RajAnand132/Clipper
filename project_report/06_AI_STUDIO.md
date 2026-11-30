@@ -199,6 +199,11 @@ bicycle ("board"), and drive off ("drive"). The vehicle (`story.js`: drawn with 
 riders show) stands behind them, as big as its biggest rider needs; each takes a seat (the first one drives); once all
 are in it drives off, down the road where the place has one, else to its own side, and the camera goes wide.
 
+**Render checks (30 November):** every place, thing and kind of character was measured inside the 3D scene
+(characters overlapping solid things, feet on the ground, things on the ground and upright). Rocks, bushes and big
+mushrooms keep out of where the characters act; characters sit ON benches, chairs, sofas, stools, logs and charpais;
+sitting, sleeping and hiding on the ground rest the body on it for every shape; rolling things stay on the ground.
+
 **Everyday actions (hand-made):** close a door or gate, kick a ball (it flies off), catch what is thrown to you, read
 (a book in both hands), cook (stirring a pot), bat (a cricket swing), a high five and shaking hands (both step towards
 each other and face; the hands meet), fly, namaste, salute, pray (eyes shut) and sing. Where none is named, the thing

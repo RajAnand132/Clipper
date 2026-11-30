@@ -78,6 +78,13 @@ Scenes stop looking frozen.
     fly (up, arms out, and land), namaste, salute, pray (eyes shut), sing. A thing named for them by default (a book,
     a pot, a bat, a ball). An action with a thing the script asked for is never dropped for a gesture at the same
     time. Every action asked for is now acted: hand-made, recorded, or designed once by the AI.
+  - **A full render check (30 November)**, measured inside the 3D scene: all 57 places with four characters walking,
+    standing and sitting; all 68 things; all 49 kinds of character standing, sitting, hiding and sleeping. Fixed what
+    it found: rocks, bushes and mushroom clusters stand beside and behind where the characters act (never under them);
+    the framing trees and a fallen log moved out of the way; nobody walks past the station platform's edge; sitting
+    ON a bench, chair, sofa, stool, log or charpai (new things), getting up again for a real walk; sitting, sleeping
+    and hiding on the ground rest the body on the ground (measured, so no shape sinks in); a dropped ball rolls round
+    its middle and stays on the ground; the elephant and the dog no longer tip over.
 
 ### Step 2 — Better bodies and journeys · **complete 30 November**
 - **Elbows and knees** (two-part arms and legs, waist twist) *(19 Phase 1.1)*. The Motion Vault's 125 recorded

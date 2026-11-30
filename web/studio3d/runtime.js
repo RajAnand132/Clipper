@@ -37,7 +37,7 @@ function limb(r, len, m, end = null) {
   joint.add(sph(r * 0.98, m));   // a round joint, so a bend has no gap
   const tip = new THREE.Group(); tip.position.y = -(half + r * 0.5); joint.add(tip);   // where the hand (or foot) is
   if (end) { end.position.y = -(half + r * 0.5); joint.add(end); }
-  g.userData.joint = joint; g.userData.tip = tip; g.userData.jointY = joint.position.y;
+  g.userData.joint = joint; g.userData.tip = tip; g.userData.jointY = joint.position.y; g.userData.r = r;
   return g;
 }
 // bend an elbow (forward, negative) or a knee (back, positive); radians
@@ -298,7 +298,8 @@ function buildWorld(scene, w, seed) {
     const ground = new THREE.Mesh(new THREE.CircleGeometry(95, 64), mat(groundColor, 0.95));
     ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
   }
-  const keepClear = (x, z) => (Math.abs(x) < 7 && z > -4.5 && z < 6) || (!!w.road && z < 8 && Math.abs(x - roadX(z)) < 3.4);
+  // where the characters act (and a journey's road): nothing big stands there. m: a margin for wide things (a rock)
+  const keepClear = (x, z, m = 0) => (Math.abs(x) < 7 + m && z > -4.5 - m && z < 6 + m) || (!!w.road && z < 8 && Math.abs(x - roadX(z)) < 3.4 + m);
   // real models from the library when the scene has them (models.js): the same places, real-shaped nature
   const lib = w.lib || {};
   const libTree = (s, palette, pine) => {
@@ -340,15 +341,20 @@ function buildWorld(scene, w, seed) {
   };
   const forest = (palette, n = 55, pine = false) => {
     for (let i = 0; i < n; i++) { const x = (R() - 0.5) * 60, z = -5 - R() * 35; if (!keepClear(x, z)) tree(x, z, 0.8 + R() * 0.7, palette, pine); }
-    for (const [x, z, s] of [[-7, -3, 1.1], [6.5, -3.5, 1.2], [9.5, 1.5, 1.0], [-10, 1.2, 0.9]]) tree(x, z, s, palette, pine);
+    for (const [x, z, s] of [[-8.6, -6.0, 1.1], [8.4, -6.4, 1.2], [9.5, 1.5, 1.0], [-10, 1.2, 0.9]]) tree(x, z, s, palette, pine);   // framing trees: outside where the characters act, behind the path they walk in on
   };
   // grass, rocks, flowers, mushrooms: real models when the scene has them, else the simple shapes
-  const scatter = (group, n, height, spread, rules) => {   // n real models of a group, or false when it did not load
+  // n real models of a group, or false when it did not load. clear: a margin to keep them out of where the characters
+  // act (rocks and bushes are big: a character standing in one looks wrong); a spot there is tried again elsewhere
+  const scatter = (group, n, height, spread, rules, clear = null) => {
     if (!(lib[group] || []).length) return false;
     for (let i = 0; i < n; i++) {
       const o = libThing(group, height(), rules);
       if (!o) return false;
-      o.position.set(...spread()); o.rotation.y = R() * Math.PI * 2;
+      let at = spread();
+      for (let k = 0; clear != null && k < 8 && keepClear(at[0], at[2], clear); k++) at = spread();
+      if (clear != null && keepClear(at[0], at[2], clear)) continue;
+      o.position.set(...at); o.rotation.y = R() * Math.PI * 2;
       if (w.road && Math.abs(o.position.x - roadX(o.position.z)) < 2.0) continue;   // never on a journey's road
       scene.add(o);
     }
@@ -360,20 +366,28 @@ function buildWorld(scene, w, seed) {
     for (let i = 0; i < n; i++) { const g = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.32, 5), mat(c, 0.9)); g.position.set((R() - 0.5) * 26, 0.15, (R() - 0.5) * 12 - 1); g.rotation.z = (R() - 0.5) * 0.4; scene.add(g); }
   };
   const rocks = n => {
-    if (scatter("rock", n, () => 0.45 + R() * 0.7, () => [(R() - 0.5) * 18, 0, (R() - 0.5) * 6 - 2],
-                [[/^grass$/i, 0x5f8f3a], [/^stone/i, R() < 0.5 ? 0xa9a49a : 0x979288]])) return;   // grey stone, green moss on top
-    for (let i = 0; i < n; i++) { const r = new THREE.Mesh(new THREE.DodecahedronGeometry(0.25 + R() * 0.3), mat(0x9a9488, 0.9)); r.position.set((R() - 0.5) * 18, 0.1, (R() - 0.5) * 6 - 2); r.castShadow = r.receiveShadow = true; scene.add(r); }
+    // beside and behind where the characters act, never under them (with a margin: a rock is wider than its middle)
+    const spot = () => [(R() - 0.5) * 30, 0, -3 - R() * 9];
+    if (scatter("rock", n, () => 0.45 + R() * 0.7, spot,
+                [[/^grass$/i, 0x5f8f3a], [/^stone/i, R() < 0.5 ? 0xa9a49a : 0x979288]], 1.6)) return;   // grey stone, green moss on top
+    for (let i = 0; i < n; i++) {
+      let [x, , z] = spot();
+      for (let k = 0; k < 8 && keepClear(x, z, 0.6); k++) [x, , z] = spot();
+      if (keepClear(x, z, 0.6)) continue;
+      const r = new THREE.Mesh(new THREE.DodecahedronGeometry(0.25 + R() * 0.3), mat(0x9a9488, 0.9)); r.position.set(x, 0.1, z); r.castShadow = r.receiveShadow = true; scene.add(r);
+    }
   };
   const flowers = n => {
     if (scatter("flower", n, () => 0.3 + R() * 0.15, () => [(R() - 0.5) * 20, 0, (R() - 0.5) * 10 - 1],
                 [[/^(grass|leafs)/i, 0x4f9a3a]])) {
       scatter("bush", Math.ceil(n / 3), () => 0.55 + R() * 0.35, () => [(R() - 0.5) * 24, 0, -3 - R() * 6],
-              [[/^(leafs|grass)/i, 0x4f9a3a]]); return;
+              [[/^(leafs|grass)/i, 0x4f9a3a]], 0.8); return;   // (bushes too stay out of where the characters act)
     }
     for (let i = 0; i < n; i++) { const f = sph(0.08, mat([0xff5c8a, 0xffd23f, 0xffffff, 0xb57bff][i % 4], 0.6), (R() - 0.5) * 20, 0.12, (R() - 0.5) * 10 - 1); scene.add(f); }
   };
   const mushrooms = n => {
-    if (scatter("mushroom", n, () => 0.3 + R() * 0.2, () => [(R() - 0.5) * 14, 0, (R() - 0.2) * 4])) return;
+    // around where the characters act, never under their feet (a big mushroom cluster looks wrong there)
+    if (scatter("mushroom", n, () => 0.3 + R() * 0.2, () => [(R() - 0.5) * 20, 0, (R() - 0.2) * 5], undefined, 0.2)) return;
     for (let i = 0; i < n; i++) { const m = new THREE.Group(); const st = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 0.22, 10), mat(0xf5ecd8)); st.position.y = 0.11; const cp = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), mat(0xd23a2e, 0.5)); cp.position.y = 0.2; m.add(st, cp); m.position.set((R() - 0.5) * 14, 0, (R() - 0.2) * 4); m.traverse(o => { if (o.isMesh) o.castShadow = true; }); scene.add(m); }
   };
   const hills = c => { for (let i = 0; i < 7; i++) { const h = sph(9 + R() * 6, mat(c, 1), -40 + i * 13, -5, -42 - R() * 8, 1, 0.6, 1); h.castShadow = false; scene.add(h); } };
@@ -414,7 +428,7 @@ function buildWorld(scene, w, seed) {
     rocks(8); mushrooms(preset === "night" ? 4 : 9);
     if (preset !== "night") flowers(20);
     if (preset === "farm") { house(-8, -6, 0.4, 0xc0392b, 0x6e2c1f); for (let i = -6; i <= 6; i++) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.9, 0.1), mat(0xd9b98a)); p.position.set(i * 1.2, 0.45, -4.6); scene.add(p); } const rail = new THREE.Mesh(new THREE.BoxGeometry(14.6, 0.08, 0.06), mat(0xd9b98a)); rail.position.set(0, 0.7, -4.6); scene.add(rail); }
-    const log = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 2.6, 18), mat(0x7a4b28, 0.9)); log.rotation.z = Math.PI / 2; log.rotation.y = 0.35; log.position.set(4.6, 0.32, -2.2); log.castShadow = true; scene.add(log);
+    const log = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 2.6, 18), mat(0x7a4b28, 0.9)); log.rotation.z = Math.PI / 2; log.rotation.y = 0.35; log.position.set(8.8, 0.32, -3.4);   /* beside where the characters act, not in it */ log.castShadow = true; scene.add(log);
     if (preset === "forest_autumn") addParticles(140, [0xe8742c, 0xf2a23a, 0xd8542b, 0xf0c24a], "leaf");
     if (preset === "forest_green" || preset === "farm") addParticles(40, [0x9fdc6a, 0xc8f08a], "leaf");
     if (preset === "night") {
@@ -672,7 +686,39 @@ const SEATS = {
   cart: { y: 0.77, at: [[-0.05, -0.22], [-0.05, 0.24], [-0.7, 0]] },
   scooter: { y: 0.66, at: [[-0.2, 0], [-0.55, 0]] },
   bicycle: { y: 0.95, at: [[-0.25, 0]] },
+  // things to sit on: facing the camera, side by side along it
+  bench: { y: 0.44, at: [[-0.32, 0.02], [0.32, 0.02], [0, 0.02]] },
+  sofa: { y: 0.42, at: [[-0.37, 0.04], [0.37, 0.04], [0, 0.04]] },
+  charpai: { y: 0.45, at: [[-0.4, 0.05], [0.4, 0.05], [0, 0.05]] },
+  log: { y: 0.4, at: [[-0.35, 0], [0.35, 0], [0, 0]] },
+  chair: { y: 0.47, at: [[0, 0.02]] },
+  stool: { y: 0.5, at: [[0, 0]] },
 };
+// sitting on the ground: legs stretched out in front, hips resting on the ground (each lowered by their own hip
+// height, so nobody sinks in); crouching (hiding): knees bent right back, feet under them
+// (the body goes down to the ground in restOnGround, once the whole pose is set: measured, so every shape rests right)
+function groundSit(c, k) {
+  if (k <= 0) return;
+  c.legs.forEach(l => { l.rotation.x = -1.45 * k; bend(l, 0.12 * k); });
+  c._ground = Math.max(c._ground || 0, k);
+}
+function crouchPose(c, k) {
+  if (k <= 0) return;
+  c.legs.forEach(l => { l.rotation.x = -1.25 * k; bend(l, 2.2 * k); });
+  c._ground = Math.max(c._ground || 0, k);
+}
+// sitting, lying or crouching on the ground: the lowest point of the posed body rests on the ground (not sunk in, not
+// hovering), whatever the character's shape
+const _lowBox = new THREE.Box3();
+function restOnGround(c) {
+  const k = c._ground || 0;
+  c._ground = 0;
+  if (k <= 0) return;
+  c.root.updateMatrixWorld(true);
+  _lowBox.setFromObject(c.root, true);
+  if (isFinite(_lowBox.min.y)) c.root.position.y -= _lowBox.min.y * k;
+}
+// sitting on a seat (a bench, a sofa, in a vehicle): thighs forward, shins hanging down
 function sitPose(c, k) {
   if (k <= 0) return;
   c.legs.forEach(l => { l.rotation.x = -1.4 * k; bend(l, 1.25 * k); });
@@ -769,7 +815,7 @@ function animateCharacter(c, t) {
   c.root.visible = (c.show == null || t >= c.show) && (c.hide == null || t < c.hide);
   c.leaving = !!(P.last && P.last.kind === "out" && t >= P.last.t0);
   c.frameX = P.moving && P.last.kind === "in" ? P.last.pts[P.last.pts.length - 1][0] : P.x;   // the camera frames where they are going
-  const ride = (S.spec.rides || []).find(r => r.who === c.id && t >= r.t0);
+  const ride = (S.spec.rides || []).find(r => r.who === c.id && t >= r.t0 && (r.t1 == null || t < r.t1 + 0.6));
   const boat = ride && S.story && S.story.props.find(p => p.id === ride.prop);
   if (boat) {   // into the boat: walk from where they stood to the bank beside it, hop in, sit, and go where it goes
     const bp = boat.g.position, P0 = whereAt(c, ride.t0);
@@ -781,6 +827,7 @@ function animateCharacter(c, t) {
       sx = bp.x + (k[0] * cs + k[1] * sn) * sc; sz = bp.z + (-k[0] * sn + k[1] * cs) * sc; sy = bp.y + seat.y * sc;
       face = Math.atan2(cs, -sn);   // facing the way it goes
       if (!boat.away) face *= 0.75;   // driving across: turned a little to the camera
+      if (boat.seat_thing) face = 0;   // a bench, chair or sofa: sitting facing us
     }
     // how long the walk to it takes: measured to where it stood (once it drives or sails off, the riders go with it)
     const ex = sx, ez = sz + 1.4, dist = Math.hypot(ex - (bp.x - (boat.x ?? bp.x)) - P0.x, ez - (bp.z - (boat.z ?? bp.z)) - P0.z), dw = dist / 1.7;
@@ -789,10 +836,16 @@ function animateCharacter(c, t) {
       const u = tw / dw;
       c.root.position.x = lerp(P0.x, ex, u); c.root.position.z = lerp(P0.z, ez, u);
       c.riding = { y: 0, seated: false, walk: tw, yaw: Math.atan2(ex - P0.x, ez - P0.z) };
-    } else {   // the hop in, then sitting in it
+    } else if (ride.t1 != null && t >= ride.t1) {   // getting up from the seat, back to where they go next
+      const u = ease(clamp01((t - ride.t1) / 0.6)), Pn = whereAt(c, t);
+      c.root.position.x = lerp(sx, Pn.x, u); c.root.position.z = lerp(sz, Pn.z, u);
+      c.riding = { y: sy * (1 - u), seated: false, sitK: 1 - u, yaw: face };
+    } else {   // the hop in (onto a seat: just sitting down), then sitting in it
       const u = clamp01((tw - dw) / 0.8);
       c.root.position.x = lerp(ex, sx, ease(u)); c.root.position.z = lerp(ez, sz, ease(u));
-      c.riding = { y: sy * ease(u) + Math.sin(Math.PI * u) * 0.6, seated: u >= 1, yaw: u < 1 ? Math.PI : face };
+      const hop = boat.seat_thing ? 0.12 : 0.6;
+      c.riding = { y: sy * ease(u) + Math.sin(Math.PI * u) * hop, seated: u >= 1, sitK: boat.seat_thing ? ease(u) : null,
+                   yaw: u < 1 && !boat.seat_thing ? Math.PI : face };
     }
     c.frameX = c.root.position.x;
   } else c.riding = null;
@@ -820,7 +873,7 @@ function animateCharacter(c, t) {
   }
   c.root.rotation.y = yaw;
   c.body.scale.y = 1 + Math.sin(t * 2.2 + c.seed) * 0.012;   // breathing
-  if (c.riding) { c.root.position.y = c.riding.y; if (c.riding.seated) sitPose(c, 1); }
+  if (c.riding) { c.root.position.y = c.riding.y; if (c.riding.seated) sitPose(c, 1); else if (c.riding.sitK) sitPose(c, c.riding.sitK); }
   swayLife(c, t, !!(P.moving || (c.riding && c.riding.walk != null)));
   const open = faceFor(c, t, emo);
   // listening: look at the speaker
@@ -935,9 +988,9 @@ function animateCharacter(c, t) {
     c.arms[0].rotation.z = (-0.75 + Math.sin(u * 2.4) * 0.12) * k; c.arms[1].rotation.z = (0.75 + Math.sin(u * 2.4) * 0.12) * k;
     c.body.rotation.z = Math.sin(u * 2.4) * 0.07 * k; c.head.rotation.z = Math.sin(u * 2.4 + 0.4) * 0.08 * k; c.head.rotation.x = -0.1 * k;
   }
-  if ((a = active(t, c.id, "sit"))) sitPose(c, kin(a));
-  if ((a = active(t, c.id, "sleep"))) { const k = kin(a); sitPose(c, k); c.head.rotation.x = 0.5 * k; c.head.rotation.z = 0.25 * k; c.body.rotation.x = 0.2 * k; }
-  if ((a = active(t, c.id, "hide"))) { const k = kin(a); sitPose(c, 0.8 * k); c.head.rotation.x = 0.35 * k; c.arms[0].rotation.x = -1.6 * k; c.arms[1].rotation.x = -1.6 * k; }
+  if ((a = active(t, c.id, "sit")) && !c.riding) groundSit(c, kin(a));   // (on a seat: the ride above sits them)
+  if ((a = active(t, c.id, "sleep"))) { const k = kin(a); groundSit(c, k); c.head.rotation.x = 0.5 * k; c.head.rotation.z = 0.25 * k; c.body.rotation.x = 0.2 * k; }
+  if ((a = active(t, c.id, "hide"))) { const k = kin(a); crouchPose(c, k); c.head.rotation.x = 0.35 * k; c.arms[0].rotation.x = -1.6 * k; c.arms[1].rotation.x = -1.6 * k; }
   if ((a = active(t, c.id, "fall"))) { const u = clamp01((t - a.t0) / Math.max(0.3, a.t1 - a.t0)), f = u < 0.3 ? ease(u / 0.3) : u < 0.7 ? 1 : 1 - ease((u - 0.7) / 0.3); c.root.rotation.x = 1.3 * f; c.root.position.y += 0.18 * f; c.arms[0].rotation.x = -2.2 * f; c.arms[1].rotation.x = -2.2 * f; }
   if ((a = active(t, c.id, "climb"))) { const u = t - a.t0, k = kin(a); c.root.position.y += Math.min(1.6, u * 0.8) * k; c.arms[0].rotation.x = (-2.6 + Math.sin(u * 6) * 0.4) * k; c.arms[1].rotation.x = (-2.6 - Math.sin(u * 6) * 0.4) * k; c.legs[0].rotation.x = Math.sin(u * 6) * 0.5 * k; c.legs[1].rotation.x = -Math.sin(u * 6) * 0.5 * k; }
   if ((a = active(t, c.id, "row"))) { const u = t - a.t0; c.arms[0].rotation.x = -1.0 + Math.sin(u * 3) * 0.6; c.arms[1].rotation.x = -1.0 + Math.sin(u * 3) * 0.6; c.body.rotation.x = Math.sin(u * 3) * 0.12; }
@@ -1105,7 +1158,7 @@ function placeShot(t) {
 window.renderAt = (t) => {
   updateWorld(S.world, t);
   updateStory(S.story, t);   // things first (characters look at them), then again so thought bubbles follow heads
-  for (const id in S.cast) animateCharacter(S.cast[id], t);
+  for (const id in S.cast) { animateCharacter(S.cast[id], t); restOnGround(S.cast[id]); }
   updateStory(S.story, t);
   timeLight(t);
   updateLife(S.life, t, S.nightK || 0);

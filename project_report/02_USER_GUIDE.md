@@ -281,7 +281,8 @@ What the 3D scenes can act out today (plan 14, Stages 1–5): walking in and out
 from trees, holding, giving, eating, peeling, throwing, opening doors and gates, pushing, sitting, sleeping,
 clapping, falling, hiding, climbing, running, getting into a boat and rowing it, getting into a car, auto-rickshaw,
 bus, tractor, bullock cart, scooter or bicycle and driving off, closing a door, kicking a ball, catching, reading,
-cooking, batting, a high five, shaking hands, flying, namaste, saluting, praying, singing, pointing, hugging,
+cooking, batting, a high five, shaking hands, flying, namaste, saluting, praying, singing, sitting on a bench, chair,
+sofa, stool, log or charpai (and getting up again), pointing, hugging,
 looking at things,
 plus night falling, evening, morning, "a few days later" and "suddenly" from the narration. Towns have traffic behind
 the actors (with headlights at night and a traffic signal); rivers flow and waterfalls pour.

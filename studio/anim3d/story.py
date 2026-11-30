@@ -48,6 +48,13 @@ LEXICON = [
     ("box", r"box|boxes|dibba|sandook|डिब्बा|डब्बा|संदूक", "prop", "drop"),
     ("treasure", r"treasure|khazana|khajana|ख़ज़ाना|खज़ाना|खजाना", "prop", "pop"),
     ("book", r"books?|kitab|kitaab|किताब|किताबें|पुस्तक", "prop", "drop"),
+    # things to sit on ("sits on the bench"): the character sits on it, not beside it (director.SEAT_THINGS)
+    ("bench", r"benches|bench|बेंच|बेंचें", "prop", "set"),
+    ("chair", r"chairs?|kursi|kursiyan|कुर्सी|कुर्सियाँ|कुर्सियां", "prop", "set"),
+    ("sofa", r"sofas?|couch|couches|सोफ़ा|सोफा|दीवान", "prop", "set"),
+    ("stool", r"stools?|moodha|मोढ़ा|मूढ़ा|स्टूल", "prop", "set"),
+    ("log", r"logs?|lattha|लट्ठा|लट्ठे|तना", "prop", "set"),
+    ("charpai", r"charpai|charpoy|khaat|khat|खाट|चारपाई", "prop", "set"),
     ("pot", r"pots?|cooking-?pot|pateela|patila|handi|haandi|kadhai|पतीला|पतीले|हांडी|हंडिया|कड़ाही|कढ़ाई|भगोना", "prop", "pop"),
     ("bat", r"bat|bats|cricket-?bat|balla|बल्ला|बल्ले|बैट", "prop", "pop"),
     ("letter", r"letter|chitthi|khat|चिट्ठी|चिठ्ठी|पत्र", "prop", "drop"),

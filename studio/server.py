@@ -3432,9 +3432,9 @@ def _queue_get():
 
 @app.get("/api/studio/productions")
 def _all_productions():
-    """Every episode being made right now, from any series."""
+    """Every episode being made right now or stopped part-way, from any series."""
     from studio import episode_queue
-    return {"productions": episode_queue.being_made()}
+    return {"productions": episode_queue.being_made() + episode_queue.interrupted_episodes()}
 
 
 @app.post("/api/studio/queue")

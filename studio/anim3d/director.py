@@ -261,7 +261,11 @@ def build_spec(sc: dict, series: dict, fmt: dict, lang: str, spans: list, words:
             p["states"] = states[p["id"]]
         if p["id"] in events_on:
             p.setdefault("events", []).extend(events_on[p["id"]])
-        if any(r["prop"] == p["id"] for r in rides):   # a boat or vehicle people get into is big enough for them
+        if p["name"] in SEAT_THINGS and any(r["prop"] == p["id"] for r in rides):   # a seat: big enough, facing us
+            p["scale"] = max(float(p.get("scale") or 1), SEAT_THINGS[p["name"]])
+            p["seat_thing"] = True
+            p.pop("model", None)
+        elif any(r["prop"] == p["id"] for r in rides):   # a boat or vehicle people get into is big enough for them
             # as big as its biggest rider needs (animals are built bigger than children)
             by_c = {c["id"]: c for c in cast}
             need = max((float((by_c.get(r["who"]) or {}).get("design", {}).get("scale") or 0.8)
@@ -678,6 +682,7 @@ DEFAULT_THING = {"read": "book", "cook": "pot", "bat": "bat", "kick": "ball"}   
 VEHICLES = {"car", "auto", "bus", "tractor", "cart", "scooter", "bicycle"}
 ROAD_AWAY = {"city_street", "highway", "bus_stop", "village"}   # places whose road runs away from the camera
 VEHICLE_LEN = {"car": 2.2, "auto": 1.7, "bus": 4.4, "tractor": 1.6, "cart": 2.8, "scooter": 1.2, "bicycle": 1.3}   # as drawn
+SEAT_THINGS = {"bench": 1.3, "chair": 1.2, "sofa": 1.4, "stool": 1.2, "log": 1.4, "charpai": 1.4}   # thing -> size
 RIDE_SCALE = {"boat": 2.8, "car": 2.0, "auto": 1.9, "bus": 2.0, "tractor": 1.9, "cart": 1.9, "scooter": 1.5, "bicycle": 1.45}
 HANG_WORDS = re.compile(r"पेड़|पेड़ों|पेड|डाल|tree|branch|लटक|hang", re.I)
 
@@ -700,6 +705,9 @@ def _acted_things_into_setup(act: dict, cast: list, world: dict) -> None:
         named = (storyfx.thing_named(text) or [None])[0]
         if th["act"] == "board" and named not in VEHICLES:   # a boat to get into floats on the water of the place
             where = f"at:{round(cast[0]['x'] if cast else 0, 2)},{WATER_Z.get(str(world.get('preset') or ''), -8.0)}"
+        elif th["act"] == "sit" and named in SEAT_THINGS:   # a seat stands just behind them, to sit on facing us
+            mid = sum(c["x"] for c in cast) / max(1, len(cast)) if cast else 0.0
+            where = f"at:{round(mid, 2)},-1.9"
         elif th["act"] in ("board", "drive") and named in VEHICLES:   # a vehicle stands behind them, ready to leave
             mid = sum(c["x"] for c in cast) / max(1, len(cast)) if cast else 0.0
             where = f"at:{round(mid + (0.8 if mid >= 0 else -0.8), 2)},-2.8"
@@ -866,6 +874,14 @@ def _with_things_after(items: list, cast: list, props: list, actions: list, tota
             events.setdefault(pid, []).append({"t": round(max(0.0, at), 2), "do": "open"})
         elif a == "push":
             pose(c["id"], "push", t, t + 1.2)
+        elif a == "sit" and p and p.get("name") in SEAT_THINGS:   # on the bench (chair, sofa...): sitting on it
+            k = seats.get(pid, 0)
+            seats[pid] = k + 1
+            import math as _m   # gets up only for a real walk somewhere (not the small step a speaker takes to talk)
+            later = [w["t0"] for w in c.get("walk") or [] if w["t0"] > t + 0.5 and (w["kind"] == "out" or (
+                     w["kind"] == "move" and sum(_m.dist(w["pts"][i], w["pts"][i + 1]) for i in range(len(w["pts"]) - 1)) >= 1.5))]
+            rides.append({"who": c["id"], "prop": pid, "t0": round(t, 2), "seat": k,
+                          **({"t1": round(min(later), 2)} if later else {})})   # (gets up when they next walk somewhere)
         elif a in ("sit", "sleep", "clap", "fall", "hide", "climb"):
             last = {"sit": end + 1.5, "sleep": end + 2.5, "clap": t + 1.6, "fall": t + 1.8, "hide": end + 1.0, "climb": t + 2.6}[a]
             pose(c["id"], a, t, last)

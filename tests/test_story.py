@@ -786,7 +786,8 @@ if worker.available():
         acts_p = {a["type"]: a for a in pspec["actions"] if a["who"] == "meera"}
         sit_a, eat_a, jump_a = acts_p["sit"], acts_p["eat"], acts_p["jump"]
         q = _inside(b, pspec, [JOINT] * 4, times=(sit_a["t0"] + 0.8, eat_a["t0"] + 0.8, jump_a["t0"] + 0.2, jump_a["t0"] + 0.55))
-        check("arms and legs have elbows and knees: sitting bends the knees (shins down)", q[0]["knee0"] > 1.0 and q[0]["knee1"] > 1.0)
+        check("arms and legs have elbows and knees: sitting on the ground stretches the legs out in front (knees nearly straight)",
+              0.0 < q[0]["knee0"] < 0.5 and 0.0 < q[0]["knee1"] < 0.5)
         check("eating bends the elbow to bring the food to the mouth", q[1]["elbow1"] < -1.2)
         check("squash and stretch: tall going up, squashed (knees bent) landing", q[2]["sy"] > 1.05 and q[3]["sy"] < 0.97 and q[3]["knee0"] > 0.2)
         ROADQ = "(() => { const g = S.scene.children.find(o => o.isInstancedMesh); const m = new (S.camera.matrix.constructor)(); let on = 0; for (let i = 0; i < g.count; i++) { g.getMatrixAt(i, m); const x = m.elements[12], z = m.elements[14]; if (Math.abs(x - 2.4 * Math.sin(z * 0.055)) < 1.3) on++; } return {on, road: S.scene.children.some(o => o.isMesh && o.geometry && o.geometry.type === 'BufferGeometry' && o.geometry.index && o.geometry.index.count > 900)}; })()"
@@ -988,5 +989,46 @@ if worker.available():
     from PIL import Image as _Im
     check("a hand-made action's preview is made: a short looping picture, with the partner or the thing it needs",
           okp and getattr(_Im.open(data / "hp_high_five.gif"), "n_frames", 1) >= 12)
+
+# ---------------------------------------------------------------- render checks (30 November): seats, the ground, upright
+check("things to sit on are known (bench, chair, sofa, stool, log, charpai / खाट)",
+      [(story.thing_named(w) or [None])[0] for w in ("bench", "कुर्सी", "sofa", "stool", "log", "खाट")]
+      == ["bench", "chair", "sofa", "stool", "log", "charpai"])
+SB = [("Narrator", "मीरा और राजू बेंच पर बैठ गए")]
+sbp, sbw, sbt = timed(SB)
+sbspec = director.build_spec({"setting": "garden", "set": {"kit": "garden"}, "lines": [
+    {"speaker": "Narrator", "text": SB[0][1], "do": [{"who": "Meera", "act": "sit", "target": "bench", "at": "मीरा"},
+                                                    {"who": "Raju", "act": "sit", "target": "bench", "at": "राजू"}]}]},
+    {"default_language": "hi", "characters": kidsr}, kids, "hi", sbp, sbw, sbt + 3, 1, "16:9", "bench", size=(320, 180), fps=12)
+bench = next(p_ for p_ in sbspec["story"]["props"] if p_["name"] == "bench")
+check("sitting on a bench: both sit ON it (a seat each), it stands behind them facing us, no sitting on the ground",
+      bench.get("seat_thing") and sorted((r["who"], r["seat"]) for r in sbspec["rides"] if r["prop"] == bench["id"]) == [("meera", 0), ("raju", 1)]
+      and not any(a["type"] == "sit" for a in sbspec["actions"]))
+from studio.anim3d import blocking as _bl  # noqa: E402
+check("at the station nobody walks past the platform's edge (no path behind it)", _bl.EDGE_Z.get("station") == -2.1)
+if worker.available():
+    import asyncio as _aio, json as _js
+    LOW = """(() => { const S = window.peakcutScene(); let B = null; S.scene.traverse(o => { if (!B && o.isMesh && o.geometry) { o.geometry.computeBoundingBox(); B = o.geometry.boundingBox.constructor; } });
+      const low = o => new B().setFromObject(o, true).min.y; const out = { props: {}, cast: {} };
+      for (const p of S.story.props) out.props[p.name] = +low(p.g).toFixed(3); for (const id in S.cast) out.cast[id] = +low(S.cast[id].root).toFixed(3);
+      return JSON.stringify(out); })()"""
+
+    async def _lows(b, spec, t):
+        ws_, ev = await b._session()
+        await ev("window.setup(" + _js.dumps(spec, ensure_ascii=False) + ")", timeout=120)
+        await ev(f"window.renderAt({t})")
+        r = _js.loads(await ev(LOW))
+        await ws_.close()
+        return r
+    GS = [("Narrator", "a ball an elephant and a dog")]
+    gsp, gsw, gst = timed(GS)
+    gspec = director.build_spec({"setting": "garden", "set": {"kit": "garden"}, "lines": [
+        {"speaker": "Narrator", "text": "Meera sits, look a ball an elephant and a dog", "do": [{"who": "Meera", "act": "sit", "at": "Meera"}]}]},
+        {"default_language": "en", "characters": kidsr}, kids, "en", gsp, gsw, gst + 4, 1, "16:9", "ground", size=(320, 180), fps=12)
+    with worker.Browser() as b:
+        low = _aio.run(_lows(b, gspec, gst + 3.5))
+    check("a dropped ball that has rolled, an elephant and a dog stand on the ground (not sunk, not tipped over)",
+          all(-0.08 <= low["props"].get(n, 0) <= 0.1 for n in ("ball", "elephant", "dog")) and len(low["props"]) >= 3)
+    check("sitting on the ground: the body rests on it, not sunk in", -0.06 <= low["cast"]["meera"] <= 0.06)
 
 print("ALL PASS")
