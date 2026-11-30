@@ -31,7 +31,9 @@ def spoken_words(scene: dict) -> int:
 
 def _length_rule(seconds: float, lang: str) -> str:
     w = words_for(seconds, lang)
-    lines_lo, lines_hi = max(4, int(seconds / 9)), max(7, int(seconds / 5))
+    # how many lines: a 10-second scene holds one or two, a minute six to twelve (long scenes as before)
+    lines_lo = max(1 if seconds < 20 else 2 if seconds < 35 else 4, int(seconds / 9))
+    lines_hi = max(2 if seconds < 15 else 4 if seconds < 35 else 7, int(seconds / 5))
     return (f"about {w} words in {lang.upper()} (between {int(w * 0.9)} and {int(w * 1.2)} words): the voices speak about "
             f"{WORDS_PER_SEC.get(lang.lower(), 2.3)} words per second, so fewer words make a SHORTER video. Spread them over "
             f"{lines_lo} to {lines_hi} lines")
@@ -328,12 +330,12 @@ Write a complete, captivating, long-form YouTube episode script with EXACTLY {ta
 
 MANDATORY RULES FOR LONG-FORM VIDEO & SCENE LENGTH:
 1. SCENE DURATION & PACING:
-   - Each of the {target_scenes} scenes represents ~{scene_duration} seconds ({max(40, scene_duration - 10)} to {scene_duration + 10} seconds) of rich cinematic storytelling.
+   - Each of the {target_scenes} scenes represents ~{scene_duration} seconds ({max(5, round(scene_duration * 0.75))} to {round(scene_duration * 1.25)} seconds) of {"rich cinematic storytelling" if scene_duration >= 25 else "quick, punchy storytelling (one clear moment per scene)"}.
    - Set 'duration_sec': {scene_duration}.
 
 2. SUBSTANTIAL SPOKEN DIALOGUE & NARRATION (CRITICAL FOR 1-MINUTE SCENES):
    - The 'dialogue' field is the voiceover track. Spoken aloud, it MUST naturally last ~{scene_duration} seconds!
-   - Therefore, 'dialogue' CANNOT be a brief 1-line quip. Each scene MUST feature a substantial, multi-sentence narrative or character exchange ({_length_rule(scene_duration, lang)}).
+   - {"Therefore, 'dialogue' CANNOT be a brief 1-line quip. Each scene MUST feature a substantial, multi-sentence narrative or character exchange" if scene_duration >= 25 else "These are short scenes: keep each one tight, a line or two that lands one moment"} ({_length_rule(scene_duration, lang)}).
    - For Narrator scenes: Provide evocative, atmospheric narrative descriptions that set up the environment, describe character thoughts, uncover clues, and build suspense or wonder.
    - For Character scenes: Provide extensive dialogue with expressive emotional reactions, lively conversational back-and-forth, humor, curiosity, and teamwork.
    - If a character is speaking, they can speak multiple sentences explaining their idea, reacting, asking questions, and advancing the scene.
@@ -542,7 +544,7 @@ def _build_multi_scene_fallback(series_id: str, pitch_or_idea: dict | str, targe
              "prompt": f"Atmospheric dusk shot of {lead_anchor} looking toward a distant glowing portal in the whispering woods, mysterious golden sparkles, {vstyle}"},
         ]
 
-    count = max(3, min(int(target_scenes or 12), 24))
+    count = max(3, min(int(target_scenes or 12), 25))
     scenes = []
     dur_target = float(scene_duration or 55.0)
     for i in range(count):

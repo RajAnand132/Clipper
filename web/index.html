@@ -1254,6 +1254,59 @@
       margin: 0 auto
     }
 
+    /* the Series Studio uses the whole width the screen gives it (its own content is capped at 1680px) */
+    /* the Series Studio's tab bar: icon, name and where it stands; the selected tab orange with white text */
+    .utabs.ser-tabs {
+      margin-bottom: 22px; flex-wrap: wrap; overflow: visible; align-items: stretch; gap: 2px   /* (wraps, never scrolls) */
+    }
+    @media (max-width: 1180px) {   /* tabs on two lines: no arrows or divider between them, each tab as wide as it needs */
+      .utabs.ser-tabs .arr, .utabs.ser-tabs .sep { display: none }
+      .utabs.ser-tabs .tabbtn { flex: 1 1 auto }
+    }
+    @media (max-width: 760px) {   /* a small screen: two tabs per row */
+      .utabs.ser-tabs .tabbtn { flex: 1 1 calc(50% - 2px); min-width: 0 }
+      .utabs.ser-tabs .tabbtn { white-space: normal }   /* (a long name wraps inside its tile) */
+      .utabs.ser-tabs .tabbtn .tt { min-width: 0 }
+      .utabs.ser-tabs .tabbtn .tl { flex-wrap: wrap }
+      .utabs.ser-tabs .tabbtn small { max-width: 100% }
+    }
+    .utabs.ser-tabs .tabbtn { justify-content: flex-start }   /* (icon and name from the left, also when they wrap) */
+    .utabs.ser-tabs .tabbtn {
+      flex-shrink: 0; height: auto; min-height: 44px; padding: 6px 12px; text-align: left; gap: 9px
+    }
+    .utabs.ser-tabs .tabbtn .tt { display: flex; flex-direction: column; line-height: 1.25 }
+    .utabs.ser-tabs .tabbtn .ti {
+      flex-shrink: 0; width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; font-size: 17px;
+      background: #fff; border: 1px solid var(--line)
+    }
+    .utabs.ser-tabs .tabbtn.on .ti { border-color: rgba(255, 255, 255, .6) }
+    .utabs.ser-tabs .tabbtn .tl { display: inline-flex; align-items: center; gap: 6px }
+    .utabs.ser-tabs .tabbtn small {
+      font-size: 11px; font-weight: 500; color: var(--faint); max-width: 230px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis
+    }
+    .utabs.ser-tabs .tabbtn .now { width: 7px; height: 7px; border-radius: 999px; background: var(--brand); display: inline-block }
+    .utabs.ser-tabs .tabbtn.on { background: var(--brand); color: var(--brand-ink) }   /* (the same as the orange buttons) */
+    .utabs.ser-tabs .tabbtn.on small { color: var(--brand-ink); opacity: .78 }
+    .utabs.ser-tabs .tabbtn.on svg { color: var(--brand-ink) }
+    .utabs.ser-tabs .tabbtn.on .now { background: var(--brand-ink) }
+    .utabs.ser-tabs .tabbtn.on:hover { background: var(--brand); color: var(--brand-ink) }
+    /* a show's header: on a wide screen its tools sit beside the title, below the back button; narrower, they wrap
+       to their own line (then no room is kept for the button above them) */
+    .ser-head-tools { padding-top: 0 }
+    @media (min-width: 1560px) { .ser-head-tools { padding-top: 44px } }
+    .utabs.ser-tabs .arr { flex-shrink: 0; align-self: center; color: var(--faint); font-size: 12px; padding: 0 1px }
+
+    .content:has(.ser-studio-wide),
+    .content:has(#seriesStudio) {
+      max-width: none
+    }
+
+    #seriesStudio {
+      max-width: 1680px;
+      margin: 0 auto;
+      width: 100%
+    }
+
     .row {
       display: flex;
       gap: 8px;
@@ -18249,6 +18302,8 @@
       "receipt": "<path d=\"M72,104a8,8,0,0,1,8-8h96a8,8,0,0,1,0,16H80A8,8,0,0,1,72,104Zm8,40h96a8,8,0,0,0,0-16H80a8,8,0,0,0,0,16ZM232,56V208a8,8,0,0,1-11.58,7.15L192,200.94l-28.42,14.21a8,8,0,0,1-7.16,0L128,200.94,99.58,215.15a8,8,0,0,1-7.16,0L64,200.94,35.58,215.15A8,8,0,0,1,24,208V56A16,16,0,0,1,40,40H216A16,16,0,0,1,232,56Zm-16,0H40V195.06l20.42-10.22a8,8,0,0,1,7.16,0L96,199.06l28.42-14.22a8,8,0,0,1,7.16,0L160,199.06l28.42-14.22a8,8,0,0,1,7.16,0L216,195.06Z\"/>",
       "signout": "<path d=\"M120,216a8,8,0,0,1-8,8H48a8,8,0,0,1-8-8V40a8,8,0,0,1,8-8h64a8,8,0,0,1,0,16H56V208h56A8,8,0,0,1,120,216Zm109.66-93.66-40-40a8,8,0,0,0-11.32,11.32L204.69,120H112a8,8,0,0,0,0,16h92.69l-26.35,26.34a8,8,0,0,0,11.32,11.32l40-40A8,8,0,0,0,229.66,122.34Z\"/>",
       "shield": "<path d=\"M208,40H48A16,16,0,0,0,32,56v56c0,52.72,25.52,84.67,46.93,102.19,23.06,18.86,46,25.26,47,25.53a8,8,0,0,0,4.2,0c1-.27,23.91-6.67,47-25.53C198.48,196.67,224,164.72,224,112V56A16,16,0,0,0,208,40Zm0,72c0,37.07-13.66,67.16-40.6,89.42A129.3,129.3,0,0,1,128,223.62a128.25,128.25,0,0,1-38.92-21.81C61.82,179.51,48,149.3,48,112l0-56,160,0ZM82.34,141.66a8,8,0,0,1,11.32-11.32L112,148.69l50.34-50.35a8,8,0,0,1,11.32,11.32l-56,56a8,8,0,0,1-11.32,0Z\"/>",
+      "script": "<path d=\"M213.66,82.34l-56-56A8,8,0,0,0,152,24H56A16,16,0,0,0,40,40V216a16,16,0,0,0,16,16H200a16,16,0,0,0,16-16V88A8,8,0,0,0,213.66,82.34ZM160,51.31,188.69,80H160ZM200,216H56V40h88V88a8,8,0,0,0,8,8h48V216Zm-32-80a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,136Zm0,32a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,168Z\"/>",
+      "pin": "<path d=\"M128,64a40,40,0,1,0,40,40A40,40,0,0,0,128,64Zm0,64a24,24,0,1,1,24-24A24,24,0,0,1,128,128Zm0-112a88.1,88.1,0,0,0-88,88c0,31.4,14.51,64.68,42,96.25a254.19,254.19,0,0,0,41.45,38.3,8,8,0,0,0,9.18,0A254.19,254.19,0,0,0,174,200.25c27.45-31.57,42-64.85,42-96.25A88.1,88.1,0,0,0,128,16Zm0,206c-16.53-13-72-60.75-72-118a72,72,0,0,1,144,0C200,161.23,144.53,209,128,222Z\"/>",
       "users": "<path d=\"M117.25,157.92a60,60,0,1,0-66.5,0A95.83,95.83,0,0,0,3.53,195.63a8,8,0,1,0,13.4,8.74,80,80,0,0,1,134.14,0,8,8,0,0,0,13.4-8.74A95.83,95.83,0,0,0,117.25,157.92ZM40,108a44,44,0,1,1,44,44A44.05,44.05,0,0,1,40,108Zm210.14,98.7a8,8,0,0,1-11.07-2.33A79.83,79.83,0,0,0,172,168a8,8,0,0,1,0-16,44,44,0,1,0-16.34-84.87,8,8,0,1,1-5.94-14.85,60,60,0,0,1,55.53,105.64,95.83,95.83,0,0,1,47.22,37.71A8,8,0,0,1,250.14,206.7Z\"/>",
       "lock": "<path d=\"M128,112a28,28,0,0,0-8,54.83V184a8,8,0,0,0,16,0V166.83A28,28,0,0,0,128,112Zm0,40a12,12,0,1,1,12-12A12,12,0,0,1,128,152Zm80-72H176V56a48,48,0,0,0-96,0V80H48A16,16,0,0,0,32,96V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V96A16,16,0,0,0,208,80ZM96,56a32,32,0,0,1,64,0V80H96ZM208,208H48V96H208V208Z\"/>",
       "cal": "<path d=\"M208,32H184V24a8,8,0,0,0-16,0v8H88V24a8,8,0,0,0-16,0v8H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32ZM72,48v8a8,8,0,0,0,16,0V48h80v8a8,8,0,0,0,16,0V48h24V80H48V48ZM208,208H48V96H208V208Z\"/>",
@@ -22427,6 +22482,38 @@
           ${st.can_resume ? `<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn sm primary" data-act="ser-prod-resume" data-sid="${esc(sid)}" data-ep="${st.ep_num}">${ic("play")} Resume production</button><button type="button" class="btn sm ghost" data-act="ser-prod-script" data-sid="${esc(sid)}" data-ep="${st.ep_num}" title="Open the script this episode is made from in Script Review (no AI calls)">📝 Open the saved script</button></div>` : ""}</div>` : ""}
         ${scenes.length ? `<div class="pp-list">${sceneRows}${finRows}</div>` : ""}`;
     }
+    // The tabs: making an episode in order (① idea, ② script and making it, ③ watching), each with where it stands now,
+    // then the show's world (characters, places). One bar; on a narrow screen it scrolls sideways instead of wrapping.
+    function serTabsHtml(s, prod, epCount, charCount) {
+      const next = epCount + 1, draft = S.draftScript, nScenes = (draft?.scenes || []).length;
+      const pitches = (S.serPitches || []).length, live = prod && prod.status === "rendering";
+      const stopped = prod && ["interrupted", "failed"].includes(prod.status);
+      const latest = [...(s.episodes || [])].sort((a, b) => (b.episode_num || 0) - (a.episode_num || 0))[0];
+      const making = live ? serTabMakingHtml(prod)
+        : esc(stopped ? `Ep ${prod.ep_num} stopped: resume` : draft ? `${nScenes} scene${nScenes === 1 ? "" : "s"} · review, approve` : "Written from the idea");
+      const cur = live || stopped || draft ? "script" : "pitches";   // the step the next episode is at
+      const tabs = [
+        { t: "pitches", icon: "💡", label: "AI Pitches", sub: draft || live ? "Idea chosen" : pitches ? `${pitches} ideas for Ep ${next}` : `Idea for Ep ${next}` },
+        { t: "script", icon: "📝", label: "Script Review & Approval", subHtml: making },
+        { t: "episodes", icon: "🎬", label: `Episodes (${epCount})`, sub: latest ? `Latest: ${latest.title || "Episode " + latest.episode_num}` : "Watch them here" },
+        null,   // (a divider: above, making an episode in order; below, the show's world)
+        { t: "cast", icon: "👥", label: `Character Vault (${charCount})`, sub: "The cast, looks and voices" },
+        { t: "places", icon: "📍", label: `Locations (${(s.locations || []).length})`, sub: "Where the stories happen" },
+      ];
+      const tab = x => {
+        if (!x) return `<span class="sep" aria-hidden="true" style="flex-shrink:0;width:1px;margin:6px 6px;background:var(--line-2,#d5cec6)"></span>`;
+        const on = S.serTab === x.t, now = cur === x.t;
+        return `<button type="button" class="tabbtn ${on ? "on" : ""}" data-act="ser-tab" data-t="${x.t}" title="${esc(x.label)}">
+          <span class="ti" aria-hidden="true">${x.icon}</span><span class="tt"><span class="tl">${esc(x.label)}${now ? '<i class="now" title="The next episode is at this step"></i>' : ""}</span><small${x.t === "script" ? ' id="ser_tab_script_sub"' : ""}>${x.subHtml ?? esc(x.sub)}</small></span></button>`;
+      };
+      const order = tabs.slice(0, 3).map(tab).join('<span class="arr" aria-hidden="true">→</span>');
+      return `<div class="utabs ser-tabs">${order}${tabs.slice(3).map(tab).join("")}</div>`;
+    }
+    // the Script tab's line while an episode is being made: the same percent and time left as the panel below it
+    // (the time left is a live countdown, and the line is repainted with the panel on every progress update)
+    function serTabMakingHtml(st) {
+      return `Making Ep ${esc(st.ep_num)} · ${Math.round(st.percent ?? st.progress ?? 0)}% · ${serEtaHtml(st)}${st.eta_sec == null ? "" : " left"}`;
+    }
     function serProdPanelHtml(st, sid) {
       return `<div class="pp" id="ser_prod_panel"><div id="ser_prod_body" style="display:flex;flex-direction:column;gap:16px">${serProdBody(st, sid)}</div><div id="ser_prod_preview"></div></div>`;
     }
@@ -22442,6 +22529,9 @@
       const st = S.serProdStatus; if (!st) return;
       const body = $("#ser_prod_body"); if (body) body.innerHTML = serProdBody(st, S.serProdSid);
       const mini = $("#ser_prod_mini"); if (mini && st.status === "rendering") mini.outerHTML = serProdMiniHtml(st);
+      // the tab line only for the show this episode belongs to (another show's episode can be in the making meanwhile)
+      const tabSub = $("#ser_tab_script_sub");
+      if (tabSub && st.status === "rendering" && S.activeSeries && S.activeSeries.id === S.serProdSid) tabSub.innerHTML = serTabMakingHtml(st);
     }
     setInterval(() => {   // the timers: once a second, no server call
       $$("[data-tick]").forEach(el => {
@@ -22626,7 +22716,7 @@
       const curFmt = S.newShowFormat || "kids_3d";
       const curFmtObj = fmtList.find(f => f.id === curFmt);
 
-      d.innerHTML = `<form method="dialog" class="dlg nsm" style="width:1280px;max-width:96vw;max-height:94vh;overflow-y:auto;border-radius:18px;padding:28px 32px">
+      d.innerHTML = `<form method="dialog" class="dlg nsm" style="width:1680px;max-width:96vw;max-height:94vh;overflow-y:auto;border-radius:18px;padding:28px 32px">
     <!-- Header -->
     <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:18px;padding-bottom:14px;border-bottom:1px solid var(--line)">
       <div>
@@ -22966,7 +23056,7 @@
       </div>`;
       const grid = !locs.length
         ? `<div class="card" style="padding:32px;text-align:center;background:var(--muted)"><p class="sub">No places yet. Describe a location above or generate an episode: every place a scene uses is remembered here.</p></div>`
-        : `<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px">${locs.map(l => `
+        : `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(380px,100%),1fr));gap:18px">${locs.map(l => `
         <div class="card" style="padding:12px;border-radius:14px;border:1px solid var(--line);background:var(--muted);display:flex;flex-direction:column;gap:8px">
           <img src="/api/series/${encodeURIComponent(s.id)}/locations/${encodeURIComponent(l.id)}/image.jpg?v=${l.seed}_${l.kit}_${l.era || ''}_${l.culture || ''}" alt="" onload="serPicRetry(this)" onerror="serPicRetry(this, true)" style="width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:10px;background:#eef3f8" />
           <input id="loc_name_${esc(l.id)}" value="${esc(l.name)}" style="height:34px;font-weight:600;font-size:13px" />
@@ -23370,7 +23460,7 @@
       const avatarUrl = `/api/series/${encodeURIComponent(s.id)}/characters/${encodeURIComponent(charId)}/avatar.jpg?t=${Date.now()}`;
       // two columns: the character and its look on the left, its voice and personality on the right (one column
       // under the other on a narrow screen)
-      d.innerHTML = `<form method="dialog" class="dlg" style="max-width:980px;width:95vw;text-align:left;border-radius:18px;padding:22px 24px">
+      d.innerHTML = `<form method="dialog" class="dlg" style="max-width:1280px;width:95vw;text-align:left;border-radius:18px;padding:22px 24px">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
       <div style="display:flex;align-items:center;gap:8px">
         <span style="font-size:20px">🧸</span>
@@ -23860,7 +23950,8 @@
     window.serHubCards = serHubCards;
     async function drawSeriesStudio() {
       if (S.view !== "series") return;
-      const box = $("#seriesStudio") || $("#view"); if (!box) return;
+      let box = $("#seriesStudio");
+      if (!box) { const v = $("#view"); if (!v) return; v.innerHTML = `<div id="seriesStudio"></div>`; box = $("#seriesStudio"); }
       if (!S.serTab || S.serTab === "moves") S.serTab = "pitches";
       if (S.queueOpen) {   // the overnight queue: one for the whole studio
         box.innerHTML = serQueuePage();
@@ -23946,25 +24037,19 @@
         </div>
 
         <div style="display:flex;flex-direction:column;gap:10px">
-          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-            <span style="font-size:12px;font-weight:600;color:var(--dim);min-width:120px">Number of Scenes:</span>
-            <div class="row" style="gap:6px;flex-wrap:wrap">
-              <button type="button" class="btn sm ${targetScenes === 6 ? 'primary' : ''}" data-act="ser-set-scenes" data-scenes="6">6 Scenes</button>
-              <button type="button" class="btn sm ${targetScenes === 10 ? 'primary' : ''}" data-act="ser-set-scenes" data-scenes="10">10 Scenes</button>
-              <button type="button" class="btn sm ${targetScenes === 12 ? 'primary' : ''}" data-act="ser-set-scenes" data-scenes="12">12 Scenes (Recommended)</button>
-              <button type="button" class="btn sm ${targetScenes === 16 ? 'primary' : ''}" data-act="ser-set-scenes" data-scenes="16">16 Scenes (Feature)</button>
-              <button type="button" class="btn sm ${targetScenes === 20 ? 'primary' : ''}" data-act="ser-set-scenes" data-scenes="20">20 Scenes (Mega Saga)</button>
-            </div>
-          </div>
-
-          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-            <span style="font-size:12px;font-weight:600;color:var(--dim);min-width:120px">Scene Length / Pacing:</span>
-            <div class="row" style="gap:6px;flex-wrap:wrap">
-              <button type="button" class="btn sm ${sceneDur === 20 ? 'primary' : ''}" data-act="ser-set-dur" data-dur="20">⚡ Snappy (~20s / scene)</button>
-              <button type="button" class="btn sm ${sceneDur === 35 ? 'primary' : ''}" data-act="ser-set-dur" data-dur="35">🎬 Narrative (~35s / scene)</button>
-              <button type="button" class="btn sm ${sceneDur === 60 ? 'primary' : ''}" data-act="ser-set-dur" data-dur="60">📖 1-Minute / Scene (~60s — Long YouTube Video!)</button>
-            </div>
-          </div>
+          ${(() => {   // the episode's length: a quick pick (both at once), or the number of scenes and how long each is
+            const row = (label, btns) => `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+              <span style="font-size:12px;font-weight:600;color:var(--dim);min-width:120px">${label}</span>
+              <div class="row" style="gap:6px;flex-wrap:wrap">${btns}</div></div>`;
+            const PRESETS = [["📱 YouTube Short", 3, 15], ["🧒 Kids episode", 6, 35], ["📺 Standard", 10, 45], ["🎞️ Long", 12, 60], ["🍿 Feature", 20, 60]];
+            const SCENES = [[3, "3"], [4, "4"], [6, "6"], [8, "8"], [10, "10"], [12, "12 (Recommended)"], [16, "16 (Feature)"], [20, "20 (Mega Saga)"], [25, "25 (Most)"]];
+            const PACE = [[10, "⚡ Quick (~10s)"], [20, "🏃 Snappy (~20s)"], [35, "🎬 Narrative (~35s)"], [45, "🎙️ Standard (~45s)"], [60, "📖 1 minute (~60s)"],
+                          [90, "🎥 Long (~90s)"], [120, "🌙 Extended (~2 min)"]];
+            const mins = (n, d) => { const t = n * d; return t < 60 ? `${t}s` : t % 60 ? `${Math.floor(t / 60)}m ${t % 60}s` : `${t / 60} min`; };
+            return row("Quick picks:", PRESETS.map(([name, n, d]) => `<button type="button" class="btn sm ${targetScenes === n && sceneDur === d ? 'primary' : ''}" data-act="ser-set-length" data-scenes="${n}" data-dur="${d}" title="${n} scenes × ~${d}s">${name} · ${mins(n, d)}</button>`).join(""))
+              + row("Number of Scenes:", SCENES.map(([n, label]) => `<button type="button" class="btn sm ${targetScenes === n ? 'primary' : ''}" data-act="ser-set-scenes" data-scenes="${n}">${label}</button>`).join(""))
+              + row("Scene Length / Pacing:", PACE.map(([d, label]) => `<button type="button" class="btn sm ${sceneDur === d ? 'primary' : ''}" data-act="ser-set-dur" data-dur="${d}">${label}</button>`).join(""));
+          })()}
         </div>
       </div>
 
@@ -24297,11 +24382,11 @@
       <div style="margin-bottom:20px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
         <div>
           <h3 style="font-size:16px;font-weight:600">🎞️ Episodes & Playlists (${eps.length})</h3>
-          <p class="sub">Autonomous episodic renders with 3D continuity. Sorted newest first.</p>
+          <p class="sub">Autonomous episodic renders with 3D continuity. ${S.epSortOrder === 'oldest' ? "In order, from Episode 1." : "Newest first."}</p>
         </div>
-        <div class="seg" role="tablist">
-          <button type="button" data-act="ser-sort-eps" data-order="latest" aria-pressed="${S.epSortOrder === 'latest'}">⚡ Latest First (Top)</button>
-          <button type="button" data-act="ser-sort-eps" data-order="oldest" aria-pressed="${S.epSortOrder === 'oldest'}">🔢 Episode 1..N</button>
+        <div class="seg" role="tablist" style="flex-wrap:nowrap;flex-shrink:0">
+          <button type="button" data-act="ser-sort-eps" data-order="latest" aria-pressed="${S.epSortOrder === 'latest'}" style="white-space:nowrap">⚡ Newest first</button>
+          <button type="button" data-act="ser-sort-eps" data-order="oldest" aria-pressed="${S.epSortOrder === 'oldest'}" style="white-space:nowrap">🔢 Episode 1 → N</button>
         </div>
       </div>
 
@@ -24432,12 +24517,13 @@
       }
 
       box.innerHTML = `
-    <div style="max-width:1080px;margin:0 auto;padding:24px 28px">
+    <div class="ser-studio-wide" style="max-width:1680px;width:100%;margin:0 auto;padding:8px 0 20px;box-sizing:border-box">
       <!-- Show Header with PeakCut Design Tokens -->
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px;margin-bottom:24px;padding-bottom:20px;border-bottom:1px solid var(--line)">
-        <div>
-          <div style="margin-bottom:8px"><button type="button" class="btn sm" data-act="ser-hub-back" style="height:30px;padding:0 12px;background:var(--brand-soft);border:1px solid var(--brand-line);color:var(--brand-ink);font-weight:700;border-radius:999px">← All Shows</button></div>
-          <div style="display:flex;align-items:center;gap:10px;margin-bottom:4px">
+      <div style="position:relative;display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:16px;margin-bottom:24px;padding-bottom:20px;border-bottom:1px solid var(--line)">
+        <!-- back to all shows: top right, on the title's line (like the Movements and Queue pages' back buttons) -->
+        <button type="button" class="btn sm" data-act="ser-hub-back" style="position:absolute;top:0;right:0;height:36px;padding:0 14px;background:var(--accent-soft,#fff7ed);border:1.5px solid var(--accent,#f97316);color:var(--accent,#ea580c);font-weight:700;white-space:nowrap;border-radius:10px" title="All your shows">← Back to all shows</button>
+        <div style="min-width:0;flex:1 1 420px">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:4px;padding-right:190px;flex-wrap:wrap">
             <h2 style="font-size:22px;font-weight:700">${esc(s.title)}</h2>
             <span class="pill primary">${esc(s.aspect_ratio || '16:9')}</span>
             <span class="pill">${esc(s.genre || '3D Animation')}</span>
@@ -24446,8 +24532,9 @@
           <p class="sub" style="font-size:13px">${esc(s.visual_style || '')}</p>
         </div>
 
-        <!-- Stylized PeakCut Controls -->
-        <div class="row" style="align-items:center;gap:10px;flex-wrap:wrap">
+        <!-- Stylized PeakCut Controls: back to all shows on top (like the other pages' back buttons), the show's tools below -->
+        <div class="ser-head-tools" style="display:flex;flex-direction:column;align-items:flex-end;gap:10px;margin-left:auto">
+        <div class="row" style="align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end">
           <!-- Searchable Voiceover Language Dropdown -->
           ${searchPicker("ser_lang_select", "🌐", "Voiceover language", SER_LANGUAGES, s.default_language || "hi", "Search language...")}
 
@@ -24464,16 +24551,10 @@
           <button type="button" class="btn sm" data-act="mv-open" style="height:36px;padding:0 12px;background:var(--muted);border:1px solid var(--line-2,#d5cec6);color:var(--text);font-weight:600;border-radius:10px;display:flex;align-items:center;gap:6px;white-space:nowrap" title="Every movement the characters can do, for all series">🎬 Movements</button>
           <button class="btn sm primary" data-act="ser-new-show-btn" style="height:36px;display:flex;align-items:center;gap:6px">${ic("plus")} New 3D Series</button>
         </div>
+        </div>
       </div>
 
-      <!-- Studio Subtabs -->
-      <div class="utabs" style="margin-bottom:24px">
-        <button class="tabbtn ${S.serTab === 'pitches' ? 'on' : ''}" data-act="ser-tab" data-t="pitches">${ic("sparkle")} AI Pitches</button>
-        <button class="tabbtn ${S.serTab === 'script' ? 'on' : ''}" data-act="ser-tab" data-t="script">${ic("play")} Script Review & Approval</button>
-        <button class="tabbtn ${S.serTab === 'cast' ? 'on' : ''}" data-act="ser-tab" data-t="cast">${ic("users")} Character Vault (${charCount})</button>
-        <button class="tabbtn ${S.serTab === 'places' ? 'on' : ''}" data-act="ser-tab" data-t="places">📍 Locations (${(s.locations || []).length})</button>
-        <button class="tabbtn ${S.serTab === 'episodes' ? 'on' : ''}" data-act="ser-tab" data-t="episodes">${ic("film")} Episodes (${epCount})</button>
-      </div>
+      ${serTabsHtml(s, prodHere, epCount, charCount)}
 
       ${prodHere && prodHere.status === "rendering" && S.serTab !== "script" ? serProdMiniHtml(prodHere) : ""}
       ${prodHere && prodHere.status === "interrupted" && S.serTab !== "script" ? `<div class="pp-mini" id="ser_prod_mini"><b>Episode ${prodHere.ep_num} stopped part-way</b><small>${esc(prodHere.message || "")}</small>${prodHere.can_resume ? `<button type="button" class="btn sm primary" data-act="ser-prod-resume" data-sid="${esc(s.id)}" data-ep="${prodHere.ep_num}">${ic("play")} Resume production</button><button type="button" class="btn sm" data-act="ser-prod-script" data-sid="${esc(s.id)}" data-ep="${prodHere.ep_num}" title="Open the script this episode is made from in Script Review (no AI calls)">📝 Open the saved script</button>` : `<button type="button" class="btn sm" data-act="ser-tab" data-t="script">Open</button>`}</div>` : ""}
@@ -25929,6 +26010,10 @@
         }
         if (a === "ser-set-dur") {
           S.serSceneDur = +d.dur;
+          return drawSeriesStudio();
+        }
+        if (a === "ser-set-length") {   // a quick pick: the number of scenes and how long each is, together
+          S.serTargetScenes = +d.scenes; S.serSceneDur = +d.dur;
           return drawSeriesStudio();
         }
         if (a === "ser-pick-pitch") {
