@@ -201,6 +201,41 @@ def handmade_preview(act: str, fmt: dict, out_gif: Path, browser=None) -> bool:
         return False
 
 
+def thing_preview(series: dict, prop: dict, fmt: dict, out_jpg: Path, browser=None) -> bool:
+    """A still of one of the series' own things (the Things page), shown the way a scene shows it: a character
+    names it and the camera cuts in to it."""
+    name = prop.get("name") or ""
+    who = {"name": "Meera", "species": "Kid", "visual_anchor": "a cheerful girl"}
+    text = f"Look {name} here"
+    ws = text.split()
+    words = [{"w": w, "s": round(0.4 + k * 0.35, 2), "e": round(0.7 + k * 0.35, 2)} for k, w in enumerate(ws)]
+    sc = {"setting": "garden", "set": {"kit": "garden"}, "characters": ["Meera"],
+          "lines": [{"speaker": "Meera", "text": text, "show": [{"thing": name}]}]}
+    try:
+        spec = director.build_spec(sc, {"default_language": "en", "characters": [who], "props": [prop]}, fmt, "en",
+                                   [(0.4, 0.4 + len(ws) * 0.35)], words, 4.0, 1, "16:9", f"thing-{prop.get('id')}",
+                                   size=(480, 360), fps=12)
+        spec["finish"] = False
+        for c in spec["cast"]:   # already there, a little to the side, so the thing is seen clearly
+            c["walk"] = [w for w in c.get("walk", []) if w["kind"] != "in"]; c["show"] = None; c["x"] = -2.2
+        made = [p for p in spec["story"]["props"] if str(p.get("name", "")).startswith("vault:")]
+        if not made:
+            return False
+        made[0]["how"] = "set"
+        made[0]["t0"] = 0.0
+        made[0]["x"] = 0.0
+        made[0]["z"] = 1.2
+        spec["shots"] = [{"kind": "insert", "t0": 0, "t1": spec["duration"], "target": made[0]["id"]}]
+        out_jpg.parent.mkdir(parents=True, exist_ok=True)
+        if browser is None:
+            with worker.Browser() as b:
+                return b.snapshot(spec, 2.0, out_jpg)
+        return browser.snapshot(spec, 2.0, out_jpg)
+    except Exception as e:  # noqa: BLE001
+        log.warning("preview of the thing %s failed: %s", name, e)
+        return False
+
+
 def portrait(character: dict, fmt: dict, out_jpg: Path) -> bool:
     """A close-up picture of a character's 3D design, for the Character Vault card."""
     d = characters.design_for(character, fmt)

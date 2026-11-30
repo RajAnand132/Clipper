@@ -170,7 +170,8 @@ dialogue (sidechain) and normalises to **−14 LUFS**.
 ## 6. Audit vs. Codebase Reality
 
 - **Implemented**: `formats.py` (22 formats), `providers.py`, `production.py`, `soundtrack.py`, `music.py`, `tts.py`, plus `anim3d/`, `sfx.py`, `progress.py`, and `concepts.py`.
-- **Pending**: One-off video UI, Format switcher UI on existing series, Script Editor v2 (`lines[]`/`shots[]`), Settings $\to$ AI Studio tab, ComfyUI `workflows/*.json` + IP-Adapter, T1/T2 video providers, and the 3–5 shorts flywheel. (The GPU encoder in `production.py` was built in Step 4.)
+- **Built in roadmap Step 5**: the format switcher on existing series (the 🧪 Recipe dialog's format presets).
+- **Pending**: One-off video UI, Script Editor v2 (`lines[]`/`shots[]`), Settings $\to$ AI Studio tab, ComfyUI `workflows/*.json` + IP-Adapter, T1/T2 video providers, and the 3–5 shorts flywheel. (The GPU encoder in `production.py` was built in Step 4.)
 
 ## Local Enhancement Scope (Full Animated Series)
 

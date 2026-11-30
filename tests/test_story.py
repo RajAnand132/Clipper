@@ -344,25 +344,26 @@ check("a thing in the library is found by its name ('old wooden barrel' → a ba
       not HAVE_LIB or (vaultmod.library_match("old wooden barrel") or "").endswith("/barrel"))
 check("a thing the library does not have is not matched to something else", vaultmod.library_match("magic basket") is None)
 vsid = memory.create_series("Vault Test", default_language="hi")["id"]
-basket = {"name": "basket", "words": ["basket", "टोकरी", "टोकरियाँ"], "size": 0.6,
+# (a conch: not a built-in thing, not in the model library; the basket this used before is now built in)
+basket = {"name": "conch", "words": ["conch", "शंख", "शंखों"], "size": 0.6,
           "parts": [{"shape": "cylinder", "size": [0.4, 0.3, 0.35], "pos": [0, 0.18, 0], "color": "#a0703a"},
                     {"shape": "torus", "size": [0.3, 0.03], "pos": [0, 0.5, 0], "color": "#7a5228"}]}
 asked4 = []
 with patch.object(ai, "ready", return_value=True), patch.object(ai, "models", return_value=["m"]), \
         patch.object(usage, "studio_call", side_effect=lambda m, p, *a, **k: asked4.append(p) or basket):
-    added = vaultmod.prepare(vsid, {"scenes": [{"setup": {"things": [{"thing": "basket"}, {"thing": "banana"}, {"thing": "barrel"}]}}]})
+    added = vaultmod.prepare(vsid, {"scenes": [{"setup": {"things": [{"thing": "conch"}, {"thing": "banana"}, {"thing": "barrel"}]}}]})
 vs = memory.get_series(vsid)
 by = {p["id"]: p for p in vs.get("props", [])}
 check("a new thing is designed by the AI from shapes, with its Hindi words, and kept in the series",
-      "basket" in by and by["basket"].get("recipe") and "टोकरी" in by["basket"]["words"] and len(asked4) == (1 if HAVE_LIB else 2))
+      "conch" in by and by["conch"].get("recipe") and "शंख" in by["conch"]["words"] and len(asked4) == (1 if HAVE_LIB else 2))
 check("a built-in thing needs no design, and a library thing gets its model",
       "banana" not in by and (not HAVE_LIB or by.get("barrel", {}).get("model", "").endswith("/barrel")))
-lines5 = [("Balu", "देखो उस टोकरी में क्या है?")]
+lines5 = [("Balu", "देखो उस शंख में क्या है?")]
 sp5, ws5, t5 = timed(lines5)
 spec5 = director.build_spec({"setting": "jungle", "lines": [{"speaker": "Balu", "text": lines5[0][1]}]},
                             dict(vs, characters=jj), kids, "hi", sp5, ws5, t5 + 1, 1, "16:9", "s5", size=(320, 180), fps=12)
-check("saying 'टोकरी' shows the series' own basket, built from its shapes",
-      any(p["name"] == "vault:basket" and p.get("recipe") for p in spec5["story"]["props"]))
+check("saying 'शंख' shows the series' own conch, built from its shapes",
+      any(p["name"] == "vault:conch" and p.get("recipe") for p in spec5["story"]["props"]))
 
 # things stay: what a scene left in its place is there in the next scene in that place
 carry = [{"name": "banana", "how": "hang", "x": 3, "z": -1, "color": 0xff69b4}]

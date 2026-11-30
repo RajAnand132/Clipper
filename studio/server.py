@@ -2583,6 +2583,27 @@ def _studio_formats():
     return {"formats": video_formats.list_formats(), "default": video_formats.DEFAULT_FORMAT}
 
 
+@app.get("/api/studio/recipes")
+def _studio_recipes():
+    """The 6 Show Recipe choices, the pairs that don't fit, and the recipe of every format (studio/recipes.py)."""
+    from studio import recipes
+    return recipes.options()
+
+
+@app.get("/api/studio/recipes/surprise")
+def _studio_recipe_surprise():
+    """A random Show Recipe whose choices fit together."""
+    from studio import recipes
+    return {"recipe": recipes.surprise()}
+
+
+def _series_recipe_fields(body: dict, fmt_id: str) -> dict:
+    """A recipe sent by the page, made valid, with the 3D look that goes with it."""
+    from studio import recipes
+    r = recipes.clean(body.get("recipe"), recipes.from_format(fmt_id))
+    return {"recipe": r, "look": recipes.LOOKS[r["look"]][2]}
+
+
 @app.get("/api/studio/providers")
 def _studio_providers():
     """Which picture and motion services are set up (studio/providers.py)."""
@@ -2653,7 +2674,9 @@ def _series_ideas(body: dict = Body(...)):
     return concepts.suggest(str(body.get("format") or ""), str(body.get("market") or "IN"),
                             str(body.get("lang") or "en"), str(body.get("want") or "all"),
                             str(body.get("title") or "")[:200], str(body.get("genre") or "")[:200],
-                            str(body.get("cast") or "")[:600], int(body.get("count") or 4))
+                            str(body.get("cast") or "")[:600], int(body.get("count") or 4),
+                            recipe=body.get("recipe") if isinstance(body.get("recipe"), dict) else None,
+                            seen_worlds=[str(w) for w in (body.get("seen_worlds") or [])][:20])
 
 
 @app.post("/api/series/from-brief")
@@ -2704,6 +2727,17 @@ def _create_series(body: dict = Body(...)):
     )
     look = str(body.get("look") or "real")   # the 3D look: the real film finish (default) or flat toon colours
     s = memory.update_series(s["id"], {"look": look if look in ("real", "toon") else "real"}) or s
+    if body.get("continuity") in ("arc", "standalone"):   # episodes follow each other, or each stands alone
+        s = memory.update_series(s["id"], {"continuity": body["continuity"]}) or s
+    if isinstance(body.get("recipe"), dict):   # a show made from a Show Recipe (its Look sets the 3D look)
+        s = memory.update_series(s["id"], _series_recipe_fields(body, fmt_id if fmt else "")) or s
+    from studio import recipes
+    for kit in [k for k in (body.get("places") or []) if k in recipes.KIT_NAMES][:6]:   # the idea's places
+        try:
+            memory.register_location(s["id"], {"name": recipes.KIT_NAMES[kit], "kit": kit})
+        except Exception as e:  # noqa: BLE001
+            log.warning("place %s not kept: %s", kit, e)
+    s = memory.get_series(s["id"]) or s
     # Generate 3D avatars for initial seeded characters immediately
     for c in s.get("characters", []):
         try:
@@ -2715,6 +2749,9 @@ def _create_series(body: dict = Body(...)):
 
 @app.put("/api/series/{sid}")
 def _update_series(sid: str, body: dict = Body(...)):
+    if isinstance(body.get("recipe"), dict):   # the Recipe editor: a valid recipe and its 3D look
+        cur = memory.get_series(sid) or {}
+        body = {**body, **_series_recipe_fields(body, str(body.get("format") or cur.get("format") or ""))}
     res = memory.update_series(sid, body)
     if not res:
         raise HTTPException(404, "Series not found")
@@ -2879,6 +2916,95 @@ def _studio_motions():
         other.setdefault(a, []).append(w)
     hand = [{"name": a, "what": acting.ACTS[a], "words": sorted(other.get(a, []))[:8]} for a in sorted(acting.ACTS)]
     return {"motions": motions.listing(), "builtin": sorted(acting.ACTS), "handmade": hand}
+
+
+# ---- the series' own things (Prop Vault, studio/anim3d/props.py): the Things page
+def _thing_out(sid: str, p: dict) -> dict:
+    from studio.anim3d import props as _p
+    return {"id": p["id"], "name": p.get("name", ""), "words": p.get("words") or [], "model": p.get("model") or "",
+            "shapes": len(p.get("recipe") or []), "colours": _p.colours(p),
+            "preview": f"/api/series/{sid}/things/{p['id']}/preview.jpg?v="
+                       + hashlib.sha1(json.dumps([p.get("model"), p.get("recipe")], sort_keys=True).encode()).hexdigest()[:10]}
+
+
+@app.get("/api/series/{sid}/things")
+def _series_things(sid: str):
+    from studio.anim3d import props as _p
+    s = memory.get_series(sid)
+    if not s:
+        raise HTTPException(404, "Series not found")
+    return {"things": [_thing_out(sid, p) for p in _p.vault(s)]}
+
+
+@app.post("/api/series/{sid}/things")
+def _series_thing_add(sid: str, body: dict = Body(...)):
+    """A new thing for the show: a library model when one fits, else the AI designs it from simple shapes."""
+    from studio.anim3d import props as _p
+    text = str((body or {}).get("text") or "").strip()[:60]
+    if not memory.get_series(sid) or not text:
+        raise HTTPException(400, "Say what the thing is")
+    rec = _p.design(sid, text)
+    if not rec or not rec.get("id"):
+        raise HTTPException(400, "It could not be made: it may be a built-in thing already, or the AI is not set up")
+    ctx.bump()
+    return _thing_out(sid, rec)
+
+
+@app.post("/api/series/{sid}/things/{pid}/{action}")
+def _series_thing_change(sid: str, pid: str, action: str, body: dict = Body(default={})):
+    """recolour {color, from}: one of its colours changes; redesign {hint}: the AI designs it afresh from shapes."""
+    from studio.anim3d import props as _p
+    s = memory.get_series(sid)
+    p = next((x for x in _p.vault(s) if x["id"] == pid), None)
+    if not p:
+        raise HTTPException(404, "Thing not found")
+    if action == "recolour":
+        rec = _p.recolour(sid, pid, str(body.get("color") or ""), str(body.get("from") or ""))
+        if not rec:
+            raise HTTPException(400, "Only things designed from shapes can be recoloured: press Redesign first")
+    elif action == "redesign":
+        rec = _p.design(sid, p.get("name", ""), str(body.get("hint") or "")[:300], again=p)
+        if not rec:
+            raise HTTPException(400, "The AI could not design it. Check the AI page, or try other words.")
+    else:
+        raise HTTPException(404, "Unknown action")
+    ctx.bump()
+    return _thing_out(sid, rec)
+
+
+@app.delete("/api/series/{sid}/things/{pid}")
+def _series_thing_delete(sid: str, pid: str):
+    if not memory.delete_prop(sid, pid):
+        raise HTTPException(404, "Thing not found")
+    ctx.bump()
+    return {"ok": True}
+
+
+@app.get("/api/series/{sid}/things/{pid}/preview.jpg")
+def _series_thing_preview(sid: str, pid: str, v: str = ""):
+    """A still of the thing in a scene: made when first asked for (and after each change), then kept."""
+    from studio import anim3d
+    from studio.anim3d import props as _p, worker
+    s = memory.get_series(sid)
+    p = next((x for x in _p.vault(s) if x["id"] == pid), None)
+    if not p:
+        raise HTTPException(404, "Thing not found")
+    tag = hashlib.sha1(json.dumps([p.get("model"), p.get("recipe")], sort_keys=True).encode()).hexdigest()[:10]
+    out = config.DATA_DIR / "series" / sid / "things" / f"{_motion_name(pid)}_{tag}.jpg"
+    if not out.is_file():
+        if not worker.available():
+            return FileResponse(WEB / "brand" / "favicon.svg", media_type="image/svg+xml")
+
+        def work(b):
+            if anim3d.thing_preview(s, p, video_formats.resolve(s), out, browser=b):
+                for old in out.parent.glob(f"{_motion_name(pid)}_*.jpg"):   # its older look goes
+                    if old != out:
+                        old.unlink(missing_ok=True)
+        _ask_made(out, work).wait(12)
+        if not out.is_file():
+            return Response(_MAKING_SVG.replace("Making this place\'s picture…", "Making the preview…"),
+                            media_type="image/svg+xml", headers={"Cache-Control": "no-store"})
+    return FileResponse(out, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
 
 
 @app.get("/api/studio/motions/{name}/preview.gif")

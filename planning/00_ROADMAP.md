@@ -4,12 +4,12 @@
 > says **what is done, what is left, and in which step each left-over piece is built.**
 > When a step is finished, mark it here and in its plan.
 >
-> **Where we are (30 November 2026): Steps 1–4 are complete and tested; Step 5 is next.** Added while finishing
-> Step 1: moving water, town traffic with headlights and a traffic signal, vehicles the characters ride (car, auto,
-> bus, tractor, bullock cart, scooter, bicycle) with the driver steering, 10 more recorded movements (135 in all) and
-> 13 everyday hand-made actions (close, kick, catch, read, cook, bat, high five, shake hands, fly, namaste, salute,
-> pray, sing). Every action a script asks for is now acted. Tests: story 186, anim3d 45, sets 43, production 77,
-> characters 45, sound 67, progress 37, queue 26, speed 15 — all pass.
+> **Where we are (30 November 2026): Steps 1–5 are complete and tested; Step 6 is next.** Step 5 brought the Show
+> Recipe (6 choices the whole show follows), ideas from 13 worlds with their places, pitches that travel, the story so
+> far kept between episodes (or standalone episodes), things in or on containers, absent characters in thought
+> bubbles and the 📦 Things page. The New 3D Series form asks the AI only when Get ideas, Suggest or Build series is
+> pressed. Tests: story 194, anim3d 45, sets 43, production 77, characters 45, sound 67, progress 37, queue 28,
+> speed 15, recipes 55 — all pass.
 
 The plans grew one by one, so the same work appeared in several of them (the GPU encoder in 02, 08 and 18; voice
 effects in 18 and 19; the live preview in 09, 18 and 19; the shorts flywheel in 06, 08 and 18; wind, eyes and tails
@@ -33,6 +33,7 @@ in 14 and 19). Here each piece has exactly one place.
 | **Step 2: Better bodies and journeys** (parts of 19) | Elbows and knees on every character (the 125 recorded movements rebuilt with them), squash and stretch on jumps and hops, journeys: a road to a far place (mountain, temple, castle, village, city, river, forest), the cast walking it together, and the camera travelling beside, ahead and behind them |
 | **Step 4: Faster making and better control** (= 18 Phases 1, 2, 5; the pending parts of 02, 08, 10) | One video encoder for every step (Quick Sync on this laptop), voices made while the scene before is drawn, frames handed to ffmpeg while the next is drawn, ⏹ Stop that keeps everything finished, time left from speeds remembered per format, look and drawing height, and the 🌙 overnight queue |
 | **Step 1: Living scenes** (= 14 Stage 6, parts of 19) | Grass in the wind, sun rays, lanterns that light as night falls, people strolling, hens, birds, fish, eyelids, eyes that follow the speaker, swaying tails, ears, capes and ponytails, dropped balls that roll (`web/studio3d/life.js`); flowing water and waterfalls, town traffic with headlights and a traffic signal, and characters riding a car, auto, bus, tractor, cart, scooter or bicycle |
+| **Step 5: Ideas and show recipes** (= plans 15, 16; 14 Stage 4 leftovers; 18 Phase 3.1; 08 format switcher) | The Show Recipe (6 choices) that the whole show follows, ideas from 13 worlds with their places, pitches that travel, the story so far between episodes, 3 new formats, all 57 places in the picker, things in or on containers, absent characters in thought bubbles, the 📦 Things page |
 | Setup | `setup.bat` / `start.bat`, `fetch_assets` (every download in one command) |
 
 Partly built (the rest is placed in the steps below): 02 long videos, 03 speaker tracking, 04 publishing, 08
@@ -140,7 +141,17 @@ Scenes stop looking frozen.
   paused, and its episode carries on keeping what it made. Queued episodes keep their numbers (a new episode is
   numbered after them) *(18 Phase 5)*.
 
-### Step 5 — Ideas and show recipes (plans 15 + 16) · about 8–10 days · **next**
+### Step 5 — Ideas and show recipes (plans 15 + 16) · **complete 30 November**
+Built: the **Show Recipe** (`studio/recipes.py`: genre, world, flavour, audience, look, telling) laid over every
+format and followed by ideas, pitches, scripts, characters, places, music, look and captions, in New 3D Series and a
+🧪 Recipe dialog per show (which also switches a show's format); **ideas from 13 worlds** with their places (never
+two from one world, "More ideas" brings new ones, 30 built-in ideas); **pitches that travel**; **the story so far**
+(open threads, rivalries, standings) kept between episodes; kid-safe current affairs; 3 new formats and honest format
+names; all 57 places in the picker; things **in or on containers**; **absent characters in a thought bubble**; the
+📦 **Things page** (preview, recolour, redesign). Decided differently: the 5 tabs stay (owner), New Show stays one
+form with the recipe in it. Details in plans 15 and 16.
+
+The plan as it was agreed:
 - **First, refresh plans 15 and 16** (agreed 30 November) with what each recipe option can show now: Steps 1–2 and
   plan 14 Stage 5b came after they were written (journeys for Travel, Sports and the Mixed world; the 125 recorded
   movements for comedy and slapstick; night and lanterns for Spooky; animal impressions and peek-a-boo for Toddlers),
@@ -154,7 +165,7 @@ Scenes stop looking frozen.
   thought bubble, things inside containers ("in the basket", "on the table"); switching an existing series to
   another format or recipe *(plan 08)*.
 
-### Step 6 — Richer look and sound (free downloads via `studio/fetch_assets.py`) · about 4 days
+### Step 6 — Richer look and sound (free downloads via `studio/fetch_assets.py`) · about 4 days · **next**
 - **Real skies and surfaces:** Poly Haven `1K` sky pictures (HDRI) and Poly Haven / ambientCG `1K` PBR textures (grass, wood, stone, cobble, sand) wired through `fetch_assets.py`, `worker.py`, `post.js`, and `sets.js` *(19 Phase 3)*.
 - **Real sound effects & music:** Kenney Audio + Freesound CC0 foley (`footstep`, `door_creak`, `thunder`, `birds`, `splash`, `crowd`) + FreePD CC0 / Incompetech music packs wired into `fetch_assets.py` and `sfx.py` before numpy synth fallback; a manager for music and effect packs *(19 Phase 4.1, plan 11 P2)*.
 - **Character voice effects:** robot, cave echo, phone, monster, child, megaphone, chosen per character
@@ -220,16 +231,16 @@ Scenes stop looking frozen.
 | 05 Text to video | ✓ | — |
 | 06 Episodic series | ✓ (JSON) | 3–5 shorts: **Step 7**; database, long-video-to-series, look lock: independent |
 | 07 Hindi | ✓ | Modak font + caption script choice: **Step 6**; Hindi speech recognition: independent |
-| 08 Universal video engine | formats, Phase A, GPU encoder (Step 4) | format switcher: **Step 5**; Script Editor v2, Settings tab: **Step 8**; shorts: **Step 7**; AI providers, one-off videos: independent |
+| 08 Universal video engine | formats, Phase A, GPU encoder (Step 4), format switcher (Step 5) | Script Editor v2, Settings tab: **Step 8**; shorts: **Step 7**; AI providers, one-off videos: independent |
 | 09 Real 3D engine | P0, P1 | live preview, Blender: **Step 8**; image-to-3D, starter characters: independent |
 | 10 Production progress | ✓ (cancel, time-left memory and queue: Step 4) | — |
 | 11 Sound & story visuals | P1, P3, P4 | sound packs: **Step 6**; cue chips, info cards: **Step 8** |
-| 12 Sets | ✓ (57 kits) | all kits in the picker: **Step 5**; UK dressing: **Step 6** |
+| 12 Sets | ✓ (57 kits, all in the picker: Step 5) | UK dressing: **Step 6** |
 | 13 Multiple AI keys | — | independent, waiting for "go" |
-| 14 Show what is said | Stages 1–7, 5b (Stage 7's test episode made and checked); vehicle rides and 13 everyday actions (30 November) | Stage 4 leftovers: **Step 5** |
-| 15 Ideas of every kind | — | **Step 5** |
-| 16 Show recipes | — | **Step 5** |
+| 14 Show what is said | Stages 1–7, 5b (Stage 7's test episode made and checked); vehicle rides and 13 everyday actions (30 November); Stage 4 leftovers (Step 5) | — |
+| 15 Ideas of every kind | ✓ (Step 5) | live news search (not wanted for now) |
+| 16 Show recipes | ✓ (Step 5; the 5 tabs kept) | — |
 | 17 Motion Vault | ✓ (as 14 Stage 5b); 135 recorded movements, drivers steer (30 November) | — |
-| 18 Performance, UX & publishing | Phases 1, 2, 5 (Step 4) | 3.1: **Step 5**; 4: **Step 6**; 6: **Step 7**; 3.2, 3.3: **Step 8** |
+| 18 Performance, UX & publishing | Phases 1, 2, 5 (Step 4), 3.1 (Step 5) | 4: **Step 6**; 6: **Step 7**; 3.2, 3.3: **Step 8** |
 | 19 Local cinema | hand-held things, motion clips (via 14); wind, light, eyes, tails, crowds, bounce, moving water, traffic, headlights, a traffic signal (Step 1); elbows/knees, squash and stretch, roads, journey cameras (Step 2) | skies, textures, sounds, voice effects: **Step 6**; preview, Blender: **Step 8**; rigged characters: later, when asked (independent) |
 

@@ -14,6 +14,8 @@ const handPoint = arm => arm.userData.tip ? arm.userData.tip.localToWorld(new TH
 // the way a vehicle people get into faces: down the road (away from the camera), or towards its own side
 export const rideYaw = p => p.seat_thing ? 0 : p.away ? Math.PI / 2 : (p.side || 1) > 0 ? 0 : Math.PI;
 const VEHICLES = new Set(["car", "bicycle", "auto", "bus", "tractor", "cart", "scooter"]);
+// the height a thing put on these rests at, for the ones built before `rim` (the seat, the stew, the lid)
+const SURFACE = { pot: 0.6, box: 0.7, treasure: 0.55, bench: 0.44, chair: 0.48, stool: 0.5, sofa: 0.44, charpai: 0.45, log: 0.42 };
 const ROLLS = new Set(["ball", "coconut", "apple", "orange", "mango", "coin", "egg", "melon", "watermelon", "pumpkin", "football", "marble", "orb"]);
 const backOut = x => { x = clamp01(x); const c = 1.9; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
 const bounceOut = x => { x = clamp01(x); const n = 7.5625, d = 2.75;
@@ -94,6 +96,37 @@ export const PROPS = {
     for (const x of [-0.82, 0.82]) g.add(mesh(new THREE.BoxGeometry(0.07, 0.07, 0.9), wood, x, 0.42, 0));
     for (const [x, z] of [[-0.8, -0.4], [0.8, -0.4], [-0.8, 0.4], [0.8, 0.4]]) g.add(mesh(new THREE.CylinderGeometry(0.05, 0.04, 0.42, 8), wood, x, 0.21, z));
     return { g, size: 1.7 };
+  },
+  // things that hold other things (studio/anim3d/story.py CONTAINERS); `rim` is the height a thing sits at
+  basket() {   // a woven basket with a handle
+    const g = new THREE.Group(), cane = M(0xc89b5a, 0.9), dark = M(0x9a6f38, 0.9);
+    g.add(mesh(new THREE.CylinderGeometry(0.36, 0.26, 0.36, 18, 1, true), cane, 0, 0.18, 0));
+    g.add(mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.03, 18), dark, 0, 0.015, 0));
+    for (let k = 0; k < 3; k++) g.add(mesh(new THREE.TorusGeometry(0.27 + k * 0.045, 0.012, 6, 24), dark, 0, 0.06 + k * 0.12, 0).rotateX(Math.PI / 2));
+    g.add(mesh(new THREE.TorusGeometry(0.36, 0.025, 8, 24), dark, 0, 0.36, 0).rotateX(Math.PI / 2));
+    g.add(mesh(new THREE.TorusGeometry(0.3, 0.025, 8, 20, Math.PI), dark, 0, 0.36, 0));   // the handle
+    g.children.forEach(o => { if (o.material) o.material.side = THREE.DoubleSide; });
+    return { g, size: 0.8, rim: 0.3 };
+  },
+  table() {   // a wooden table on four legs
+    const g = new THREE.Group(), wood = M(0x9a6a3a, 0.7);
+    g.add(mesh(new THREE.BoxGeometry(1.3, 0.07, 0.8), wood, 0, 0.76, 0));
+    for (const [x, z] of [[-0.58, -0.33], [0.58, -0.33], [-0.58, 0.33], [0.58, 0.33]]) g.add(mesh(new THREE.BoxGeometry(0.07, 0.74, 0.07), M(0x7a4b28, 0.75), x, 0.37, z));
+    return { g, size: 1.35, rim: 0.8 };
+  },
+  plate() {   // a steel thali on a little stand, so it shows
+    const g = new THREE.Group(), steel = M(0xcfd3da, 0.3, { metalness: 0.7 });
+    g.add(mesh(new THREE.CylinderGeometry(0.42, 0.36, 0.05, 28), steel, 0, 0.32, 0));
+    g.add(mesh(new THREE.TorusGeometry(0.42, 0.02, 6, 28), steel, 0, 0.345, 0).rotateX(Math.PI / 2));
+    g.add(mesh(new THREE.CylinderGeometry(0.08, 0.16, 0.3, 12), M(0x8a5a2b, 0.75), 0, 0.15, 0));
+    return { g, size: 0.85, rim: 0.36 };
+  },
+  bag() {   // a cloth jhola with a strap
+    const g = new THREE.Group(), cloth = M(0x2f9e6e, 0.9);
+    g.add(mesh(new THREE.BoxGeometry(0.6, 0.55, 0.22), cloth, 0, 0.28, 0));
+    g.add(mesh(new THREE.BoxGeometry(0.6, 0.06, 0.24), M(0xf2c14e, 0.85), 0, 0.42, 0));
+    g.add(mesh(new THREE.TorusGeometry(0.24, 0.025, 6, 20, Math.PI), cloth, 0, 0.55, 0));
+    return { g, size: 0.75, rim: 0.5 };
   },
   // a cooking pot on three stones, a small fire under it
   pot() {
@@ -791,14 +824,15 @@ function hangSpots(scene, world, props) {
 }
 
 // ====================================================================== the story of a scene
-export function buildStory(scene, spec, cast, world = {}) {
+export function buildStory(scene, spec, cast, world = {}, makeChar = null) {   // makeChar: runtime.js buildCharacter
   const st = spec.story || {}, R = rng((spec.seed || 1) + 991);
   const story = { props: [], fx: [], looks: st.looks || [], cast };
   const hangs = hangSpots(scene, world, st.props || []);   // where things hang: on the trees of the place
   for (const p of st.props || []) try {   // one thing that fails to build is left out; the scene still renders
     const make = PROPS[p.name] || PROPS.orb;
     // the series' own thing, designed from simple shapes (studio/anim3d/props.py), or a built-in one
-    let built = p.recipe ? fromRecipe(p.recipe, p.size || 0.8) : make();
+    // a character of the show who is not in the scene, named in a line: a small figure of them (thought bubble)
+    let built = p.figure && makeChar ? figureOf(makeChar(p.figure)) : p.recipe ? fromRecipe(p.recipe, p.size || 0.8) : make();
     // a real model from the library when there is one (models.js), at the size the shape had
     const real = p.model && hasModel(p.model) ? modelFit(p.model, built.size) : null;
     if (real && VEHICLES.has(p.name) && real.children[0]) real.children[0].rotation.y = Math.PI / 2;
@@ -810,6 +844,8 @@ export function buildStory(scene, spec, cast, world = {}) {
       built.spin = spin; built.spinR = Math.max(0.05, (box.max.y - box.min.y) / 2);
     }
     if (real) built = { g: real, size: built.size };
+    // its height, for a thing put in or on it (or for it put in or on another): measured once, as built
+    { const bb = new THREE.Box3().setFromObject(built.g, true); built.h = Math.max(0.05, bb.max.y - Math.max(0, bb.min.y)); built.top = bb.max.y; }
     const g = built.g; g.visible = false;
     if (p.color != null) tintProp(g, p.color);
     let holder = g;
@@ -846,7 +882,7 @@ export function updateStory(story, t) {
     if (p.how === "pop") s = backOut(dt / 0.45);
     else if (p.how === "drop") {
       y = 6 * (1 - bounceOut(dt / 0.9));
-      if (ROLLS.has(p.name) && dt > 0.9) {   // a round thing rolls on a little after its bounces, and stops
+      if (ROLLS.has(p.name) && dt > 0.9 && !p.on) {   // a round thing rolls on a little after its bounces, and stops
         const u = Math.min(1.4, dt - 0.9), roll = (1 - Math.pow(1 - u / 1.4, 2)) * 0.9 * (p.side || 1);
         // it turns round its own middle (b.spin, set up when it is built), so it stays on the ground as it rolls
         x += roll;
@@ -860,6 +896,16 @@ export function updateStory(story, t) {
       if (b.light) b.light.intensity = 0; continue; }   // a place over there rises into view and stays
     else if (p.how === "fly") { s = backOut(dt / 0.4); const up = Math.max(0, dt - 0.5); y = Math.min(9, up * up * 0.9 + up * 1.2); x = p.x + Math.sin(t * 1.2) * 0.4 * clamp01(up); if (p.name === "kite") { y += 0.8; g.rotation.z = Math.sin(t * 2) * 0.25; } }
     if (p.how === "hang" && p.hangAt) { [x, y, z] = p.hangAt; g.rotation.z = Math.sin(t * 1.3 + p.hangAt[0]) * 0.06; }
+    if (p.on) {   // in a basket or on a table (studio/anim3d/director.py _into_containers): at its rim or on its top
+      const q = story.props.find(o => o.id === p.on);
+      if (q) {
+        const qs = q.scale || 1, rim = (q.built.rim ?? SURFACE[q.name] ?? q.built.top) * qs, my = (b.h || 0.4) * (p.scale || 1);
+        const k = p.on_k || 0, spread = Math.min(0.9, (q.built.size || 1) * qs * 0.28);
+        x = (q.g.visible ? q.g.position.x : q.x) + (k ? ((k % 2) * 2 - 1) * spread * Math.ceil(k / 2) * 0.6 : 0);
+        z = (q.g.visible ? q.g.position.z : q.z) + (k ? 0.08 * (k % 3) : 0);
+        y += p.on_how === "in" ? Math.max(rim * 0.45, rim - my * 0.55) : rim;
+      }
+    }
     if (p.how === "hand") {   // held: in the hand of who holds it, wherever they walk
       const c = story.cast[p.who], arm = c && c.arms && c.arms[1];
       if (arm) { const v = handPoint(arm); x = v.x; y = v.y - (b.size || 0.5) * 0.35 * (p.scale || 1); z = v.z; }
@@ -920,6 +966,15 @@ export function updateStory(story, t) {
     if (b.hand) b.hand.rotation.z = -t * 2;
   }
   for (const f of story.fx) updateFx(f, t, story);
+}
+
+// a whole character as a thing (for a thought bubble): its height is its size, its feet at the bottom
+function figureOf(ch) {
+  const g = new THREE.Group(); g.add(ch.root); ch.root.rotation.y = 0;
+  const bb = new THREE.Box3().setFromObject(g, true), h = Math.max(0.6, bb.max.y - bb.min.y);
+  ch.root.position.set(0, -h * 0.3, 0);   // middle of the cloud, not standing on its floor
+  // a "size" a little over half its height: the bubble shrinks things to fit by size, so a figure fills the cloud
+  return { g, size: h * 0.55 };
 }
 
 // where a prop is now (for the cut-in shot and for the characters to look at)

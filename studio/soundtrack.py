@@ -317,6 +317,7 @@ FORMAT_THEME = {
     "thriller": "thriller", "true_crime": "thriller", "noir": "noir", "anime": "epic", "fantasy": "epic",
     "mythology": "epic", "scifi": "scifi", "pixel": "retro", "history_doc": "doc", "explainer": "doc",
     "photoreal_drama": "drama", "motivational": "motivation", "sports_drama": "epic",
+    "ai_tech": "scifi", "kids_news": "kids", "future_city": "scifi",
 }
 CATEGORY_THEME = {"Kids & Family": "kids", "Horror & Thriller": "horror", "Anime & Stylised": "epic",
                   "Documentary & Education": "doc", "Cinematic Fiction": "drama", "Faceless Channels": "motivation"}
@@ -330,7 +331,8 @@ _CALM = {"calm", "gentle", "soft", "relieved"}
 
 def theme_for(fmt: dict, episode_mood: str = "") -> dict:
     """The format's music theme; its base mood is the format's own music (or the script's mood for the episode)."""
-    name = FORMAT_THEME.get(fmt.get("id", "")) or CATEGORY_THEME.get(fmt.get("category", ""), "drama")
+    name = ((fmt.get("sound") or {}).get("theme") if (fmt.get("sound") or {}).get("theme") in THEMES else None) \
+        or FORMAT_THEME.get(fmt.get("id", "")) or CATEGORY_THEME.get(fmt.get("category", ""), "drama")   # theme: from the show's recipe
     th = dict(THEMES[name], name=name)
     base = episode_mood if episode_mood in MOODS else (fmt.get("sound") or {}).get("music", "calm")
     th["base"] = base if base in MOODS else "calm"

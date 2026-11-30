@@ -2,7 +2,7 @@
 
 > **Plan ID**: `PLAN-12`
 > **Status**: **Completed** (57 set kits built — exceeds 46 in doc — plus AI Location/Set/Prompt tools)
-> **Roadmap**: all 57 kits in the set picker in Step 5; UK-style dressing in Step 6 (see [00_ROADMAP.md](00_ROADMAP.md)).
+> **Roadmap**: all 57 kits in the set picker (built in Step 5, 30 November); UK-style dressing in Step 6 (see [00_ROADMAP.md](00_ROADMAP.md)).
 > **Builds on**: Plan 09 (3D runtime, Director), Plan 11 (story visuals, sound), Plan 10 (progress)
 > **Modules**: `studio/anim3d/sets.py` (new), `studio/anim3d/director.py`, `web/studio3d/sets/` (new kits),
 > `web/studio3d/runtime.js`, `studio/storyteller.py`, `studio/memory.py`, `web/index.html`

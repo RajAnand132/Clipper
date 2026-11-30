@@ -1,8 +1,8 @@
 # Engineering Plan 14 — Show What Is Said, and Make Scenes Feel Real
 
 > **Plan ID**: `PLAN-14`
-> **Status**: **In Development (Stages 1–7 and 5b built; Stage 7's full test episode made and checked by the owner; vehicle rides and 13 everyday hand-made actions added 30 November; the Stage 4 leftovers are roadmap Step 5)**
-> **Roadmap**: Stage 6 was Step 1 and Stage 7 was Step 3 (built; its test episode made and checked, 30 November); the Stage 4 leftovers are in Step 5 (see [00_ROADMAP.md](00_ROADMAP.md)).
+> **Status**: **In Development (Stages 1–7 and 5b built; Stage 7's full test episode made and checked by the owner; vehicle rides and 13 everyday hand-made actions added 30 November; the Stage 4 leftovers built in roadmap Step 5, 30 November)**
+> **Roadmap**: Stage 6 was Step 1 and Stage 7 was Step 3 (built; its test episode made and checked, 30 November); the Stage 4 leftovers were built in Step 5 (see [00_ROADMAP.md](00_ROADMAP.md)).
 > **Builds on**: story visuals (plan 11), sets (plan 12), the 3D engine (plan 09), the blocking planner
 > (`studio/anim3d/blocking.py`)
 > **Modules**: `studio/anim3d/story.py`, `studio/anim3d/director.py`, `studio/anim3d/blocking.py`,
@@ -531,7 +531,7 @@ leaves out.
 - **Implemented Ahead of Doc**: Stages 1–5 core engine (`studio/anim3d/story.py`, `acting.py`, `director.py` action/camera/reaction passes, `web/studio3d/story.js`, `sets.js` living details) are built.
 - **Built since**: Stage 6 (living scenes, roadmap Step 1) and Stage 7 (the "What's on screen" check, roadmap Step 3), 30 November.
 - **Done**: Stage 7's full test episode (made and checked by the owner, 30 November).
-- **Pending**: the Stage 4 leftovers (a Prop Vault page per series, a character named but absent in a thought bubble, things in containers) are roadmap Step 5.
+- **Built in roadmap Step 5 (30 November)**: the Stage 4 leftovers: the 📦 Things page per series (preview, recolour, redesign, add, delete), a character named but absent shown in a thought bubble (`director._absent_named`), things in or on containers (`story.container_in`, `director._into_containers`; basket, table, plate and bag added). Also fixed: a vault thing with a two-word name ("magic lamp") is found by its whole name.
 
 ## Local Enhancement Scope (Full Animated Series)
 

@@ -57,7 +57,10 @@ def lexicon(series: dict | None) -> list:
     """The vault's things as extra entries for story.find_cues: (name, word pattern, "prop", how it enters)."""
     out = []
     for p in vault(series):
-        words = sorted({_story._key(w) for w in [p.get("name", "")] + list(p.get("words") or []) if _story._key(w)}, key=len, reverse=True)
+        # each word kept as said ("magic lamp", matched whole by story.thing_named) and run together ("magiclamp")
+        said = [str(w) for w in [p.get("name", "")] + list(p.get("words") or [])]
+        words = sorted({k for w in said for k in (" ".join(_story._key(x) for x in w.split() if _story._key(x)),
+                                                  _story._key(w)) if k}, key=len, reverse=True)
         if words:
             out.append((f"vault:{p['id']}", re.compile(rf"^(?:{'|'.join(re.escape(w) for w in words)})$", re.I), "prop", p.get("how") or "pop"))
     return out
@@ -111,15 +114,18 @@ def find(series: dict | None, text: str) -> dict | None:
     return None
 
 
-def design(series_id: str, text: str) -> dict | None:
-    """A new thing for the vault: a library model when one fits, else designed by the AI from simple shapes."""
+def design(series_id: str, text: str, hint: str = "", again: dict | None = None) -> dict | None:
+    """A new thing for the vault: a library model when one fits, else designed by the AI from simple shapes.
+    again: an existing vault thing to design afresh from shapes (the Things page's Redesign), keeping its id and
+    words; hint: what to change ("make it bigger, with a red lid")."""
     s = memory.get_series(series_id) or {}
-    have = find(s, text)
+    have = None if again else find(s, text)
     if have:
         return entry(s, have["name"]) or have
-    name = _norm(text)[:60]
-    rec = {"id": _slug(name), "name": name, "words": [name], "how": "pop"}
-    mid = library_match(name)
+    name = _norm(again.get("name") if again else text)[:60]
+    rec = {"id": again["id"] if again else _slug(name), "name": name,
+           "words": list(again.get("words") or [name]) if again else [name], "how": (again or {}).get("how") or "pop"}
+    mid = None if again else library_match(name)
     if mid:
         rec["model"] = mid
     elif ai.ready():
@@ -131,7 +137,9 @@ capsule ([radius, length]). "pos" is the centre of each shape [x, y, z] in metre
 ground (lowest point at y = 0), centred on x = 0, z = 0. "rot" is [x, y, z] in degrees. "color" is "#rrggbb" (real
 colours of the thing; details like handles, stalks or labels in their own colours). "glow" only for things that
 give light. "size" is its real largest size in metres. "words": the words viewers would say for it, in English and
-in {'Hindi (Devanagari, singular and plural, e.g. टोकरी, टोकरियाँ)' if lang == 'hi' else lang.upper()}."""
+in {'Hindi (Devanagari, singular and plural, e.g. टोकरी, टोकरियाँ)' if lang == 'hi' else lang.upper()}.""" + (
+            f"\nThe owner's wish for this design: {hint[:300]}" if hint else "") + (
+            "\nIt was designed before; make a clearly better, different design." if again else "")
         for m in ai.models() or []:
             try:
                 raw = usage.studio_call(m, prompt, RECIPE_SCHEMA, "Studio: design a thing", s.get("title", ""), timeout=45)
@@ -140,14 +148,40 @@ in {'Hindi (Devanagari, singular and plural, e.g. टोकरी, टोकर�
                 if parts:
                     rec["recipe"] = parts
                     rec["size"] = max(0.2, min(3.0, float(res.get("size") or 0.8)))
-                    rec["words"] = sorted({name, *[_norm(w) for w in res.get("words") or [] if str(w).strip()]})[:12]
+                    rec["words"] = sorted({name, *rec["words"], *[_norm(w) for w in res.get("words") or [] if str(w).strip()]})[:12]
                     break
             except Exception as e:  # noqa: BLE001
                 log.warning("designing %s with %s failed: %s", name, m, e)
     if not rec.get("model") and not rec.get("recipe"):
         return None
+    if again:   # designed from shapes now: the library model it had is dropped
+        rec["model"] = ""
     memory.save_prop(series_id, rec)
     return rec
+
+
+def colours(p: dict) -> list[str]:
+    """The colours a designed thing is made of, the most used first."""
+    count: dict = {}
+    for part in p.get("recipe") or []:
+        c = str(part.get("color") or "").lower()
+        if re.fullmatch(r"#[0-9a-f]{6}", c):
+            count[c] = count.get(c, 0) + 1
+    return sorted(count, key=lambda c: -count[c])
+
+
+def recolour(series_id: str, prop_id: str, new: str, old: str = "") -> dict | None:
+    """Every part of one colour (old, else the main colour) takes the new colour."""
+    new = str(new or "").lower()
+    if not re.fullmatch(r"#[0-9a-f]{6}", new):
+        return None
+    p = next((x for x in vault(memory.get_series(series_id)) if x["id"] == prop_id), None)
+    if not p or not p.get("recipe"):
+        return None
+    old = (old or (colours(p) or [""])[0]).lower()
+    p["recipe"] = [dict(part, color=new) if str(part.get("color") or "").lower() == old else part for part in p["recipe"]]
+    memory.save_prop(series_id, {"id": p["id"], "recipe": p["recipe"]})
+    return p
 
 
 def script_things(script: dict) -> list[str]:

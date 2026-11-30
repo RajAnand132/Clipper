@@ -1256,6 +1256,26 @@
 
     /* the Series Studio uses the whole width the screen gives it (its own content is capped at 1680px) */
     /* the Series Studio's tab bar: icon, name and where it stands; the selected tab orange with white text */
+    /* Show Recipe chips (studio/recipes.py): one row per choice; the chosen one in the brand colour, the ones that
+       don't fit greyed out */
+    .rcp { display: flex; flex-direction: column; gap: 12px }
+    .rcp-row { display: flex; flex-direction: column; gap: 6px }
+    .rcp-row > b { font-size: 11.5px; font-weight: 700; color: var(--dim); text-transform: uppercase; letter-spacing: .04em }
+    .rcp-row > b small { text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--faint); margin-left: 6px }
+    .rcp-chips { display: flex; flex-wrap: wrap; gap: 6px }
+    .rcp-chip { display: inline-flex; align-items: center; gap: 5px; padding: 5px 11px; border-radius: 999px; font-size: 12.5px;
+      background: #fff; border: 1px solid var(--line); color: var(--text); cursor: pointer; font-family: inherit; line-height: 1.3 }
+    .rcp-chip:hover { background: var(--brand-soft); border-color: var(--brand-line) }
+    .rcp-chip.on { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); font-weight: 600 }
+    .rcp-chip.best:not(.on) { border-color: var(--brand-line) }
+    .rcp-chip[disabled] { opacity: .4; cursor: not-allowed; background: var(--muted) }
+    .rcp-chip[disabled]:hover { background: var(--muted); border-color: var(--line) }
+    .rcp-sum { display: flex; flex-wrap: wrap; gap: 6px; align-items: center }
+    .rcp-fine > summary { cursor: pointer; font-size: 12.5px; font-weight: 700; color: var(--dim); padding: 4px 0 }
+    .rcp-fine[open] > summary { margin-bottom: 12px }
+    .rcp-places { font-size: 11.5px; color: var(--dim); background: var(--brand-soft); border: 1px solid var(--brand-line);
+      padding: 6px 10px; border-radius: 8px }
+
     .utabs.ser-tabs {
       margin-bottom: 22px; flex-wrap: wrap; overflow: visible; align-items: stretch; gap: 2px   /* (wraps, never scrolls) */
     }
@@ -22616,7 +22636,8 @@
         lang: $("#modal_ser_lang")?.value || SER_MARKET_LANG[S.activeNewShowMkt] || "en",
         title: $("#modal_ser_title")?.value || "",
         genre: $("#modal_ser_genre")?.value || "",
-        cast: $("#modal_ser_cast")?.value || ""
+        cast: $("#modal_ser_cast")?.value || "",
+        recipe: S.rcp?.new || null
       };
     }
     async function serFetchIdeas(want, count, extra = {}) {
@@ -22630,6 +22651,83 @@
       (idea?.character_seed || []).forEach(c => { S.serCastDetails[(c.name || "").trim().toLowerCase()] = c; });
     }
     const serCastText = idea => (idea?.character_seed || []).map(c => `${c.name} (${c.species || "Character"})`).join(", ");
+    // ---- Show Recipe (studio/recipes.py, GET /api/studio/recipes): 6 choices that drive the whole show
+    async function rcpLoad() {
+      if (!S.rcpOpts) { try { S.rcpOpts = await api("/api/studio/recipes"); } catch { S.rcpOpts = null; } }
+      return S.rcpOpts;
+    }
+    const RCP_ROWS = [["genre", "Genre", "what the stories are"], ["worlds", "World", "where it happens · pick up to 4"],
+      ["flavour", "Flavour", "the feeling"], ["audience", "Audience", "who watches"], ["look", "Look", "the picture finish"],
+      ["telling", "Telling", "who tells it"]];
+    // the recipe a show uses now: its own, or the one its format stands for
+    function rcpOfSeries(s) {
+      const o = S.rcpOpts;
+      if (s?.recipe) return { ...s.recipe, worlds: [...(s.recipe.worlds || [])] };
+      const r = o?.formats?.[s?.format] || o?.default;
+      return r ? { ...r, worlds: [...(r.worlds || [])] } : null;
+    }
+    // is (field, value) ruled out by the rest of the recipe? -> the reason, else ""
+    function rcpBlocked(r, field, value) {
+      const o = S.rcpOpts; if (!o) return "";
+      const has = (f, v) => f === "worlds" ? (r.worlds || []).includes(v) : r[f] === v;
+      for (const rule of o.not_for || []) {
+        const [kf, kv] = rule.if;
+        for (const [bf, bv] of rule.not) {
+          if (kf === field && kv === value && has(bf, bv) && field !== "audience") return `Not with ${rcpLabel(bf, bv)}`;
+          if (bf === field && bv === value && has(kf, kv)) return `Not offered for ${rcpLabel(kf, kv)}`;
+        }
+      }
+      return "";
+    }
+    function rcpLabel(field, v) {
+      const row = (S.rcpOpts?.[field] || []).find(x => x.id === v);
+      return row ? row.label : v;
+    }
+    function rcpSummaryHtml(r) {
+      if (!r || !S.rcpOpts) return "";
+      const one = (f, v) => { const x = (S.rcpOpts[f] || []).find(y => y.id === v); return x ? `<span class="pill sm">${x.emoji} ${esc(x.label)}</span>` : ""; };
+      return `<div class="rcp-sum">${one("genre", r.genre)}${(r.worlds || []).map(w => one("worlds", w)).join("")}${one("flavour", r.flavour)}${one("audience", r.audience)}${one("look", r.look)}${one("telling", r.telling)}</div>`;
+    }
+    // the 6 rows of chips; `key` says which recipe in S.rcp they edit ("new" = the New Show form, "edit" = the Recipe dialog)
+    function rcpEditorHtml(key) {
+      const o = S.rcpOpts, r = S.rcp?.[key];
+      if (!o || !r) return `<div class="sub" style="font-size:12px">Loading the recipe choices…</div>`;
+      const lookBest = new Set((o.look || []).filter(x => (x.best_with || []).some(b => b === rcpLabel("genre", r.genre) || b === rcpLabel("audience", r.audience))).map(x => x.id));
+      return `<div class="rcp">${RCP_ROWS.map(([f, name, hint]) => `<div class="rcp-row"><b>${name}<small>${hint}</small></b><div class="rcp-chips">${(o[f] || []).map(x => {
+        const on = f === "worlds" ? r.worlds.includes(x.id) : r[f] === x.id;
+        const why = on ? "" : rcpBlocked(r, f, x.id);
+        const tip = why || (f === "genre" ? x.about : f === "worlds" ? (x.places?.length ? "Places: " + x.places.join(", ") : "Travels to every place the studio can build")
+          : f === "look" ? `${x.finish === "toon" ? "Toon finish" : "Real film finish"}${x.best_with?.length ? " · works best with " + x.best_with.join(", ") : ""}` : "");
+        return `<button type="button" class="rcp-chip ${on ? "on" : ""} ${f === "look" && lookBest.has(x.id) ? "best" : ""}" data-act="rcp-pick" data-k="${key}" data-f="${f}" data-v="${x.id}" ${why ? "disabled" : ""} title="${esc(tip || "")}" aria-pressed="${on}">${x.emoji} ${esc(x.label)}</button>`;
+      }).join("")}</div></div>`).join("")}</div>`;
+    }
+    function rcpRedraw(key, keepIdeas) {   // keepIdeas: set from an idea, so the ideas list stays as it is
+      const box = $("#rcp_" + key); if (box) box.innerHTML = rcpEditorHtml(key);
+      if (key === "new") {
+        const g = $("#modal_ser_genre");
+        const r = S.rcp.new;
+        if (g && r && (!g.dataset.typed)) g.value = `${rcpLabel("genre", r.genre)} · ${(r.worlds || []).map(w => rcpLabel("worlds", w).replace(/ \(.*\)$/, "")).join(", ")}`;
+        clearTimeout(S.rcpIdeasT);
+        if (!keepIdeas) S.rcpIdeasT = setTimeout(() => serLoadIdeas(), 300);   // ideas kept for this recipe show again; new ones only on Get ideas
+      }
+    }
+    function rcpPick(key, f, v) {
+      const r = S.rcp?.[key]; if (!r) return;
+      if (f === "worlds") {
+        if (v === "mixed") r.worlds = ["mixed"];
+        else {
+          let w = r.worlds.filter(x => x !== "mixed");
+          w = w.includes(v) ? w.filter(x => x !== v) : [...w, v].slice(-4);
+          r.worlds = w.length ? w : ["mixed"];
+        }
+      } else r[f] = v;
+      // a choice the new audience can't have falls back to the first one that fits
+      for (const ff of ["genre", "flavour", "look"]) {
+        if (ff !== f && rcpBlocked(r, ff, r[ff])) r[ff] = (S.rcpOpts[ff] || []).map(x => x.id).find(id => !rcpBlocked({ ...r, [ff]: id }, ff, id)) || r[ff];
+      }
+      rcpRedraw(key);
+    }
+
     function serLooksHtml(f) {
       return (f?.looks || []).map((l, i) => `<button type="button" class="btn sm ${i ? "ghost" : ""}" data-act="ser-style-preset" data-style="${esc(l.style)}" style="padding:2px 8px;font-size:11px">${esc(l.emoji || "")} ${esc(l.label)}</button>`).join("");
     }
@@ -22647,6 +22745,8 @@
               <div style="font-size:11.5px;color:var(--dim);background:var(--muted);padding:8px 10px;border-radius:8px">
                 <b>👥 Cast:</b> ${(t.character_seed || []).map(c => `${esc(c.name)} <span style="color:var(--faint)">(${esc(c.species || "")})</span>`).join(", ")}${t.hook ? ` · <b>⚡ Hook:</b> ${esc(t.hook)}` : ""}
               </div>
+              ${t.recipe ? `<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center"><small class="sub" style="font-size:11px">Recipe:</small>${rcpSummaryHtml(t.recipe).replace('<div class="rcp-sum">', "").replace(/<.div>$/, "")}</div>` : ""}
+              ${t.places?.length ? `<div class="rcp-places">${t.world && rcpLabel("worlds", t.world) !== t.category ? `<b>${esc(rcpLabel("worlds", t.world))}</b> · ` : ""}<b>📍 Places:</b> ${t.places.map(k => esc(S.rcpOpts?.kits?.[k] || k)).join(" · ")}</div>` : ""}
               <div style="display:flex;justify-content:flex-end;margin-top:2px">
                 <button type="button" class="btn sm primary" data-act="ser-use-trend" data-tidx="${idx}">⚡ Use This Blueprint</button>
               </div>
@@ -22662,6 +22762,13 @@
       if ($("#modal_ser_style") && t.visual_style) $("#modal_ser_style").value = t.visual_style;
       if ($("#modal_ser_cast")) $("#modal_ser_cast").value = serCastText(t);
       S.serAutoTitle = t.title || "";
+      // the idea's whole recipe (genre, world, flavour, audience, look, telling) goes into the recipe rows, but only
+      // when the owner picks it (Use This Blueprint, AI Suggest Whole Series), never by itself
+      if (!quiet && t.recipe) {
+        S.rcp = S.rcp || {}; S.rcp.new = { ...t.recipe, worlds: [...(t.recipe.worlds || [])] };
+        rcpRedraw("new", true);
+        if ($("#modal_ser_genre")) { $("#modal_ser_genre").value = t.genre || ""; $("#modal_ser_genre").dataset.typed = "1"; }
+      }
       const col = $("#ser_blueprint_col");
       if (col && !quiet) {
         col.style.borderColor = "var(--brand)";
@@ -22669,20 +22776,30 @@
       }
     }
     // the right-hand list: ideas for the current format + market + language (kept per combination while the page is open)
-    async function serLoadIdeas(fresh) {
-      const c = serIdeaCtx(), key = `${c.format}|${c.market}|${c.lang}`;
+    // asked: the owner pressed Get ideas or More ideas. Opening the form, or changing the format, language or recipe,
+    // never calls the AI by itself: it only shows ideas already fetched for these same choices.
+    async function serLoadIdeas(fresh, asked) {
+      const c = serIdeaCtx(), key = `${c.format}|${c.market}|${c.lang}|${JSON.stringify(c.recipe || {})}`;
       S.serIdeasCache = S.serIdeasCache || {};
       const box = $("#ser_trends_container"), count = $("#ser_ideas_count");
       const fmtName = (S.videoFormats || []).find(f => f.id === c.format)?.name || "this format";
       if ($("#ser_ideas_fmt")) $("#ser_ideas_fmt").textContent = fmtName;
       let hit = !fresh && S.serIdeasCache[key];
+      if (!hit && !asked) {
+        S.serIdeasKey = key;
+        if (box) box.innerHTML = `<div class="idea-empty" style="flex-direction:column;gap:10px;text-align:center">Choose the Show Recipe on the left, then press <b>✨ Get ideas</b>.<small class="sub" style="font-size:11.5px">The AI is asked only when you press it (one request for 4 ideas).</small><button type="button" class="btn sm primary" data-act="ser-ideas-get">✨ Get ideas</button></div>`;
+        if (count) count.textContent = "0 Blueprints";
+        return;
+      }
       if (!hit) {
         if (box) box.innerHTML = serIdeasHtml(null);
         if (count) count.textContent = "…";
         S.serIdeasKey = key;
         try {
-          const res = await serFetchIdeas("all", 4, { title: "", cast: "", genre: "" });
+          // "More ideas": worlds not shown yet first (plan 15: every batch from different worlds)
+          const res = await serFetchIdeas("all", 4, { title: "", cast: "", genre: "", seen_worlds: fresh ? (S.serSeenWorlds || []) : [] });
           hit = { list: res.concepts || [], src: res.source };
+          S.serSeenWorlds = [...new Set([...(S.serSeenWorlds || []), ...hit.list.map(x => x.world).filter(Boolean)])];
         } catch (e) { hit = { list: [], src: "" }; toast(e.message || "Could not get ideas", "bad"); }
         S.serIdeasCache[key] = hit;
         if (S.serIdeasKey !== key) return;   // the format was changed again while waiting
@@ -22693,6 +22810,102 @@
       // nothing typed yet, or still the idea we filled in ourselves: show the first idea in the form
       const t = $("#modal_ser_title")?.value?.trim() || "";
       if (hit.list[0] && (!t || t === S.serAutoTitle)) serApplyIdea(hit.list[0], true);
+    }
+
+    // the series page's Things dialog (GET /api/series/{sid}/things): the show's own things, kept so they look the
+    // same in every episode (studio/anim3d/props.py). Built-in things (a ball, a kite) are not listed: they need nothing.
+    async function openThingsDlg() {
+      const s = S.activeSeries; if (!s) return;
+      const d = $("#formdlg");
+      d.innerHTML = `<form method="dialog" class="dlg" style="width:1280px;max-width:96vw;max-height:94vh;overflow-y:auto;border-radius:18px;padding:24px 28px">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px">
+          <div><h2 style="font-size:19px;font-weight:700;margin:0">📦 Things · ${esc(s.title)}</h2>
+            <p class="sub" style="font-size:12.5px;margin:4px 0 0">Things this show's stories use, kept so they look the same in every episode. Built-in things (a ball, a kite, a lantern…) need nothing here.</p></div>
+          <button type="button" class="btn sm icon ghost" data-act="dlg-close" aria-label="Close">${ic("x")}</button>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px">
+          <input id="th_new" placeholder="A new thing, e.g. magic lamp, school bag, golden key" style="flex:1 1 320px;height:40px" />
+          <button type="button" class="btn primary sm" data-act="th-add">${ic("plus")} Add thing</button>
+        </div>
+        <div id="th_list"><div class="sub" style="font-size:12px">Loading…</div></div>
+      </form>`;
+      if (!d.dataset.thWired) {   // a colour picked on a swatch: that colour of the thing changes
+        d.dataset.thWired = "1";
+        d.addEventListener("change", async e => {
+          const inp = e.target.closest("input[data-th-col]"); if (!inp) return;
+          try {
+            await send(`/api/series/${encodeURIComponent(S.activeSeries.id)}/things/${encodeURIComponent(inp.dataset.pid)}/recolour`, { color: inp.value, from: inp.dataset.from });
+            toast("Recoloured", "ok"); thingsLoad();
+          } catch (err) { toast(err.message || "Could not recolour", "bad"); }
+        });
+      }
+      d.showModal();
+      thingsLoad();
+    }
+    async function thingsLoad() {
+      const s = S.activeSeries, box = $("#th_list"); if (!s || !box) return;
+      let list = [];
+      try { list = (await api(`/api/series/${encodeURIComponent(s.id)}/things`)).things || []; }
+      catch (e) { box.innerHTML = `<div class="sub">${esc(e.message || "Could not load the things")}</div>`; return; }
+      if (!list.length) { box.innerHTML = `<div class="idea-empty">No things of its own yet. They are added by themselves when a script names something new, or add one above.</div>`; return; }
+      box.innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr));gap:14px">${list.map(t => `
+        <div class="card" style="padding:12px;border-radius:12px;border:1px solid var(--line);display:flex;flex-direction:column;gap:8px">
+          <img data-src="${esc(t.preview)}" alt="${esc(t.name)}" style="width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px;background:var(--muted)" />
+          <b style="font-size:14px">${esc(t.name)}</b>
+          <small class="sub" style="font-size:11.5px">${t.model ? "A model from the library" : `Designed from ${t.shapes} shapes`} · heard as: ${esc((t.words || []).slice(0, 5).join(", "))}</small>
+          ${t.colours?.length ? `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><small class="sub" style="font-size:11px">Colours (click to change):</small>${t.colours.slice(0, 6).map(c => `<label title="Change this colour" style="width:26px;height:26px;border-radius:999px;border:1px solid var(--line);background:${esc(c)};cursor:pointer;position:relative;overflow:hidden"><input type="color" value="${esc(c)}" data-th-col data-pid="${esc(t.id)}" data-from="${esc(c)}" style="opacity:0;position:absolute;inset:0;cursor:pointer" /></label>`).join("")}</div>`
+          : `<small class="sub" style="font-size:11px">Press Redesign to make it from shapes, then its colours can be changed.</small>`}
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <input id="th_hint_${esc(t.id)}" placeholder="Redesign: what to change (optional)" style="flex:1 1 140px;height:34px;font-size:12px" />
+            <button type="button" class="btn sm" data-act="th-redesign" data-pid="${esc(t.id)}">${ic("sparkle")} Redesign</button>
+            <button type="button" class="btn sm ghost" data-act="th-delete" data-pid="${esc(t.id)}" data-name="${esc(t.name)}" style="color:#ef4444">${ic("trash")}</button>
+          </div>
+        </div>`).join("")}</div>`;
+      box.querySelectorAll("img[data-src]").forEach(img => thPreview(img, 0));
+    }
+
+    // a thing's preview: while it is being made the server answers with a "making" picture, so ask again shortly
+    function thPreview(img, n) {
+      fetch(img.dataset.src).then(r => r.blob()).then(bl => {
+        if (!img.isConnected) return;
+        img.src = URL.createObjectURL(bl);
+        if (bl.type.includes("svg") && n < 10) setTimeout(() => thPreview(img, n + 1), 6000);
+      }).catch(() => { });
+    }
+
+    // the series page's Recipe dialog: change the show's 6 choices (and its format preset) for the next episodes
+    async function openRecipeDlg() {
+      const s = S.activeSeries; if (!s) return;
+      await rcpLoad();
+      if (!S.rcpOpts) return toast("Could not load the recipe choices", "bad");
+      if (!S.videoFormats || !S.videoFormats.some(f => f.recipe)) {
+        try { S.videoFormats = (await api("/api/studio/formats")).formats || []; } catch { S.videoFormats = []; }
+      }
+      S.rcp = S.rcp || {};
+      S.rcp.edit = rcpOfSeries(s);
+      const d = $("#formdlg");
+      const fmts = S.videoFormats || [];
+      d.innerHTML = `<form method="dialog" class="dlg" style="width:1100px;max-width:96vw;max-height:94vh;overflow-y:auto;border-radius:18px;padding:24px 28px">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px">
+          <div><h2 style="font-size:19px;font-weight:700;margin:0">🧪 Show Recipe · ${esc(s.title)}</h2>
+            <p class="sub" style="font-size:12.5px;margin:4px 0 0">Changes apply to the next pitches, scripts and episodes. Episodes already made stay as they are.</p></div>
+          <button type="button" class="btn sm icon ghost" data-act="dlg-close" aria-label="Close">${ic("x")}</button>
+        </div>
+        <div class="f" style="margin-bottom:14px">Start from a format (a preset that fills the recipe)
+          ${modalPick("rcp_fmt", "Format preset", fmts.map(f => ({ v: f.id, label: f.name, sub: f.recipe ? rcpLabel("genre", f.recipe.genre) + " · " + rcpLabel("audience", f.recipe.audience) : f.category, badge: f.emoji })), s.format || "kids_3d", "Search formats...")}
+        </div>
+        <div style="display:flex;justify-content:flex-end;margin-bottom:8px"><button type="button" class="btn sm ghost" data-act="rcp-surprise" data-k="edit">🎲 Surprise me</button></div>
+        <div id="rcp_edit">${rcpEditorHtml("edit")}</div>
+        ${s.recipe ? "" : `<p class="sub" style="font-size:12px;margin-top:12px">This show has no saved recipe yet: these are the choices its format stands for. Saving keeps them.</p>`}
+        <div class="dlg-foot" style="margin-top:18px;padding-top:12px;border-top:1px solid var(--line);display:flex;justify-content:flex-end;gap:10px">
+          <button type="button" class="btn ghost" data-act="dlg-close">Cancel</button>
+          <button type="button" class="btn primary" data-act="rcp-save">Save recipe</button>
+        </div></form>`;
+      $("#rcp_fmt")?.addEventListener("change", e => {
+        const f = fmts.find(x => x.id === e.target.value);
+        if (f?.recipe) { S.rcp.edit = { ...f.recipe, worlds: [...f.recipe.worlds] }; rcpRedraw("edit"); }
+      });
+      d.showModal();
     }
 
     async function openNewShowModal(initialMkt = "IN") {
@@ -22715,6 +22928,10 @@
       const fmtCats = [...new Set(fmtList.map(f => f.category))];
       const curFmt = S.newShowFormat || "kids_3d";
       const curFmtObj = fmtList.find(f => f.id === curFmt);
+      await rcpLoad();   // the Show Recipe: starts as the format's own recipe
+      S.rcp = S.rcp || {};
+      S.rcp.new = curFmtObj?.recipe ? { ...curFmtObj.recipe, worlds: [...curFmtObj.recipe.worlds] } : (S.rcpOpts?.default ? { ...S.rcpOpts.default } : null);
+      S.serSeenWorlds = [];
 
       d.innerHTML = `<form method="dialog" class="dlg nsm" style="width:1680px;max-width:96vw;max-height:94vh;overflow-y:auto;border-radius:18px;padding:28px 32px">
     <!-- Header -->
@@ -22761,7 +22978,7 @@
         <div class="nsm-row">
         ${fmtList.length ? `<div class="f">Video Format
           ${modalPick("modal_ser_format", "Video format", fmtCats.flatMap(cat => fmtList.filter(f => f.category === cat).map(f =>
-        ({ v: f.id, label: f.name, sub: `${f.category} · ${f.dimension === "photoreal" ? "Photoreal" : f.dimension.toUpperCase()}`, badge: f.emoji }))),
+        ({ v: f.id, label: f.name, sub: `${f.category} · 3D${f.recipe ? " · " + rcpLabel("genre", f.recipe.genre) + ", " + rcpLabel("audience", f.recipe.audience) : ""}`, badge: f.emoji }))),
         curFmt, "Search formats: horror, anime, 2D...")}
         </div>` : ""}
           <div class="f">
@@ -22771,27 +22988,24 @@
         </div>
         <small class="sub" id="modal_ser_fmt_desc" style="font-size:11.5px;margin-top:-8px;line-height:1.45">${esc(curFmtObj?.description || "")}</small>
 
+        <!-- The Show Recipe: 6 choices; the format above is a preset that fills them -->
+        <div style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:10px">
+          <div class="f-head"><b style="font-size:13px;color:var(--brand-ink)">🧪 Show Recipe <small class="sub" style="font-weight:500;font-size:11.5px">· the story, places, music, pace and look all follow it</small></b>
+            <button type="button" class="btn sm ghost ai-mini" data-act="rcp-surprise" data-k="new" title="A random recipe whose choices fit together">🎲 Surprise me</button></div>
+          <div id="rcp_new">${rcpEditorHtml("new")}</div>
+        </div>
+
         <div class="nsm-row">
-          <label class="f">Genre / Theme
-            <input id="modal_ser_genre" required placeholder="e.g. Haunted Village Horror" value="${esc(curFmtObj?.name || '3D Cartoon Adventure')}" style="height:42px" />
+          <label class="f">Genre words <small class="sub" style="font-weight:500">(shown on the show's card; the recipe above is what the engine follows)</small>
+            <input id="modal_ser_genre" placeholder="e.g. Haunted Village Mystery" value="${esc(curFmtObj?.name || '3D Cartoon Adventure')}" style="height:42px" oninput="this.dataset.typed='1'" />
           </label>
           <div class="f">Primary Language
             ${modalPick("modal_ser_lang", "Primary language", SER_LANGUAGES, curLang, "Search language...")}
           </div>
         </div>
 
-        <!-- Visual Style Presets -->
-        <div class="f">
-          <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px">
-            <span>Visual Style DNA</span>
-            <span style="font-size:11px;font-weight:500;color:var(--faint)">One-click looks for this format</span>
-          </div>
-          <div id="ser_looks" style="display:flex;gap:6px;flex-wrap:wrap">${serLooksHtml(curFmtObj)}</div>
-          <textarea id="modal_ser_style" rows="3" style="font-size:12px;line-height:1.5">${esc(curFmtObj?.visual_style || 'high-gloss 3D toy CGI, soft lighting, vibrant primary colors')}</textarea>
-        </div>
-
         <!-- Initial Character Seeds -->
-        <div class="f">
+        <div class="f" id="rcp_cast_field">
           <div class="f-head"><span>Initial Characters Cast Seed</span><button type="button" class="btn sm ghost ai-mini" data-act="ser-ai-cast" title="A cast that fits the format and the title">${ic("sparkle")} Suggest cast</button></div>
           <textarea id="modal_ser_cast" rows="2" style="font-size:12px" placeholder="Name (what they are), e.g. Meera (Young Woman), Raghu (Old Man), The Shadow (Ghost)"></textarea>
           <small class="sub" style="font-size:11px">Write each as Name (what they are). The 3D character, portrait and voice are made from this in the Character Vault.</small>
@@ -22806,19 +23020,26 @@
           </div>
           <div class="f">Story Continuity
             ${modalPick("modal_ser_mode", "Story continuity", [
-          { v: "lore_arc", label: "Episodic Continuity Arc", sub: "Each episode follows the last", badge: "🔗" },
-          { v: "standalone", label: "Standalone Adventures", sub: "Every episode stands alone", badge: "🎲" }
+          { v: "lore_arc", label: "Episodes follow each other", sub: "Each picks up the last one's ending and open threads", badge: "🔗" },
+          { v: "standalone", label: "Standalone episodes", sub: "Each is a complete new adventure", badge: "🎲" }
         ], "lore_arc", "Search...")}
           </div>
-        </div>
-        <div class="nsm-row">
-          <div class="f">3D Look
-            ${modalPick("modal_ser_look", "3D look", [
-          { v: "real", label: "Real film look", sub: "Soft background focus, film light, fabric and fur texture", badge: "🎬" },
-          { v: "toon", label: "Toon look", sub: "Flat, bright cartoon colours, everything sharp", badge: "🎨" }
-        ], "real", "Search...")}
+
+        <details class="rcp-fine"><summary>⚙️ Fine-tune (optional): the picture style for AI pictures</summary>
+        <div style="display:flex;flex-direction:column;gap:16px">
+        <!-- Visual Style Presets -->
+        <div class="f">
+          <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px">
+            <span>Visual Style DNA <small class="sub" style="font-weight:500">for AI pictures only: the 3D studio uses the recipe's Look</small></span>
+            <span style="font-size:11px;font-weight:500;color:var(--faint)">One-click looks for this format</span>
           </div>
+          <div id="ser_looks" style="display:flex;gap:6px;flex-wrap:wrap">${serLooksHtml(curFmtObj)}</div>
+          <textarea id="modal_ser_style" rows="3" style="font-size:12px;line-height:1.5">${esc(curFmtObj?.visual_style || 'high-gloss 3D toy CGI, soft lighting, vibrant primary colors')}</textarea>
         </div>
+
+
+        </div>
+        </div></details>
       </div>
 
       <!-- Right Column: Live AI Market Trends Feed -->
@@ -22833,11 +23054,12 @@
           </div>
           <div style="display:flex;gap:6px;align-items:center">
             <span class="pill primary sm" id="ser_ideas_count">…</span>
-            <button type="button" class="btn sm ghost" data-act="ser-ideas-more" title="Different ideas">↻ More ideas</button>
+            <button type="button" class="btn sm ghost" data-act="ser-ideas-get" title="Ideas for the recipe and format chosen now (one AI request)">✨ Get ideas</button>
+            <button type="button" class="btn sm ghost" data-act="ser-ideas-more" title="Different ideas, from worlds not shown yet (one AI request)">↻ More ideas</button>
           </div>
         </div>
 
-        <div id="ser_trends_container" style="display:flex;flex-direction:column;gap:12px;max-height:640px;overflow-y:auto;padding-right:4px">
+        <div id="ser_trends_container" style="display:flex;flex-direction:column;gap:12px">
           ${serIdeasHtml(null)}
         </div>
       </div>
@@ -22856,6 +23078,7 @@
         const f = fmtList.find(x => x.id === e.target.value);
         if (!f) return;
         S.newShowFormat = f.id;
+        if (f.recipe) { S.rcp.new = { ...f.recipe, worlds: [...f.recipe.worlds] }; const g = $("#modal_ser_genre"); if (g) delete g.dataset.typed; rcpRedraw("new"); }
         if ($("#modal_ser_genre")) $("#modal_ser_genre").value = f.name;
         if ($("#modal_ser_style")) $("#modal_ser_style").value = f.visual_style;
         if ($("#ser_looks")) $("#ser_looks").innerHTML = serLooksHtml(f);
@@ -23021,7 +23244,11 @@
       ["jungle", "Jungle", "🌴"], ["field", "Fields", "🌾"], ["farm", "Farm", "🚜"], ["river", "River bank", "🏞️"], ["lake", "Lake", "🛶"],
       ["waterfall", "Waterfall", "💦"], ["mountain", "Mountain", "⛰️"], ["desert", "Desert", "🏜️"], ["cave", "Cave", "🕳️"], ["beach", "Beach", "🏖️"],
       ["snow", "Snow land", "❄️"], ["castle", "Castle", "🏰"], ["haunted_house", "Haunted house", "🏚️"], ["graveyard", "Graveyard", "🪦"],
-      ["underwater", "Underwater", "🐠"], ["space", "Space", "🚀"], ["space_station", "Space station", "🛰️"], ["planet", "Alien planet", "🪐"]
+      ["underwater", "Underwater", "🐠"], ["space", "Space", "🚀"], ["space_station", "Space station", "🛰️"], ["planet", "Alien planet", "🪐"],
+      // built from the 3D model library (studio/anim3d/models.py KIT_MODELS)
+      ["downtown", "Downtown", "🌆"], ["future_city", "Future city", "🛸"], ["sky_world", "Sky world", "☁️"], ["airport", "Airport", "✈️"],
+      ["ship_deck", "Ship deck", "🚢"], ["market", "Market", "🧺"], ["mall", "Mall", "🛍️"], ["castle_town", "Castle town", "🏘️"],
+      ["pirate_cove", "Pirate cove", "🏴‍☠️"], ["bus_interior", "Inside a bus", "🚌"]
     ].map(([v, label, badge]) => ({ v, label, badge }));
     const SER_TIMES = [["dawn", "Dawn", "🌅"], ["morning", "Morning", "🌤️"], ["noon", "Noon", "☀️"], ["golden", "Golden hour", "🌇"], ["dusk", "Dusk", "🌆"], ["night", "Night", "🌙"], ["midnight", "Midnight", "🌑"]].map(([v, label, badge]) => ({ v, label, badge }));
     const SER_WEATHERS = [["clear", "Clear", "☀️"], ["overcast", "Cloudy", "☁️"], ["rain", "Rain", "🌧️"], ["storm", "Storm", "⛈️"], ["fog", "Fog", "🌫️"], ["snow", "Snow", "🌨️"]].map(([v, label, badge]) => ({ v, label, badge }));
@@ -24000,6 +24227,10 @@
       }
 
       const s = S.activeSeries;
+      if (!S.rcpOpts && !S.rcpLoading) {   // the recipe choices, for the show's recipe line (drawn again once loaded)
+        S.rcpLoading = true;
+        rcpLoad().then(() => { S.rcpLoading = false; if (S.rcpOpts && S.activeSeries) drawSeriesStudio(); });
+      }
       const epCount = (s.episodes || []).length;
       const charCount = (s.characters || []).length;
       const lang = s.default_language || "en";
@@ -24529,7 +24760,7 @@
             <span class="pill">${esc(s.genre || '3D Animation')}</span>
             <span class="pill ok">${(s.default_language || 'en').toUpperCase()}</span>
           </div>
-          <p class="sub" style="font-size:13px">${esc(s.visual_style || '')}</p>
+          ${S.rcpOpts ? `<div style="margin-top:6px">${rcpSummaryHtml(rcpOfSeries(s))}</div>` : `<p class="sub" style="font-size:13px">${esc(s.visual_style || '')}</p>`}
         </div>
 
         <!-- Stylized PeakCut Controls: back to all shows on top (like the other pages' back buttons), the show's tools below -->
@@ -24547,6 +24778,8 @@
       })), s.id, "Search series shows...")}
 
           <button type="button" class="btn sm ghost" data-act="ser-delete-show" data-sid="${esc(s.id)}" data-title="${esc(s.title)}" style="color:#ef4444;border-color:rgba(239,68,68,0.25);height:36px;display:flex;align-items:center;gap:6px" title="Delete this show">${ic("trash")} Delete</button>
+          <button type="button" class="btn sm" data-act="th-open" style="height:36px;padding:0 12px;background:var(--muted);border:1px solid var(--line-2,#d5cec6);color:var(--text);font-weight:600;border-radius:10px;flex-shrink:0;display:flex;align-items:center;gap:6px;white-space:nowrap" title="The show's own things (a basket, a magic lamp…): recolour or redesign them">📦 Things</button>
+          <button type="button" class="btn sm" data-act="rcp-open" style="height:36px;padding:0 12px;background:var(--muted);border:1px solid var(--line-2,#d5cec6);color:var(--text);font-weight:600;border-radius:10px;flex-shrink:0;display:flex;align-items:center;gap:6px;white-space:nowrap" title="The show's recipe: genre, world, flavour, audience, look and telling. Changes apply to the next episodes">🧪 Recipe</button>
           <button type="button" class="btn sm" data-act="q-open" style="height:36px;padding:0 12px;background:var(--muted);border:1px solid var(--line-2,#d5cec6);color:var(--text);font-weight:600;border-radius:10px;flex-shrink:0;display:flex;align-items:center;gap:6px;white-space:nowrap" title="Approved episodes made one after the other, e.g. overnight">🌙 Queue${S.queueCount ? ` (${S.queueCount})` : ""}</button>
           <button type="button" class="btn sm" data-act="mv-open" style="height:36px;padding:0 12px;background:var(--muted);border:1px solid var(--line-2,#d5cec6);color:var(--text);font-weight:600;border-radius:10px;display:flex;align-items:center;gap:6px;white-space:nowrap" title="Every movement the characters can do, for all series">🎬 Movements</button>
           <button class="btn sm primary" data-act="ser-new-show-btn" style="height:36px;display:flex;align-items:center;gap:6px">${ic("plus")} New 3D Series</button>
@@ -25321,7 +25554,8 @@
           if (root) root.scrollIntoView({ behavior: "smooth", block: "start" });
           return;
         }
-        if (a === "ser-new-show-btn") {
+        if (a === "ser-new-show-btn") {   // asked first, so a stray click does not start a new show
+          if (!await ask("Start a new 3D series?", "The New 3D Series form opens. The AI is used only when you press Get ideas, Suggest or Build series.", "Start")) return;
           return openNewShowModal();
         }
         if (a === "ser-mkt-switch") {
@@ -25390,7 +25624,10 @@
           return;
         }
         if (a === "ser-ideas-more") {
-          return serLoadIdeas(true);
+          return serLoadIdeas(true, true);
+        }
+        if (a === "ser-ideas-get") {
+          return serLoadIdeas(false, true);
         }
         if (a === "ser-style-preset") {
           if ($("#modal_ser_style") && d.style) {
@@ -25462,8 +25699,9 @@
             const f = (S.videoFormats || []).find(x => x.id === r.format);
             if (f) { if ($("#ser_looks")) $("#ser_looks").innerHTML = serLooksHtml(f); if ($("#modal_ser_fmt_desc")) $("#modal_ser_fmt_desc").textContent = f.description; setPick("modal_ser_ratio", f.aspect_ratio); }
           }
+          if (r.recipe) { S.rcp = S.rcp || {}; S.rcp.new = { ...r.recipe, worlds: [...(r.recipe.worlds || [])] }; rcpRedraw("new"); }   // the recipe read from the idea
           if ($("#modal_ser_title")) $("#modal_ser_title").value = r.title || "";
-          if ($("#modal_ser_genre")) $("#modal_ser_genre").value = r.genre || "";
+          if ($("#modal_ser_genre")) { $("#modal_ser_genre").value = r.genre || ""; $("#modal_ser_genre").dataset.typed = "1"; }
           if (r.language) setPick("modal_ser_lang", r.language);
           if ($("#modal_ser_style") && r.visual_style) $("#modal_ser_style").value = r.visual_style;
           S.serCastDetails = S.serCastDetails || {};
@@ -25521,7 +25759,10 @@
               visual_style: style,
               aspect_ratio: ratio,
               format,
-              look: $("#modal_ser_look")?.value || "real",
+              look: ((S.rcpOpts?.look || []).find(x => x.id === S.rcp?.new?.look)?.finish === "toon") ? "toon" : "real",
+              recipe: S.rcp?.new || undefined,
+              continuity: $("#modal_ser_mode")?.value === "standalone" ? "standalone" : "arc",
+              places: (S.selectedTrend && S.selectedTrend.title === title) ? (S.selectedTrend.places || []) : [],
               characters: chars,
               brief: $("#modal_ser_brief")?.value?.trim() || ""
             });
@@ -26011,6 +26252,47 @@
         if (a === "ser-set-dur") {
           S.serSceneDur = +d.dur;
           return drawSeriesStudio();
+        }
+        if (a === "rcp-pick") { return rcpPick(d.k, d.f, d.v); }
+        if (a === "rcp-surprise") {
+          try { S.rcp[d.k] = (await api("/api/studio/recipes/surprise")).recipe; rcpRedraw(d.k); toast("A surprise recipe: change anything you like", "ok"); }
+          catch (e) { toast(e.message || "Could not make a recipe", "bad"); }
+          return;
+        }
+        if (a === "rcp-open") { return openRecipeDlg(); }
+        if (a === "th-open") { return openThingsDlg(); }
+        if (a === "th-add") {
+          const text = $("#th_new")?.value?.trim(); if (!text) return toast("Say what the thing is", "warn");
+          const done = busy(b, "Designing…");
+          try { await send(`/api/series/${encodeURIComponent(S.activeSeries.id)}/things`, { text }); $("#th_new").value = ""; toast(`Added: ${text}`, "ok"); thingsLoad(); }
+          catch (e) { toast(e.message || "Could not add it", "bad"); }
+          finally { done(); }
+          return;
+        }
+        if (a === "th-redesign") {
+          const done = busy(b, "Designing…");
+          try { await send(`/api/series/${encodeURIComponent(S.activeSeries.id)}/things/${encodeURIComponent(d.pid)}/redesign`, { hint: $("#th_hint_" + d.pid)?.value?.trim() || "" }); toast("Redesigned", "ok"); thingsLoad(); }
+          catch (e) { toast(e.message || "Could not redesign it", "bad"); }
+          finally { done(); }
+          return;
+        }
+        if (a === "th-delete") {
+          if (!confirm(`Delete “${d.name}” from this show's things? Episodes already made keep it; new scenes design it again if a script names it.`)) return;
+          try { await send(`/api/series/${encodeURIComponent(S.activeSeries.id)}/things/${encodeURIComponent(d.pid)}`, {}, "DELETE"); toast("Deleted", "ok"); thingsLoad(); }
+          catch (e) { toast(e.message || "Could not delete it", "bad"); }
+          return;
+        }
+        if (a === "rcp-save") {
+          const s = S.activeSeries; if (!s || !S.rcp?.edit) return;
+          const done = busy(b, "Saving…");
+          try {
+            S.activeSeries = await send("/api/series/" + encodeURIComponent(s.id), { recipe: S.rcp.edit, format: $("#rcp_fmt")?.value || s.format || "" }, "PUT");
+            $("#formdlg").close();
+            toast("Recipe saved: the next episodes follow it", "ok");
+            drawSeriesStudio();
+          } catch (e) { toast(e.message || "Could not save the recipe", "bad"); }
+          finally { done(); }
+          return;
         }
         if (a === "ser-set-length") {   // a quick pick: the number of scenes and how long each is, together
           S.serTargetScenes = +d.scenes; S.serSceneDur = +d.dur;

@@ -2,7 +2,7 @@
 
 > **Plan ID**: `PLAN-18`  
 > **Status**: **In progress**: Phases 1, 2 and 5 **built in roadmap Step 4 (30 November)**; the rest proposed (100% local & free enhancements; excludes Multi-Key / Local LLM from Plan 13)  
-> **Roadmap**: Phases 1, 2 and 5 built in Step 4; Phase 3.1 in Step 5; Phase 4 in Step 6; Phase 6 in Step 7; Phases 3.2–3.3 in Step 8 (see [00_ROADMAP.md](00_ROADMAP.md)).
+> **Roadmap**: Phases 1, 2 and 5 built in Step 4; Phase 3.1 built in Step 5 (all 57 kits in the picker); Phase 4 in Step 6; Phase 6 in Step 7; Phases 3.2–3.3 in Step 8 (see [00_ROADMAP.md](00_ROADMAP.md)).
 > **Works with**: Plan 02 (hardware encoding), Plan 07 (Hindi typography/voice), Plan 09/19 (3D runtime & cinema), Plan 10 (progress), Plan 12 (sets)  
 > **Modules**: `studio/media.py`, `studio/anim3d/worker.py`, `studio/production.py`, `studio/concat.py`, `studio/tts.py`, `studio/progress.py`, `studio/series.py`, `studio/posting.py`, `studio/server.py`, `web/index.html`, `web/studio3d/render.html`, `studio/fonts/`  
 > **Estimated Effort**: 5–7 Days (independent shippable phases)

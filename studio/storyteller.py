@@ -6,9 +6,10 @@ from __future__ import annotations
 
 import json
 import logging
+import random
 import re
 from pathlib import Path
-from studio import ai, config, formats, memory, tts, usage
+from studio import ai, config, formats, memory, recipes, tts, usage
 
 log = logging.getLogger("peakcut.storyteller")
 
@@ -49,6 +50,7 @@ PITCH_SCHEMA = {
             "logline": {"type": "STRING"},
             "hook": {"type": "STRING"},
             "featured_characters": {"type": "ARRAY", "items": {"type": "STRING"}},
+            "places": {"type": "ARRAY", "items": {"type": "STRING"}},
             "new_character": {
                 "type": "OBJECT",
                 "properties": {
@@ -98,6 +100,10 @@ SCRIPT_SCHEMA = {
         "title": {"type": "STRING"},
         "synopsis": {"type": "STRING"},
         "unresolved_hook": {"type": "STRING"},
+        "story_threads": {"type": "OBJECT", "properties": {
+            "open_threads": {"type": "ARRAY", "items": {"type": "STRING"}},
+            "rivalries": {"type": "ARRAY", "items": {"type": "STRING"}},
+            "standings": {"type": "STRING"}}},
         "walkthrough": {"type": "OBJECT", "properties": {
             "why_this_episode": {"type": "STRING"}, "bridge_from_last": {"type": "STRING"},
             "journey": {"type": "STRING"}, "next_teaser": {"type": "STRING"}}},
@@ -165,6 +171,20 @@ SINGLE_SCENE_SCHEMA = {
 
 
 # ---------------------------------------------------------------- Pitches
+# The angles rotate from episode to episode (plan 15 D): the show's own angle, a broader one, and always one that
+# takes the cast somewhere new.
+BROAD_ANGLES = ["adventure", "mystery", "comedy", "learn_something", "sci_fi_twist", "festival_or_event",
+                "new_character"]
+
+
+def pitch_angles(own: list, ep_num: int) -> list[str]:
+    """3 angles for this episode's pitches: the format's/genre's angle, a broad one, and a journey somewhere new."""
+    own = [a for a in own if a] or ["adventure"]
+    first = own[(ep_num - 1) % len(own)]
+    broad = [a for a in BROAD_ANGLES if a != first]
+    second = broad[(ep_num - 1) % len(broad)]
+    return [first, second, "journey_to_a_new_place"]
+
 
 def pitch_next_episodes(series_id: str) -> list[dict]:
     """Analyzes prior episode history and returns 3 smart continuation pitches."""
@@ -184,11 +204,25 @@ def pitch_next_episodes(series_id: str) -> list[dict]:
 
     lang_inst = f"Language: Hindi. Write titles, loglines, and hooks in natural, friendly Hindi (Devanagari script or clean transliteration appropriate for kids/family animation). Assign Hindi voice_ids (e.g. '{def_voice}')." if lang == "hi" else f"Language: {lang.upper()}. Write titles, loglines, and hooks in this language with voice_id '{def_voice}'."
 
-    fmt = formats.resolve(memory.get_series(series_id))
-    angles = fmt["story"]["pitch_types"]
+    series = memory.get_series(series_id)
+    fmt = formats.resolve(series)
+    rec = recipes.of_series(series)
+    angles = pitch_angles(fmt["story"]["pitch_types"], ep_num)
+    pool = recipes.place_pool(rec)
+    been = {str(loc.get("kit") or "") for loc in (series or {}).get("locations") or []}
+    if "mixed" in rec["worlds"]:   # a show that travels everywhere: "new" is a place it has not been to yet
+        away = [k for k in recipes.KIT_NAMES if k not in been] or list(recipes.KIT_NAMES)
+    else:
+        away = [k for k in recipes.KIT_NAMES if k not in pool and k not in been] or list(recipes.KIT_NAMES)
+    travel = f"""PLACES: each pitch happens in different places. Set "places" to 2-4 ids of the places it uses, from these
+(the show's own world): {", ".join(pool)}.
+The "{angles[2]}" pitch takes the cast SOMEWHERE NEW, outside their usual world, e.g. one of: {", ".join(away[:18])}
+(the same characters, a new place: a jungle family can visit a future city and still be themselves).
+{"CONTINUITY: the first pitch picks up the latest unresolved hook directly and pays it off (not just a mention)." if latest_hook and ctx.get("continuity") != "standalone" else ""}
+{recipes.CURRENT_AFFAIRS_RULE if rec.get("genre") == "news" else ""}"""
     prompt = f"""You are the Lead Story Director for the series "{ctx.get('title')}".
 Genre: {ctx.get('genre')}
-{_brief_rule(ctx)}{_places_rule(ctx)}{formats.story_brief(fmt)}
+{_brief_rule(ctx)}{_places_rule(ctx)}{_threads_rule(ctx)}{formats.story_brief(fmt)}
 {lang_inst}
 
 EXISTING CHARACTERS:
@@ -205,6 +239,7 @@ Propose exactly 3 unique, compelling story concepts for upcoming Episode {ep_num
 (set "type" to the angle name): {", ".join(f'"{a}"' for a in angles)}.
 Each must fit the format's tone and audience. Pick up prior hooks where it makes sense. Fill "new_character" only
 when a new person or creature joins the cast.
+{travel}
 
 Format output strictly according to the schema.
 """
@@ -215,15 +250,25 @@ Format output strictly according to the schema.
             raw = usage.studio_call(m, prompt, PITCH_SCHEMA, "Studio: episode ideas", ctx.get("title", ""), timeout=30)
             res = raw[0] if isinstance(raw, tuple) else raw
             if isinstance(res, list) and len(res) >= 2:
-                # Ensure ids are populated
+                # Ensure ids are populated; only places the 3D studio can build are kept
                 for i, p in enumerate(res):
                     if not p.get("id"):
                         p["id"] = f"pitch_{i+1}"
+                    p["places"] = [k for k in (p.get("places") or []) if k in recipes.KIT_NAMES][:4]
                 return res
         except Exception as e:
             log.warning("Storyteller pitch call failed on model %s: %s", m, e)
 
     # Fallback if AI provider is unreachable
+    rnd = random.Random(f"{series_id}-{ep_num}")
+    home = rnd.sample(pool, min(len(pool), 4)) if pool else ["village", "farm"]
+    out = _fallback_pitches(ep_num, chars)
+    for p, places in zip(out, [home[:2], home[2:4] or home[:1], rnd.sample(away, 2)]):
+        p["places"] = places
+    return out
+
+
+def _fallback_pitches(ep_num: int, chars: list) -> list[dict]:
     return [
         {
             "id": "pitch_1",
@@ -315,7 +360,7 @@ def generate_episode_script(
     fmt = formats.resolve(memory.get_series(series_id))
     prompt = f"""You are the Lead Screenwriter & Visual Director for the YouTube series "{ctx.get('title')}".
 Genre: {ctx.get('genre')}
-{_brief_rule(ctx)}{_places_rule(ctx)}{formats.story_brief(fmt)}
+{_brief_rule(ctx)}{_places_rule(ctx)}{_threads_rule(ctx)}{formats.story_brief(fmt)}
 Aspect Ratio: {ctx.get('aspect_ratio', '16:9')}
 {lang_rule}
 
@@ -404,6 +449,10 @@ MANDATORY RULES FOR LONG-FORM VIDEO & SCENE LENGTH:
    - Scenes {max(5, target_scenes - 2)} to {max(5, target_scenes - 1)}: THE CLIMAX & COMPLETE RESOLUTION (solving the central mystery, restoring the lost items/stars, triumphant celebration).
    - Final Scene {target_scenes}: Warm emotional reflection, gratitude, and a thrilling surprise cliffhanger/hook ('unresolved_hook') that teases the next episode!
    - The 'synopsis' field MUST describe the COMPLETE story arc from initial incident to triumphant resolution, never ending abruptly mid-sentence.
+6. STORY THREADS ('story_threads'): the state of the show AFTER this episode, for the next episodes to pick up:
+   'open_threads' (questions still open: an unsolved clue, a promise, an injured player, a suspect), 'rivalries'
+   (who is against whom, and why) and 'standings' (scores, the tournament table, case files, what was won or lost;
+   empty when the show has none). Keep threads from earlier episodes that are still open; drop the ones solved now.
 """
 
     models = ai.models() or ["gemini-2.5-flash", "gemini-3.5-flash-lite"]
@@ -1254,6 +1303,23 @@ def _brief_rule(ctx: dict) -> str:
     b = str(ctx.get("brief") or "").strip()
     return f"SERIES CONCEPT FROM THE CREATOR (follow its world, characters, tone and facts):\n{b[:4000]}\n" if b else ""
 
+
+
+def _threads_rule(ctx: dict) -> str:
+    """The story so far (plan 15 J): threads still open, rivalries and standings after the latest episode."""
+    if ctx.get("continuity") == "standalone":   # chosen in New 3D Series: no episode continues another
+        return ("CONTINUITY: this show's episodes stand alone: each is a new, complete adventure with the same "
+                "characters; do not continue earlier cliffhangers or threads.\n")
+    t = ctx.get("story_threads") or {}
+    parts = []
+    if t.get("open_threads"):
+        parts.append("open threads: " + "; ".join(str(x) for x in t["open_threads"][:8]))
+    if t.get("rivalries"):
+        parts.append("rivalries: " + "; ".join(str(x) for x in t["rivalries"][:6]))
+    if str(t.get("standings") or "").strip():
+        parts.append("standings: " + str(t["standings"])[:400])
+    return ("STORY SO FAR (pick these up and pay them off over the coming episodes; never contradict them): "
+            + " | ".join(parts) + "\n") if parts else ""
 
 
 def _places_rule(ctx: dict) -> str:

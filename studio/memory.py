@@ -155,7 +155,7 @@ def update_series(series_id: str, updates: dict) -> dict | None:
     if not series:
         return None
     allowed = ["title", "genre", "visual_style", "default_language", "aspect_ratio", "format", "format_overrides", "brief",
-               "look"]   # look: "real" (the film finish) or "toon"
+               "look", "recipe", "continuity"]   # continuity: "arc" (episodes follow each other) or "standalone"   # look: "real" (the film finish) or "toon"; recipe: the 6 choices (studio/recipes.py)
     for k in allowed:
         if k in updates:
             series[k] = updates[k]
@@ -224,6 +224,7 @@ def add_episode(series_id: str, episode_data: dict) -> dict | None:
         "title": episode_data.get("title", f"Episode {ep_num}"),
         "summary": episode_data.get("summary", ""),
         "unresolved_hook": episode_data.get("unresolved_hook", ""),
+        "story_threads": episode_data.get("story_threads"),   # open threads, rivalries, standings after it
         "featured_characters": episode_data.get("featured_characters", []),
         "status": episode_data.get("status", "draft"),  # draft, approved, rendering, completed
         "script": episode_data.get("script", []),
@@ -344,6 +345,9 @@ def get_continuity_context(series_id: str) -> dict:
         "characters": series.get("characters", []),
         "past_episodes": past_summaries,
         "latest_unresolved_hook": latest_hook,
+        # the story so far: the threads left by the latest episode that recorded them
+        "continuity": series.get("continuity") or "arc",
+        "story_threads": next((e["story_threads"] for e in reversed(episodes) if isinstance(e.get("story_threads"), dict)), None),
         "brief": series.get("brief", ""),
         "locations": [loc.get("name") for loc in series.get("locations", []) or []],
         "next_episode_num": len(episodes) + 1

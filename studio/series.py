@@ -251,6 +251,7 @@ def _run_episode_pipeline(series_id: str, ep_num: int, script: dict, keep_finish
         "title": script.get("title", f"Episode {ep_num}"),
         "summary": script.get("synopsis", ""),
         "unresolved_hook": script.get("unresolved_hook", ""),
+        "story_threads": script.get("story_threads") if isinstance(script.get("story_threads"), dict) else None,
         "narrative_walkthrough": script.get("narrative_walkthrough"),
         "featured_characters": sorted({ln.get("speaker") for sc in saved_scenes for ln in sc.get("lines", [])
                                        if ln.get("speaker") and ln.get("speaker").lower() != "narrator"}),

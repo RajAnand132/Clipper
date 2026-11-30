@@ -262,7 +262,7 @@ Clipper includes a built-in OAuth2 manager and publishing queue for multi-platfo
 
 The AI Studio makes whole 3D animated episodes (Hindi or English) on this laptop, free.
 
-1. **Series:** create a series (idea, format, 3D look: cinematic or toon). The AI suggests ideas and a cast.
+1. **Series:** create a series from its **Show Recipe** (below) and an idea. The AI suggests ideas and a cast.
 2. **Characters:** designed once and kept in the series' character vault, each with a chosen voice.
 3. **Episode:** the AI writes the script scene by scene, then the **acting** for each scene: who walks where, who
    picks, gives, eats or opens what, who gets into a boat, where the camera looks. The acting chips under each line
@@ -286,6 +286,39 @@ sofa, stool, log or charpai (and getting up again), pointing, hugging,
 looking at things,
 plus night falling, evening, morning, "a few days later" and "suddenly" from the narration. Towns have traffic behind
 the actors (with headlights at night and a traffic signal); rivers flow and waterfalls pour.
+
+### Show Recipe: what kind of show it is (roadmap Step 5)
+In **New 3D Series**, the **🧪 Show Recipe** box has 6 rows of choices. Pick one in each (up to 4 worlds):
+- **Genre** (Adventure, Comedy, Mystery & Detective, Spooky, Sports, Space, Robots & AI, Festival, Bedtime, Kids News…),
+- **World** (Village & Jungle, Today's City, Futuristic City, Space, Sea & Pirates, Ancient India… or Mixed),
+- **Flavour** (Funny, Heartwarming, Exciting, Spooky, Calm, Inspiring),
+- **Audience** (Toddlers, Kids, Big Kids, Family, Teens, Grown-ups),
+- **Look** (Real Film, Bright Toon, Warm Storybook, Noir B&W, Sci-Fi Glow, Pop…),
+- **Telling** (Dialogue, Narrated, Narrator + Dialogue).
+
+The story, the places, the music, the pace, the voices' speed, the colours and the captions all follow it. Choices
+that don't fit are greyed out (nothing scary for toddlers). **🎲 Surprise me** picks a recipe that fits together. Picking a
+**Video Format** fills the recipe in for you; change any row after.
+
+- **Ideas on the right** follow the recipe. Press **✨ Get ideas** (one AI request for 4 ideas; nothing is asked of
+  the AI just by opening the form or changing the recipe). Each idea shows **📍 Places**; **↻ More ideas** brings worlds
+  you haven't seen yet. Each idea card shows its own **Recipe**: **Use This Blueprint** (or **AI Suggest Whole Series**)
+  sets all 6 recipe rows on the left from it, fills the title, genre words and cast, and puts its places in the show's
+  Locations.
+- **New 3D Series** first asks "Start a new 3D series?", so a stray click starts nothing.
+- **Story continuity**: *Episodes follow each other* (each picks up the last ending and open threads) or *Standalone
+  episodes* (each a complete new adventure).
+- **Build series from this** (your own story) also fills the recipe from your text.
+- **⚙️ Fine-tune** (folded): the picture style for AI pictures (the 3D studio uses the recipe's Look), aspect and
+  continuity.
+- On the show page, the recipe is shown under the title. **🧪 Recipe** changes it (or switches the show to another
+  format) for the next episodes; episodes already made stay as they are.
+- **Next-episode pitches** happen in different places; one always takes the cast somewhere new, and one picks up
+  where the last episode ended. Open story threads, rivalries and scores are remembered from episode to episode.
+- **📦 Things** (on the show page): the show's own things (a magic lamp, a school bag…) with a 3D picture of each.
+  Click a colour dot to change that colour, **Redesign** with a wish ("with a red lid"), add or delete one.
+- Lines like "सेब टोकरी में हैं" or "the key is on the table" put the thing in the basket or on the table. A line
+  that names a character who is not in the scene ("काश राजू यहाँ होता") shows them in a thought bubble.
 
 ### When making an episode stops (an error, no internet, PeakCut closed)
 Nothing is lost. The script is saved the moment production starts (`data/series/<series>/episodes/ep_NNN/script.json`).

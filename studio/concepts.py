@@ -8,8 +8,9 @@ from __future__ import annotations
 
 import logging
 import random
+import re
 
-from studio import ai, formats, usage
+from studio import ai, formats, recipes, usage
 
 log = logging.getLogger("peakcut.concepts")
 
@@ -32,6 +33,10 @@ CONCEPT_SCHEMA = {
             "logline": {"type": "STRING"},
             "hook": {"type": "STRING"},
             "visual_style": {"type": "STRING"},
+            "world": {"type": "STRING"},
+            "places": {"type": "ARRAY", "items": {"type": "STRING"}},
+            "recipe": {"type": "OBJECT", "properties": {"genre": {"type": "STRING"}, "flavour": {"type": "STRING"},
+                       "audience": {"type": "STRING"}, "look": {"type": "STRING"}, "telling": {"type": "STRING"}}},
             "character_seed": {
                 "type": "ARRAY",
                 "items": {
@@ -60,38 +65,87 @@ WANTS = {
 
 
 def suggest(format_id: str, market: str = "IN", lang: str = "en", want: str = "all", title: str = "",
-            genre: str = "", cast: str = "", count: int = 4) -> dict:
+            genre: str = "", cast: str = "", count: int = 4, recipe: dict | None = None,
+            seen_worlds: list | None = None) -> dict:
     """Returns {"concepts": [...], "source": "ai" | "builtin"}. Every concept has the same fields as a market
-    blueprint, so the dialog can apply any of them the same way."""
+    blueprint, so the dialog can apply any of them the same way, plus its "world" and its "places" (set kits).
+
+    Plan 15: a batch of whole-series ideas spreads over different worlds (no two from one world, at most one in a
+    jungle or village), "More ideas" (seen_worlds) brings worlds not shown yet, and a Show Recipe (plan 16) keeps
+    every idea inside its genre, world, feeling and audience."""
     fmt = formats.get(format_id)
     market = (market or "IN").strip().upper()
     want = want if want in WANTS else "all"
     count = max(1, min(int(count or 4), 6))
+    rec = recipes.clean(recipe, recipes.from_format(fmt["id"])) if isinstance(recipe, dict) else None
+    seen = [w for w in (seen_worlds or []) if w in recipes.WORLDS]
     if ai.ready():
-        got = _from_ai(fmt, market, lang, want, title, genre, cast, count)
+        got = _from_ai(fmt, market, lang, want, title, genre, cast, count, rec, seen)
         if got:
             return {"concepts": got, "source": "ai"}
-    return {"concepts": _builtin(fmt, market, lang, count), "source": "builtin"}
+    return {"concepts": _builtin(fmt, market, lang, count, rec, seen), "source": "builtin"}
 
 
-def _from_ai(fmt, market, lang, want, title, genre, cast, count) -> list:
+def _worlds_for(rec: dict | None, seen: list) -> list[str]:
+    """The worlds a batch may use, the ones not shown yet first."""
+    allowed = [w for w in recipes.WORLDS if w != "mixed"]
+    if rec and "mixed" not in rec["worlds"]:
+        allowed = list(rec["worlds"])
+    fresh = [w for w in allowed if w not in seen]
+    return fresh + [w for w in allowed if w in seen]
+
+
+def _other_series() -> list[str]:
+    """The owner's other shows ("Title (genre)"), so a new one doesn't repeat them."""
+    try:
+        from studio import memory
+        return [f"{s.get('title', '')} ({s.get('genre', '')})" for s in memory.list_series()][:30]
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def _from_ai(fmt, market, lang, want, title, genre, cast, count, rec=None, seen=None, again=False) -> list:
     looks = "; ".join(l["style"] for l in formats.looks_for(fmt))
+    seen = seen or []
+    worlds = _worlds_for(rec, seen)
+    fixed = bool(rec) and "mixed" not in rec["worlds"]
+    # how many ideas one world may have: one when the show travels everywhere; with chosen worlds the batch is spread
+    # over them (two worlds and four ideas: two each), so the batch is always full
+    cap = -(-count // len(rec["worlds"])) if fixed else 1
+    world_list = "\n".join(f"  - {w}: {recipes.WORLDS[w][0]} (places: {', '.join(recipes.WORLDS[w][2])})" for w in worlds)
+    others = _other_series()
+    variety = ""
+    if want == "all":
+        variety = (f"""
+WORLDS (set "world" to one of these ids; its places are what the 3D studio can build there):
+{world_list}
+VARIETY RULE: {f"spread the ideas over these worlds, at most {cap} in any one world, and make them clearly different kinds of story (different genres, eras or twists)" if fixed else "no two ideas from the same world, and at most one set in a jungle, forest or village"}. Give exactly {count} ideas.
+{"Worlds the user has already been shown (prefer others): " + ", ".join(seen) if seen else ""}
+Bold combinations are welcome when they fit the audience: time travel (past + future), robots in ancient temples,
+a cricket tournament in 2050, a detective in a future city, a festival in space.
+"places": 3-5 ids of places the stories move through, from the places listed (any world's places may be mixed in).""") + f"""
+- recipe: the show recipe that suits this idea best, one id each (keep the user's recipe unless the idea really needs
+  another): genre ({", ".join(recipes.GENRES)}), flavour ({", ".join(recipes.FLAVOURS)}), audience
+  ({", ".join(recipes.AUDIENCES)}), look ({", ".join(recipes.LOOKS)}), telling ({", ".join(recipes.TELLINGS)})."""
     prompt = f"""You develop new YouTube video series.
 
 VIDEO FORMAT: {fmt['name']} ({fmt['category']}). {fmt['description']}
 Audience: {fmt['audience']}. Tone: {fmt['story']['tone']}
 Example topics for this format: {fmt.get('examples') or 'any that fit the format'}
+{recipes.brief(rec) if rec else ''}
 MARKET: {MARKETS.get(market, market)}
 SERIES LANGUAGE: {lang}
 What the user already wrote (may be empty; ignore anything that does not fit the format):
 - title: {title or '-'}
 - genre: {genre or '-'}
 - cast: {cast or '-'}
+{("The user's other shows (never repeat their idea, world or title): " + "; ".join(others)) if others else ""}
 
-TASK: Suggest {count} {WANTS[want]}. Each one must clearly belong to the {fmt['name']} format (a horror format gets
-horror series, a documentary format gets documentary series, and so on), and the {count} must be clearly different
-from each other. Use original ideas, names and characters only: never existing shows, films, brands or their
-characters.
+TASK: Suggest {count} {WANTS[want]}. Each one must clearly belong to the {fmt['name']} format{" and the show recipe" if rec else ""} (a horror
+format gets horror series, a documentary format gets documentary series, and so on), and the {count} must be clearly
+different from each other. Use original ideas, names and characters only: never existing shows, films, brands or
+their characters.{variety}
+{recipes.CURRENT_AFFAIRS_RULE}
 
 Fields:
 - title: catchy and short, in English (names may be in the market's language, written in Latin letters).
@@ -115,6 +169,7 @@ Fields:
   "personality" is one short line.
   For a narrated faceless format, the cast can be the narrator plus 2-3 recurring figures.
 """
+    out: list = []
     for m in ai.models() or []:
         try:
             raw = usage.studio_call(m, prompt, CONCEPT_SCHEMA, "Studio: series ideas", f"New series · {fmt['name']}",
@@ -122,15 +177,44 @@ Fields:
             res = raw[0] if isinstance(raw, tuple) else raw
             if isinstance(res, dict):
                 res = res.get("concepts") or res.get("items") or [res]
-            out = [_clean(c, fmt, lang) for c in (res or []) if isinstance(c, dict) and c.get("title")]
+            out = [_clean(c, fmt, lang, rec) for c in (res or []) if isinstance(c, dict) and c.get("title")]
             if out:
-                return out[:count]
+                break
         except Exception as e:  # noqa: BLE001
             log.warning("series ideas from %s failed: %s", m, e)
-    return []
+    if want != "all" or not out:
+        return out[:count]
+    kept = _varied(out, cap)
+    if not again and len(kept) < count:   # too few, or repeats dropped: ask once more for the rest
+        used = [c["world"] for c in kept]
+        more = _from_ai(fmt, market, lang, want, title, genre, cast, count - len(kept), rec, list(seen) + used,
+                        again=True)
+        kept += [c for c in _varied(kept + more, cap) if c not in kept]
+    if not again and len(kept) < count:   # still short: the built-in ideas for this recipe fill the batch
+        have = {c["title"].strip().lower() for c in kept}
+        extra = _builtin(fmt, market, lang, count + 3, rec, list(seen) + [c["world"] for c in kept])
+        kept = _varied(kept + [c for c in extra if c["title"].strip().lower() not in have], cap)   # same world limit
+        if len(kept) < count:   # the chosen worlds have too few ideas of their own: any world fills the rest
+            have = {c["title"].strip().lower() for c in kept}
+            kept += [c for c in extra if c["title"].strip().lower() not in have][:count - len(kept)]
+    return kept[:count]
 
 
-def _clean(c: dict, fmt: dict, lang: str) -> dict:
+def _varied(ideas: list, cap: int = 1) -> list:
+    """The variety rule: at most `cap` ideas from one world (one when the show travels everywhere, so no two from
+    one world and at most one in a jungle or village), and never the same title twice."""
+    out, per, titles = [], {}, set()
+    for c in ideas:
+        t = c["title"].strip().lower()
+        if t in titles or per.get(c["world"], 0) >= cap:
+            continue
+        out.append(c)
+        per[c["world"]] = per.get(c["world"], 0) + 1
+        titles.add(t)
+    return out
+
+
+def _clean(c: dict, fmt: dict, lang: str, rec: dict | None = None) -> dict:
     cast = []
     for ch in (c.get("character_seed") or [])[:6]:
         if not isinstance(ch, dict) or not str(ch.get("name") or "").strip():
@@ -138,6 +222,11 @@ def _clean(c: dict, fmt: dict, lang: str) -> dict:
         cast.append({"name": str(ch["name"]).strip()[:40], "species": str(ch.get("species") or "Character").strip()[:40],
                      "visual_anchor": str(ch.get("visual_anchor") or "").strip()[:300],
                      "personality": str(ch.get("personality") or "").strip()[:160]})
+    world = str(c.get("world") or "").strip()
+    if world not in recipes.WORLDS or world == "mixed":
+        world = (rec["worlds"][0] if rec and "mixed" not in rec["worlds"] else "") or _guess_world(c)
+    places = [p for p in (c.get("places") or []) if isinstance(p, str) and p in recipes.KIT_NAMES]
+    places = list(dict.fromkeys(places))[:5] or recipes.WORLDS[world][2][:4]
     return {
         "title": str(c.get("title") or "").strip()[:90],
         "genre": str(c.get("genre") or fmt["name"]).strip()[:60],
@@ -149,105 +238,304 @@ def _clean(c: dict, fmt: dict, lang: str) -> dict:
         "default_language": lang,
         "format": fmt["id"],
         "character_seed": cast,
+        "world": world,
+        "places": places,
+        # the whole recipe this idea stands for (Use This Blueprint sets the recipe rows from it): the AI's choice,
+        # else the user's recipe, with the idea's own world, made to fit
+        "recipe": recipes.clean({**(c.get("recipe") if isinstance(c.get("recipe"), dict) else {}), "worlds": [world]},
+                                rec or recipes.from_format(fmt["id"])),
     }
 
 
+_WORLD_WORDS = [("space", ("space", "planet", "galaxy", "astronaut", "rocket")), ("future", ("future", "2050", "robot", "ai ", "cyber", "tech")),
+                ("sea", ("sea", "ocean", "pirate", "ship", "island", "beach")), ("spooky", ("haunt", "ghost", "graveyard", "spooky")),
+                ("ancient_india", ("temple", "palace", "ancient", "myth", "kingdom of", "raja")),
+                ("castle", ("castle", "knight", "dragon")), ("sky_fantasy", ("sky", "cloud", "magic", "fairy")),
+                ("school", ("school", "class", "exam")), ("sports", ("cricket", "football", "match", "stadium", "team")),
+                ("home", ("family", "home", "kitchen", "house")), ("city", ("city", "mall", "market", "metro", "street")),
+                ("travel", ("mountain", "desert", "snow", "road trip", "journey"))]
+
+
+def _guess_world(c: dict) -> str:
+    text = f"{c.get('title', '')} {c.get('genre', '')} {c.get('category', '')} {c.get('logline', '')}".lower()
+    for w, words in _WORLD_WORDS:
+        if any(x in text for x in words):
+            return w
+    return "village_jungle"
+
+
 # ---------------------------------------------------------------- without an AI
-# A few ideas per family of formats; names come from the market. Picked at random, so pressing again gives others.
+# About 30 ideas spread over every world, each with its places and a full cast; names come from the market.
+# (world, genres it fits, who it is for: "kids" | "all" | "grown", title, genre words, logline, hook, places, cast)
 
 NAMES = {
     "IN": ["Aarav", "Meera", "Kabir", "Anaya", "Raghu", "Tara", "Vikram", "Diya", "Arjun", "Kavya", "Mohan", "Nisha"],
     "US": ["Jake", "Lily", "Marcus", "Emma", "Leo", "Ava", "Noah", "Grace", "Ethan", "Zoe", "Owen", "Maya"],
     "JP": ["Haruto", "Yui", "Ren", "Hina", "Sora", "Aoi", "Kenji", "Mei", "Takumi", "Sakura", "Kaito", "Riku"],
-    "GB": ["Oliver", "Isla", "Harry", "Poppy", "Alfie", "Freya", "George", "Ivy", "Archie", "Rosie", "Maisie", "Theo"],
+    "GB": ["Oliver", "Isla", "Harry", "Poppy", "Alfie", "Freya", "George", "Ivy", "Archie", "Rosie", "Theo", "Maisie"],
 }
+# (each list goes boy, girl, boy, girl…: a girl or a woman in a cast gets a girl's name)
+_FEMALE = re.compile(r"girl|woman|mother|mom|mum|grandma|granny|grandmother|sister|queen|lady|princess|aunt|daughter|"
+                     r"wife", re.I)
 
-IDEAS = {
-    "Kids & Family": [
-        ("{a} and {b}'s Forest Club", "Animal Friendship Adventures", "Two forest friends solve a small problem in every episode with kindness and teamwork.",
-         "Each episode ends with a mysterious gift left at their tree house.",
-         [("Bear Cub", "chubby brown bear cub, round belly, red knitted scarf, green backpack"),
-          ("Bunny", "small white bunny, long pink-lined ears, blue bow tie, yellow rain boots"),
-          ("Old Owl", "tall grey owl, big round glasses, purple waistcoat, holding a small lantern"),
-          ("Squirrel", "tiny orange squirrel, fluffy striped tail, green cap worn backwards, red sneakers")]),
-        ("Little {a}'s Big Farm", "Farm Comedy", "A curious child and a cheeky goat turn ordinary farm chores into big adventures.",
-         "The farm's old windmill hides a new surprise every week.",
-         [("Little Boy", "little boy about 7, brown skin, messy black hair, yellow shirt, blue shorts, orange cap"),
-          ("Goat", "small white goat, short curved horns, green collar with a brass bell"),
-          ("Grandpa", "thin old farmer, white moustache, white kurta, brown waistcoat, red turban, wooden stick"),
-          ("Hen", "plump red hen, yellow beak, tiny blue apron")]),
-        ("{a} the Robot Helper", "Robot Friendship", "A clumsy helper robot learns about feelings from the family that built it.",
-         "Each episode it unlocks a new silly gadget.",
-         [("Robot", "round blue robot, short metal legs, orange antenna, glowing yellow eyes"),
-          ("Little Girl", "little girl about 8, two black ponytails, pink dress, purple sneakers, toolbox"),
-          ("Mother", "young mother, long braid, green saree, round glasses, holding a tablet"),
-          ("Puppy", "small brown puppy, floppy black ears, red collar")]),
-    ],
-    "Horror & Thriller": [
-        ("The Last House in {place}", "Haunted Village Horror", "A family moves into an empty house at the edge of a village that nobody will talk about.",
-         "Every night the clock stops at 3:13 and something new is out of place.",
-         [("Young Woman", "young woman, grey sweater, dark hair"), ("Old Man", "old man, white beard, brown shawl, round glasses"), ("Ghost", "pale ghost, white cloth")]),
-        ("Night Shift at {place} Station", "Supernatural Mystery", "A night guard at a lonely railway station keeps meeting passengers who don't exist.",
-         "The logbook writes one new line by itself every episode.",
-         [("Night Guard", "middle-aged man, dark blue uniform, cap"), ("Ghost Child", "pale ghost child, white dress")]),
-        ("Whispers of {place} Forest", "Folk Horror", "Two friends lost in an old forest discover it remembers everyone who ever entered it.",
-         "Each episode a new carved name appears on the trees.",
-         [("Teen Boy", "teenage boy, black hoodie"), ("Teen Girl", "teenage girl, red jacket"), ("Shadow Creature", "tall shadow creature, glowing eyes")]),
-    ],
-    "Anime & Stylised": [
-        ("{a} of the Sky Islands", "Fantasy Adventure", "A young pilot races between floating islands to find their missing mentor.",
-         "Every island holds one piece of a broken map.",
-         [("Young Pilot", "teenage boy, orange jacket, goggles"), ("Fox Spirit", "small white fox spirit, blue flame tail")]),
-        ("Pixel Quest: {a}'s Run", "Retro Game Adventure", "A hero trapped inside an old video game must clear one level per episode to get home.",
-         "Every boss drops a clue about who built the game.",
-         [("Hero", "young hero, green tunic"), ("Robot", "small boxy robot, yellow light")]),
-    ],
-    "Documentary & Education": [
-        ("Secrets of {place}", "History Documentary", "Each episode uncovers one forgotten story from an ancient place.",
-         "Every episode ends on an unanswered question for the next.",
-         [("Narrator", "middle-aged man, brown jacket, glasses"), ("Historian", "woman, green saree, notebook")]),
-        ("How Things Work with {a}", "Science Explainer", "A curious host and a robot sidekick explain one everyday thing per episode.",
-         "Viewers' questions decide the next episode.",
-         [("Host", "young woman, blue shirt"), ("Robot", "small white robot, orange screen")]),
-    ],
-    "Cinematic Fiction": [
-        ("Station {a}", "Sci-Fi Mystery", "The crew of a quiet space station receive signals from a ship that vanished 50 years ago.",
-         "Each signal reveals a little more of the missing crew's last day.",
-         [("Captain", "woman, white space suit, red stripe"), ("Engineer", "man, grey overalls, tool belt"), ("Robot", "tall silver robot")]),
-        ("The {place} Diaries", "Family Drama", "Three siblings return to their grandmother's house and find letters she never sent.",
-         "Every episode opens one new letter.",
-         [("Older Sister", "young woman, yellow kurta"), ("Brother", "young man, blue shirt"), ("Grandma", "grandma, green saree, glasses")]),
-    ],
-    "Faceless Channels": [
-        ("Rise Again", "Motivational Stories", "Short true-to-life comeback stories with one lesson each.",
-         "A new challenge for viewers at the end of every video.",
-         [("Narrator", "man, black hoodie"), ("Runner", "young man, red tracksuit")]),
-    ],
-}
 
+def _names_for(cast: list, market: str) -> list[str]:
+    """A name for each character of a cast, a girl's name for a girl or woman, none used twice."""
+    pool = list(NAMES.get(market, NAMES["US"]))
+    boys, girls = pool[0::2], pool[1::2]
+    random.shuffle(boys)
+    random.shuffle(girls)
+    out = []
+    for sp, look in cast:
+        her = bool(_FEMALE.search(f"{sp} {look.split(',')[0]}"))
+        mine, other = (girls, boys) if her else (boys, girls)
+        out.append((mine or other).pop(0))
+    return out
+
+_KID = "little boy about 7, brown skin, messy black hair, yellow shirt, blue shorts, orange cap, red sneakers"
+_GIRL = "little girl about 8, two black ponytails, pink dress, purple sneakers, a small backpack"
+_GRANNY = "plump grandma, grey bun, round glasses, green saree, a cloth bag over her shoulder"
+_ROBOT = "round blue robot, short metal legs, orange antenna, glowing yellow eyes, a screen on its chest"
+_DOG = "small brown puppy, floppy black ears, red collar with a bell, wagging curly tail"
+
+BUILTIN = [
+    ("village_jungle", ["adventure", "fable", "comedy"], "kids", "{a} and {b}'s Forest Club", "Animal Friendship Adventures",
+     "Two forest friends solve a small problem in every episode with kindness and teamwork.",
+     "Each episode ends with a mysterious gift left at their tree house.", ["forest_green", "river", "village", "waterfall"],
+     [("Bear Cub", "chubby brown bear cub, round belly, red knitted scarf, green backpack"),
+      ("Bunny", "small white bunny, long pink-lined ears, blue bow tie, yellow rain boots"),
+      ("Old Owl", "tall grey owl, big round glasses, purple waistcoat, holding a small lantern"),
+      ("Squirrel", "tiny orange squirrel, fluffy striped tail, green cap worn backwards, red sneakers")]),
+    ("village_jungle", ["comedy", "adventure"], "kids", "Little {a}'s Big Farm", "Farm Comedy",
+     "A curious child and a cheeky goat turn ordinary farm chores into big adventures.",
+     "The farm's old windmill hides a new surprise every week.", ["farm", "village", "field", "mela"],
+     [("Little Boy", _KID), ("Goat", "small white goat, short curved horns, green collar with a brass bell"),
+      ("Grandpa", "thin old farmer, white moustache, white kurta, brown waistcoat, red turban, wooden stick"),
+      ("Hen", "plump red hen, yellow beak, tiny blue apron, a straw hat")]),
+    ("home", ["robots", "comedy"], "kids", "{a} the Robot Helper", "Robot Friendship",
+     "A clumsy helper robot learns about feelings from the family that built it.",
+     "Each episode it unlocks a new silly gadget.", ["room", "kitchen", "garden", "bedroom"],
+     [("Robot", _ROBOT), ("Little Girl", _GIRL),
+      ("Mother", "young mother, long braid, green saree, round glasses, holding a tablet"), ("Puppy", _DOG)]),
+    ("future", ["scifi", "adventure"], "kids", "Metro City 2050", "Future City Adventures",
+     "Two kids and their hover-scooter explore a city of flying cars, robot shops and sky parks.",
+     "Every episode one of the city's machines goes delightfully wrong.", ["future_city", "airport", "mall", "lab"],
+     [("Little Girl", _GIRL), ("Little Boy", _KID),
+      ("Shop Robot", "tall thin silver robot, big round head screen with a smiley face, red bow tie, roller wheels"),
+      ("Grandpa", "small old man, white beard, purple jacket, goggles on his forehead, a walking stick that glows")]),
+    ("future", ["robots", "comedy", "facts"], "all", "Robo-{a}: The AI Who Wanted to Be Human", "AI & Robots",
+     "A brand-new AI helper tries one human thing every episode: laughing, cooking, losing at cricket.",
+     "Each try teaches the family something about themselves.", ["future_city", "lab", "room", "playground"],
+     [("Robot", _ROBOT), ("Inventor Girl", "girl about 11, short black hair, yellow lab coat, big goggles, a wrench in her pocket"),
+      ("Father", "tall father, thin moustache, blue shirt with rolled sleeves, a coffee mug always in hand"),
+      ("Drone Pet", "tiny round drone, four green propellers, two big cartoon eyes, beeps like a puppy")]),
+    ("space", ["space", "adventure"], "kids", "{a} in Space Camp", "Space Adventure",
+     "A small-town kid wins a place at a space camp on the moon and makes friends from every planet.",
+     "Every episode a new planet sends a message only {a} can read.", ["space_station", "planet", "space"],
+     [("Little Boy", _KID), ("Alien Friend", "small round green alien, three eyes, pink antenna, silver boots"),
+      ("Commander", "tall woman, white space suit with an orange stripe, short grey hair, a calm smile"),
+      ("Robo-Dog", "small white robot dog, blue light-up ears, a wagging antenna tail")]),
+    ("space", ["scifi", "mystery"], "grown", "Station {a}", "Sci-Fi Mystery",
+     "The crew of a quiet space station receive signals from a ship that vanished 50 years ago.",
+     "Each signal reveals a little more of the missing crew's last day.", ["space_station", "planet", "lab"],
+     [("Captain", "woman about 40, white space suit with a red stripe, tight black bun, a scar on her chin"),
+      ("Engineer", "broad man, grey overalls, tool belt, bushy red beard, cap worn backwards"),
+      ("Robot", "tall silver robot, one blue eye, long thin arms, scratched chest plate"),
+      ("Rookie", "young man about 22, blue jumpsuit, messy brown hair, a tablet always in his hand")]),
+    ("sea", ["adventure", "comedy"], "kids", "Captain {a} and the Ocean Cleaners", "Sea Adventure",
+     "A small ship's crew of kids and animals clean the sea and find a new treasure every episode.",
+     "Their map changes when the tide comes in.", ["ship_deck", "beach", "underwater", "pirate_cove"],
+     [("Little Girl", _GIRL), ("Turtle", "big green sea turtle, wise eyes, a tiny captain's hat, a barnacle on its shell"),
+      ("Parrot", "bright red and blue parrot, yellow beak, an eye patch it wears for fun"),
+      ("Old Sailor", "round old sailor, white beard, blue striped shirt, red scarf, wooden leg")]),
+    ("sea", ["adventure", "mystery"], "all", "The Pirates of {place} Cove", "Pirate Mystery",
+     "Two cousins inherit a leaky pirate ship and a riddle that leads from island to island.",
+     "Every island answers one riddle and asks a new one.", ["pirate_cove", "ship_deck", "beach", "cave"],
+     [("Older Cousin", "girl about 12, red bandana, white shirt, brown vest, a compass on a string"),
+      ("Younger Cousin", "boy about 9, round glasses, oversized pirate hat, striped shorts"),
+      ("Monkey", "small brown monkey, gold earring, tiny blue vest, always holding a banana"),
+      ("Rival Pirate", "tall thin pirate, curly black moustache, purple coat, a hook made of a spoon")]),
+    ("sky_fantasy", ["fantasy", "adventure"], "all", "{a} of the Sky Islands", "Fantasy Adventure",
+     "A young pilot races between floating islands to find their missing mentor.",
+     "Every island holds one piece of a broken map.", ["sky_world", "castle_town", "waterfall", "cave"],
+     [("Young Pilot", "teenage boy, orange flight jacket, brass goggles, brown boots, a scarf that flies behind him"),
+      ("Fox Spirit", "small white fox spirit, blue flame tail, golden eyes, floats a little above the ground"),
+      ("Cloud Queen", "tall woman, flowing white and silver gown, crown of clouds, calm voice"),
+      ("Mechanic", "short stocky girl, green overalls, grease on her nose, a giant wrench")]),
+    ("ancient_india", ["mythology", "history"], "all", "Secrets of {place}", "Ancient India Adventure",
+     "Each episode uncovers one forgotten story from an ancient temple, fort or ghat.",
+     "Every episode ends on an unanswered question for the next.", ["temple", "palace", "ghat", "ruins"],
+     [("Narrator", "middle-aged man, brown jacket, round glasses, a leather satchel full of maps"),
+      ("Historian", "woman about 35, green saree, notebook and pencil, short curly hair"),
+      ("Little Boy", _KID), ("Temple Elephant", "gentle grey elephant, painted forehead, golden bells on its anklets")]),
+    ("ancient_india", ["adventure", "fable"], "kids", "{a} and the Talking Statue", "Time-Travel Comedy",
+     "A school trip to an old fort wakes a stone statue who wants to see the modern world.",
+     "Every episode the statue learns one modern thing and teaches one old one.", ["palace", "bazaar", "haveli", "city_street"],
+     [("Little Girl", _GIRL), ("Statue", "tall grey stone guard statue, curled moustache, stone turban, a spear"),
+      ("Teacher", "thin teacher, white kurta, spectacles on a chain, a whistle around his neck"), ("Puppy", _DOG)]),
+    ("castle", ["fantasy", "comedy"], "kids", "The Littlest Knight", "Castle Comedy",
+     "The smallest knight in the kingdom solves big problems with brains instead of a sword.",
+     "A friendly dragon keeps leaving clues on the castle walls.", ["castle", "castle_town", "forest_green", "cave"],
+     [("Little Knight", "small girl about 8, shiny silver armour too big for her, red plume, wooden sword"),
+      ("Dragon", "chubby green dragon, tiny wings, orange belly, sneezes sparkles"),
+      ("King", "round jolly king, curly white beard, red robe with fur trim, crown always crooked"),
+      ("Wizard", "tall thin wizard, blue starry robe, long grey beard, glasses on the tip of his nose")]),
+    ("school", ["school", "comedy"], "kids", "Class 4B", "School Comedy",
+     "One classroom, five best friends and a new problem every school day.",
+     "The class pet hamster seems to know every secret.", ["school", "playground", "library", "stage"],
+     [("Class Monitor", "girl about 9, neat two braids, blue school uniform, a badge, a clipboard"),
+      ("Joker", "boy about 9, untidy hair, uniform shirt untucked, one sock up one down"),
+      ("Teacher", "young teacher, yellow saree, big round earrings, chalk on her fingers"),
+      ("Hamster", "tiny golden hamster, chubby cheeks, a tiny red bow")]),
+    ("school", ["mystery", "school"], "kids", "Mystery at {place} School", "School Detective",
+     "Two young detectives crack small mysteries at school: the missing trophy, the midnight bell.",
+     "Each solved case leaves a note signed by 'The Owl'.", ["school", "library", "lab", "playground"],
+     [("Detective Girl", "girl about 10, short hair, round glasses, brown detective cap, a magnifying glass"),
+      ("Detective Boy", "tall boy about 10, green hoodie, notebook in his pocket, braces on his teeth"),
+      ("Watchman", "old watchman, grey moustache, khaki uniform, a big bunch of keys"),
+      ("Principal", "tall principal, grey suit, thick eyebrows, a very loud whistle")]),
+    ("city", ["mystery", "comedy"], "kids", "Mystery at the Mall", "City Mystery",
+     "Every weekend at the big mall, the kids find a new little mystery between the shops.",
+     "The mall's lost-and-found box always holds the next clue.", ["mall", "market", "cafe", "city_street"],
+     [("Little Girl", _GIRL), ("Little Boy", _KID),
+      ("Security Guard", "big friendly guard, blue uniform, walkie-talkie, a moustache like a broom"),
+      ("Shopkeeper", "small old lady, pink cardigan, cat-eye glasses, sells toys and secrets")]),
+    ("city", ["drama", "comedy"], "grown", "The {place} Diaries", "Family Drama",
+     "Three siblings return to their grandmother's city flat and find letters she never sent.",
+     "Every episode opens one new letter.", ["room", "city_street", "rooftop", "cafe"],
+     [("Older Sister", "young woman about 30, yellow kurta, short hair, a camera around her neck"),
+      ("Brother", "young man about 27, blue shirt, beard, always on his phone"),
+      ("Grandma", _GRANNY), ("Neighbour", "old man, white vest, towel on his shoulder, a radio always playing")]),
+    ("city", ["news", "facts"], "kids", "Chhotu News", "Kids News",
+     "A kid reporter and a robot camera explain one real event a week in simple words.",
+     "Viewers' questions decide the next story.", ["city_street", "school", "stadium", "lab"],
+     [("Kid Reporter", "girl about 11, red jacket, microphone, a press card on a blue string"),
+      ("Robot Camera", "small floating robot with a big camera lens for a face, blinking red light"),
+      ("Expert Uncle", "kind uncle, grey sweater vest, glasses, explains things with his hands"),
+      ("Little Brother", "boy about 6, superhero cape, always asks 'but why?'")]),
+    ("home", ["comedy", "festival"], "all", "The {a} Family Festival", "Festival Comedy",
+     "Every festival the big joint family plans the perfect celebration, and every time something goes funny.",
+     "Grandma's secret recipe is never quite revealed.", ["haveli", "kitchen", "mela", "bazaar"],
+     [("Grandma", _GRANNY), ("Father", "round father, white kurta, big moustache, laughs loudly"),
+      ("Little Girl", _GIRL), ("Cat", "fat orange cat, white paws, always sleeping on the best cushion")]),
+    ("home", ["bedtime", "fable"], "kids", "Goodnight, {a}", "Bedtime Stories",
+     "Every night a child and a sleepy moon tell a gentle story about something seen that day.",
+     "The moon always keeps one small secret until tomorrow.", ["bedroom", "garden", "lake"],
+     [("Little Girl", _GIRL), ("Moon", "round smiling moon, soft yellow glow, sleepy half-closed eyes, a nightcap"),
+      ("Teddy", "small brown teddy bear, one button eye, blue patch on its knee"),
+      ("Owl", "tiny grey owl, big golden eyes, a striped scarf")]),
+    ("sports", ["sports", "comedy"], "all", "Gully Cricket Stars", "Sports Comedy",
+     "A street cricket team of misfits dreams of the big city tournament.",
+     "Every match they win, their rival team gets a new trick.", ["stadium", "playground", "city_street", "field"],
+     [("Captain", "boy about 11, white cricket shirt, number 7, red sweatband, a taped-up bat"),
+      ("Spinner", "small girl about 10, pigtails, oversized cap, spins the ball like magic"),
+      ("Coach", "old retired cricketer, white beard, blazer, a stopwatch and a strict whistle"),
+      ("Dog", "scruffy white dog, black patch over one eye, fields better than anyone")]),
+    ("sports", ["sports", "drama"], "grown", "The Final Over", "Sports Drama",
+     "A small-town team fights its way through a national tournament, one match per episode.",
+     "Every match costs them something: a player, a secret, a friendship.", ["stadium", "field", "room", "bus_interior"],
+     [("Captain", "young man about 24, team jersey number 10, sharp jaw, a knee brace"),
+      ("Fast Bowler", "tall young woman, braid, team cap, intense eyes"),
+      ("Coach", "grey-haired coach, tracksuit, clipboard, a scar on his forearm"),
+      ("Rival", "smug young man, gold chain, rival team's black jersey")]),
+    ("spooky", ["spooky", "mystery"], "kids", "The Friendly Ghosts of {place}", "Spooky Comedy",
+     "A brave kid moves into an old house and finds three ghosts who are more scared than scary.",
+     "Every episode one ghost remembers something about the house's lost treasure.", ["haunted_house", "graveyard", "garden", "room"],
+     [("Little Boy", _KID), ("Ghost Lady", "tall see-through ghost lady, old-fashioned blue dress, a pearl necklace"),
+      ("Ghost Cat", "small see-through grey cat, glowing green eyes"),
+      ("Neighbour Girl", "girl about 9, black hoodie, torch in hand, not scared of anything")]),
+    ("spooky", ["horror"], "grown", "The Last House in {place}", "Haunted Village Horror",
+     "A family moves into an empty house at the edge of a village that nobody will talk about.",
+     "Every night the clock stops at 3:13 and something new is out of place.", ["haunted_house", "village", "graveyard", "forest_autumn"],
+     [("Young Woman", "young woman about 28, grey sweater, dark hair in a loose bun, tired eyes"),
+      ("Old Man", "thin old man, white beard, brown shawl, round glasses, a lantern"),
+      ("Child", "girl about 7, white frock, holds an old doll"),
+      ("Ghost", "pale see-through figure, long white cloth, face never quite seen")]),
+    ("spooky", ["horror", "mystery"], "grown", "Night Shift at {place} Station", "Supernatural Mystery",
+     "A night guard at a lonely railway station keeps meeting passengers who don't exist.",
+     "The logbook writes one new line by itself every episode.", ["station", "train_interior", "graveyard", "village"],
+     [("Night Guard", "middle-aged man, dark blue uniform, cap, a torch and a thermos"),
+      ("Ghost Child", "pale ghost child, white dress, wet hair"),
+      ("Tea Seller", "old tea seller, brown sweater, a kettle that is always hot"),
+      ("Station Master", "stiff man, black coat, pocket watch, never smiles")]),
+    ("travel", ["travel", "adventure"], "all", "Road Trip with {a}", "Travel Adventure",
+     "A family and their old van travel to a new place every episode: mountains, deserts, snow.",
+     "Grandpa's old diary says where to go next.", ["highway", "mountain", "desert", "snow"],
+     [("Little Girl", _GIRL), ("Father", "tall father, round glasses, checked shirt, a map that never folds right"),
+      ("Grandpa", "small old man, white beard, woollen cap, the diary in his pocket"), ("Puppy", _DOG)]),
+    ("travel", ["facts", "travel"], "kids", "How Things Work with {a}", "Science Explainer",
+     "A curious host and a robot sidekick explain one everyday thing per episode, on location.",
+     "Viewers' questions decide the next episode.", ["lab", "station", "airport", "farm"],
+     [("Host", "young woman, blue shirt, sneakers, a pencil behind her ear"), ("Robot", _ROBOT),
+      ("Little Boy", _KID), ("Professor", "old professor, wild white hair, white coat, many pens in his pocket")]),
+    ("village_jungle", ["fable"], "kids", "Panchatantra Pals", "Animal Fables",
+     "Clever animals of the jungle teach one short moral each episode.",
+     "The wise old tortoise always knows the ending before it happens.", ["jungle", "river", "forest_green", "lake"],
+     [("Monkey", "cheeky brown monkey, long tail, red cap, always holding a fruit"),
+      ("Crocodile", "big green crocodile, toothy grin, tiny blue necktie"),
+      ("Tortoise", "old wise tortoise, wrinkled face, round spectacles, a walking stick"),
+      ("Rabbit", "small white rabbit, big feet, very fast, an orange scarf")]),
+    ("future", ["sports", "scifi"], "all", "Cricket League 2050", "Future Sports",
+     "Human and robot players share one team in the first mixed cricket league of the future.",
+     "Every match a new robot rule changes the game.", ["stadium", "future_city", "lab"],
+     [("Captain", "girl about 14, silver team jersey, holographic armband, determined eyes"),
+      ("Robot Batter", "tall blue robot, cricket helmet, arms that click into a bat"),
+      ("Coach", "old coach, white beard, old-style blazer, refuses to trust robots"),
+      ("Rival", "smug boy about 14, red jersey, gold shoes")]),
+    ("ancient_india", ["scifi", "adventure"], "all", "The Time-Travel Tiffin Box", "Time Travel Comedy",
+     "A lunch box that sends whoever opens it to a different century, right at lunchtime.",
+     "They must always get back before the bell rings.", ["palace", "temple", "future_city", "school"],
+     [("Little Boy", _KID), ("Little Girl", _GIRL),
+      ("Emperor", "round jolly emperor, pearl necklace, orange turban, loves school lunch"),
+      ("Robot From 3000", "small gold robot, big head, short legs, speaks in old-fashioned words")]),
+]
+# (keep the old name for anything that still reads it)
+IDEAS = {"Kids & Family": BUILTIN}
 PLACES = {"IN": ["Rampur", "Shivgarh", "Neelpur", "Chandanvan"], "US": ["Maple Hollow", "Cedar Falls", "Ridgewood"],
           "JP": ["Kirigaoka", "Hoshimura", "Aonuma"], "GB": ["Ashbury", "Mistle Down", "Wrenford"]}
+_GROWN = {"adults", "teens"}
 
 
-def _builtin(fmt: dict, market: str, lang: str, count: int) -> list:
-    ideas = list(IDEAS.get(fmt["category"]) or IDEAS["Kids & Family"])
-    random.shuffle(ideas)
+def _builtin(fmt: dict, market: str, lang: str, count: int, rec: dict | None = None, seen: list | None = None) -> list:
+    """Built-in ideas for the recipe (or the format's own recipe): the best fits first, each from a different world,
+    worlds not shown yet first, a random pick among equals."""
+    r = rec or recipes.from_format(fmt["id"])
+    grown = r["audience"] in _GROWN
+    worlds_ok = None if "mixed" in r["worlds"] else set(r["worlds"])
+    seen = set(seen or [])
+
+    def score(idea):
+        world, genres, who = idea[0], idea[1], idea[2]
+        if (who == "grown" and r["audience"] in ("toddlers", "kids")) or (who == "kids" and grown):
+            return -1
+        return (3 if r["genre"] in genres else 0) + (4 if worlds_ok and world in worlds_ok else 0) \
+            + (3.5 if world not in seen else 0) + random.random()   # More ideas: new worlds first
+
+    ranked = sorted((i for i in BUILTIN if score(i) >= 0), key=score, reverse=True)
     names = list(NAMES.get(market, NAMES["US"]))
-    out = []
-    for i in range(count):
-        title, genre, logline, hook, cast = ideas[i % len(ideas)]
-        random.shuffle(names)
-        a, b = names[0], names[1]
+    one_world = bool(worlds_ok) and len(worlds_ok) == 1
+    out, used = [], set()
+    for idea in ranked + [i for i in BUILTIN if i not in ranked]:
+        world, _g, _w, title, genre, logline, hook, places, cast = idea
+        if not one_world and world in used and len(used) < len(recipes.WORLDS) - 1:
+            continue
+        named = _names_for(cast, market)
+        a, b = named[0], named[1]
         place = random.choice(PLACES.get(market, PLACES["US"]))
-        seed = [{"name": names[j], "species": sp, "visual_anchor": look, "personality": ""}
+        seed = [{"name": named[j], "species": sp, "visual_anchor": look, "personality": ""}
                 for j, (sp, look) in enumerate(cast)]
         out.append({
-            "title": title.format(a=a, b=b, place=place), "genre": genre, "category": fmt["name"],
-            "target_audience": fmt["audience"], "logline": logline, "hook": hook,
+            "title": title.format(a=a, b=b, place=place), "genre": genre, "category": recipes.label("worlds", world),
+            "target_audience": recipes.AUDIENCES[r["audience"]][2], "logline": logline.format(a=a, b=b, place=place),
+            "hook": hook.format(a=a, b=b, place=place),
             "visual_style": fmt["visual"]["style"], "default_language": lang, "format": fmt["id"],
-            "character_seed": seed,
+            "character_seed": seed, "world": world, "places": list(places),
+            # its recipe: the user's, with the idea's world and (when the user's genre is not one it fits) its genre
+            "recipe": recipes.clean({**r, "worlds": [world],
+                                     "genre": r["genre"] if r["genre"] in _g else next((g for g in _g if g in recipes.GENRES), r["genre"])}, r),
         })
-        if i + 1 >= len(ideas):   # every idea used once: stop rather than repeat with other names
+        used.add(world)
+        if len(out) >= count:
             break
     return out
 
@@ -312,6 +600,9 @@ def _characters_from_ai(series, fmt, lang, cast, hint, episode, count) -> list:
 
 SERIES: {series.get('title', '')}. Genre: {series.get('genre', '')}.
 FORMAT: {fmt['name']} ({fmt['category']}): {fmt['description']} Audience: {fmt['audience']}. Tone: {fmt['story']['tone']}
+{recipes.brief(recipes.of_series(series))}
+(Design characters for this audience: rounder, cuter and bigger-eyed for toddlers and young kids; taller and more
+grown-up for teens and grown-ups.)
 LANGUAGE OF THE SHOW: {lang}
 CHARACTERS ALREADY IN THE SHOW (do not repeat their names, species or looks):
 {have}
@@ -533,7 +824,9 @@ BRIEF_SCHEMA = {"type": "OBJECT", "properties": {
     "characters": {"type": "ARRAY", "items": {"type": "OBJECT", "properties": {
         "name": {"type": "STRING"}, "species": {"type": "STRING"}, "visual_anchor": {"type": "STRING"},
         "personality": {"type": "STRING"}}, "required": ["name", "species", "visual_anchor", "personality"]}},
-    "first_episode": {"type": "OBJECT", "properties": {"title": {"type": "STRING"}, "premise": {"type": "STRING"}}}},
+    "first_episode": {"type": "OBJECT", "properties": {"title": {"type": "STRING"}, "premise": {"type": "STRING"}}},
+    "recipe": {"type": "OBJECT", "properties": {"genre": {"type": "STRING"}, "worlds": {"type": "ARRAY", "items": {"type": "STRING"}},
+               "flavour": {"type": "STRING"}, "audience": {"type": "STRING"}, "look": {"type": "STRING"}, "telling": {"type": "STRING"}}}},
     "required": ["format", "title", "genre", "language", "visual_style", "characters", "first_episode"]}
 
 
@@ -564,6 +857,13 @@ Fields:
   English, 8-16 words, colours tied to clothes or kit ("young man, blue India cricket kit, white helmet, holding a
   bat"); the 3D character is built from these words. personality = one line in their language.
 - first_episode: title and premise: Episode 1's story, as complete as their idea gives it, in their language.
+- recipe: the show's recipe read from their idea, one id each (worlds: 1-4 ids, or ["mixed"] if it travels everywhere):
+  genre: {", ".join(recipes.GENRES)}
+  worlds: {", ".join(recipes.WORLDS)}
+  flavour: {", ".join(recipes.FLAVOURS)}
+  audience: {", ".join(recipes.AUDIENCES)}
+  look: {", ".join(recipes.LOOKS)}
+  telling: {", ".join(recipes.TELLINGS)}
 Market: {MARKETS.get(market, market)}.
 """
     last = None
@@ -587,7 +887,10 @@ Market: {MARKETS.get(market, market)}.
                     "language": lang, "visual_style": str(r.get("visual_style") or formats.get(fid)["visual"]["style"]).strip()[:300],
                     "logline": str(r.get("logline") or "").strip()[:300], "characters": chars[:12],
                     "first_episode": {"title": str(ep.get("title") or "").strip()[:100],
-                                      "premise": str(ep.get("premise") or "").strip()[:6000]}}
+                                      "premise": str(ep.get("premise") or "").strip()[:6000]},
+                    # the recipe the idea reads as (made to fit; what the AI left out comes from the format)
+                    "recipe": recipes.clean(r.get("recipe") if isinstance(r.get("recipe"), dict) else None,
+                                            recipes.from_format(fid))}
         except Exception as e:  # noqa: BLE001
             last = e
             log.warning("series from brief with %s failed: %s", m, e)
@@ -626,6 +929,9 @@ def suggest_locations(series: dict, hint: str = "", count: int = 3, lang_overrid
     if ai.ready():
         prompt = f"""You design 3D recurring locations (sets) for the animated series "{series.get('title', '')}" ({fmt['name']}, {fmt['category']}).
 Language: {lang}. Existing locations (do not repeat): {', '.join(have) or 'none'}.
+{recipes.brief(recipes.of_series(series))}
+Series idea: {str(series.get('brief') or '')[:600] or '-'}
+Recent episodes: {'; '.join(f"{e.get('title', '')}: {str(e.get('summary', ''))[:120]}" for e in (series.get('episodes') or [])[-3:]) or 'none yet'}
 User description / request: {hint[:400] or 'suggest fitting places for this series'}
 
 TASK: Return {count} distinct location ideas.

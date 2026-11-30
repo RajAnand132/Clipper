@@ -45,7 +45,7 @@ LEXICON = [
     ("ball", r"balls?|gend|गेंद|फुटबॉल|football", "prop", "drop"),
     ("cake", r"cake|birthday|केक|जन्मदिन", "prop", "pop"),
     ("gift", r"gifts?|present|tohfa|uphaar|तोहफ़ा|तोहफा|उपहार|गिफ्ट", "prop", "drop"),
-    ("box", r"box|boxes|dibba|sandook|डिब्बा|डब्बा|संदूक", "prop", "drop"),
+    ("box", r"box|boxes|dibba|sandook|baksa|डिब्बा|डिब्बे|डब्बा|संदूक|बक्सा|बक्से|बक्सों", "prop", "drop"),
     ("treasure", r"treasure|khazana|khajana|ख़ज़ाना|खज़ाना|खजाना", "prop", "pop"),
     ("book", r"books?|kitab|kitaab|किताब|किताबें|पुस्तक", "prop", "drop"),
     # things to sit on ("sits on the bench"): the character sits on it, not beside it (director.SEAT_THINGS)
@@ -57,6 +57,11 @@ LEXICON = [
     ("charpai", r"charpai|charpoy|khaat|khat|खाट|चारपाई", "prop", "set"),
     ("pot", r"pots?|cooking-?pot|pateela|patila|handi|haandi|kadhai|पतीला|पतीले|हांडी|हंडिया|कड़ाही|कढ़ाई|भगोना", "prop", "pop"),
     ("bat", r"bat|bats|cricket-?bat|balla|बल्ला|बल्ले|बैट", "prop", "pop"),
+    # things that hold other things ("आम टोकरी में", "the key on the table": CONTAINERS below)
+    ("basket", r"baskets?|tokri|tokra|dalia|टोकरी|टोकरियाँ|टोकरा|डलिया", "prop", "pop"),
+    ("table", r"tables?|mez|mez|मेज़|मेज|टेबल|टेबिल", "prop", "set"),
+    ("plate", r"plates?|thali|thaali|थाली|प्लेट|तश्तरी", "prop", "pop"),
+    ("bag", r"bags?|jhola|thaila|थैला|थैले|झोला|झोले|बैग|बस्ता", "prop", "pop"),
     ("letter", r"letter|chitthi|khat|चिट्ठी|चिठ्ठी|पत्र", "prop", "drop"),
     ("map", r"map|naksha|नक्शा|नक़्शा", "prop", "pop"),
     ("key", r"keys?|chabi|chaabi|चाबी|चाभी", "prop", "drop"),
@@ -216,6 +221,33 @@ EVENT_WORDS = [
 ]
 
 
+# things that hold other things: "in" (the thing sits down inside, its top showing) or "on" (it rests on top)
+CONTAINERS = {"basket": "in", "box": "in", "pot": "in", "bag": "in", "treasure": "in",
+              "table": "on", "plate": "on", "bench": "on", "chair": "on", "stool": "on", "sofa": "on",
+              "charpai": "on", "log": "on"}
+_IN_AFTER = {"में", "मे", "पर", "अंदर", "भीतर", "ऊपर", "मैं"}
+_IN_BEFORE = {"in", "inside", "into", "on", "onto", "upon"}
+_ARTICLES = {"the", "a", "an", "my", "his", "her", "our", "their", "your", "this", "that", "its", "big", "small", "old"}
+
+
+def container_in(text: str, name: str) -> str:
+    """The container a thing is in or on, from its line ("आम टोकरी में हैं", "the key is on the table"), else ""."""
+    toks = [_key(w) for w in str(text or "").split()]
+    for i, w in enumerate(toks):
+        m = _match(w) if w else None
+        if not m or m[0] == name or m[0] not in CONTAINERS:
+            continue
+        nxt = toks[i + 1] if i + 1 < len(toks) else ""
+        if nxt in _IN_AFTER or (nxt in ("के", "की") and i + 2 < len(toks) and toks[i + 2] in _IN_AFTER):
+            return m[0]
+        j = i - 1
+        while j >= 0 and toks[j] in _ARTICLES:
+            j -= 1
+        if j >= 0 and toks[j] in _IN_BEFORE:
+            return m[0]
+    return ""
+
+
 def placement(text: str) -> str:
     """Where a thing is, from its line: "tree" (hanging on a tree), "hand" (held), "ground", or ""."""
     for name, rx in PLACE_WORDS:
@@ -265,9 +297,12 @@ def _match_extra(word: str, extra: list | None):
 def thing_named(text: str, extra: list | None = None):
     """The lexicon entry a free-form "show" thing points to ("a red car" → car), or None."""
     toks = [_key(w) for w in str(text).split()]
-    m = _match_extra(" ".join(toks), extra)   # a whole name first ("treasure map"), then word by word
-    if m:
-        return m
+    # a whole name first ("treasure map", also inside "a shiny magic lamp"), longest first, then word by word
+    for n in range(len(toks), 1, -1):
+        for i in range(len(toks) - n + 1):
+            m = _match_extra(" ".join(toks[i:i + n]), extra)
+            if m:
+                return m
     for i, w in enumerate(toks):
         m = _match(w) or _match_extra(w, extra)
         if m:
@@ -322,6 +357,9 @@ def find_cues(lines: list[dict], spans: list, words: list[dict], scene_end: floa
             pl = placement(text)
             if pl:
                 cue["place"] = pl
+            box = container_in(text, name) if name not in CONTAINERS or CONTAINERS.get(name) == "in" else ""
+            if box and not bubble:   # in a basket, on the table: it sits in or on that thing (director.py)
+                cue["in"] = box
             ev = [e for e in events_in(lw) if e["t"] >= t - 0.05 or e["do"] in ("sway", "glow")]
             if ev:
                 cue["events"] = ev

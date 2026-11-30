@@ -1,7 +1,8 @@
 # Engineering Plan 15 — Ideas of Every Kind (not only jungle stories)
 
 > **Plan ID**: `PLAN-15`
-> **Status**: **Proposed**, to be built **after plan 14 Stages 3–7** (agreed 29 November), together with plan 16
+> **Status**: **Built (30 November 2026, roadmap Step 5)**, together with plan 16. See section 7 for what was built
+> and what was decided differently.
 > **Roadmap**: Step 5 (with plan 16) (see [00_ROADMAP.md](00_ROADMAP.md)).
 > **Builds on**: series ideas (`studio/concepts.py`), episode pitches (`studio/storyteller.py`), the formats
 > (`studio/formats.py`), the 57 places the 3D studio can build (plans 12 and 14)
@@ -158,7 +159,24 @@ To eliminate generic "let's find out!" filler dialogue and make specialized seri
 
 ## 7. Audit vs. Codebase Reality
 
-- **Status**: **Proposed** (`0%` built in `studio/concepts.py` / `storyteller.py`; Sections I & J added for contextual multi-episode series arcs and genre-deep dialogue/scripting).
+- **Status**: **Built** (30 November 2026). Owner's decisions taken as recommended: default World "Any" (the recipe's
+  **Mixed**), current affairs from the AI's own knowledge (no live search), the three new formats added, topics kept
+  out: politics, wars, crime, tragedies, disasters with victims, religion-sensitive topics, brands and real people by name.
+
+| Part | Built as |
+| :--- | :--- |
+| A. Worlds and the variety rule | `concepts.suggest`: 13 worlds (`recipes.WORLDS`), no two ideas from one world, at most one jungle/village; a batch that breaks it is asked once more; repeats and repeated titles dropped |
+| B. Places per idea | every idea has `world` and `places` (set kits only); **Use This Blueprint** puts them in the Location Vault |
+| C. World / Theme choice | the recipe's **World** row in New 3D Series (plan 16); ideas follow it |
+| D. Pitches that travel | `storyteller.pitch_angles`: the format's/genre's angle, a rotating broad one, and always `journey_to_a_new_place` (outside the show's world and places it has been); `places` per pitch; the first pitch pays off the last hook |
+| E. Built-in ideas | 30 (`concepts.BUILTIN`), every world, each with places and a cast of four, chosen by the recipe; "More ideas" brings unseen worlds |
+| F. Current affairs | `recipes.CURRENT_AFFAIRS_RULE` in every idea prompt and in Kids News shows; no live search (decision 2) |
+| G. New formats | AI & Tech Stories, Kids News Recap, Future City Cartoon; example topics for all 25 formats |
+| I. No repeats, full context | the owner's other shows are given to the idea writer; place suggestions get the recipe, the show's idea and recent episodes; character suggestions get the recipe |
+| J. Deep genre writing, continuity | genre rules (detective, sports, sci-fi, drama) and grown-up dialogue rules in `recipes.brief`; scripts return `story_threads` (open threads, rivalries, standings), kept per episode and given to the next pitches and scripts (no extra AI call) |
+| H. Tests | `tests/test_recipes.py` |
+
+Not built: scene-prompt suggestions given the neighbouring scenes (part of I); a live news search (decision 2).
 
 ## Local Enhancement Scope (Full Animated Series)
 

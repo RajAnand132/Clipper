@@ -1,7 +1,8 @@
 # Engineering Plan 16 — Show Recipes: one clear way to make a show
 
 > **Plan ID**: `PLAN-16`
-> **Status**: **Proposed**, to be built **after plan 14 Stages 3–7** (agreed 29 November), together with plan 15
+> **Status**: **Built (30 November 2026, roadmap Step 5)**, together with plan 15. See section 10 for what was built
+> and what was decided differently.
 > **Roadmap**: Step 5 (with plan 15) (see [00_ROADMAP.md](00_ROADMAP.md)).
 > **Works with**: plan 15 (ideas of every kind), plan 14 (show what is said)
 > **Modules**: `studio/formats.py` (becomes the recipes), `studio/concepts.py`, `studio/storyteller.py`,
@@ -138,7 +139,20 @@ what make the ideas varied.
 
 ## 10. Audit vs. Codebase Reality
 
-- **Status**: **Proposed** (only the `look` `"real"`/`"toon"` switch exists in `studio/formats.py` and Series UI; full 6-choice Show Recipe consolidation is not yet implemented).
+- **Status**: **Built** (30 November 2026), `studio/recipes.py`.
+
+| Part | Built as |
+| :--- | :--- |
+| 1. The recipe | 6 choices: 21 genres (Kids News, Horror for grown-ups, Drama and Motivation added so every format maps to one), 13 worlds + Mixed, 6 flavours, 6 audiences (Grown-ups added), 9 looks, 3 tellings. `formats.resolve` lays it over the format: story beats and pitch angles (when the genre differs from the format's own), voice mode, scene length, audience words, finish (real/toon), grade, captions, music theme, narrator speed. Pairs that don't fit are greyed out and never kept (`recipes.clean`). Every format is a preset (`FORMAT_RECIPE`); a series without a saved recipe is made exactly as before. |
+| 2. New Show | the 🧪 Show Recipe box in the existing New 3D Series form (chips, greyed pairs, "works best with" looks, 🎲 Surprise me); the format picker fills it; ideas follow it and show their places; Visual Style DNA, aspect and continuity folded into ⚙️ Fine-tune ("for AI pictures only"); the old 3D look picker replaced by the recipe's Look |
+| 3. Series page | **5 tabs kept** (owner's decision, 30 November); the recipe shown under the title; a 🧪 Recipe dialog changes it or switches the show to another format preset (also plan 08's format switcher); 📦 Things dialog (plan 14 Stage 4 leftover) |
+| 4. AI within the recipe | ideas, pitches, scripts, new characters and new places all get `recipes.brief` |
+
+Decided differently or not built: New Show stays one form (not 3 steps) and the idea cards show the cast as names,
+not 3D portraits with voices; the "Paste my idea" shortcut is the existing "Start from your own idea" box; "popular
+style" presets are the format presets. Decision 3 (formats whose look we can't make): renamed honestly
+(Toon Comedy, Anime-style Action, Retro Game Adventure, Clay-style Comedy, Sci-Fi Film, Drama Film, Village Heroes
+Cartoon); everything is made in 3D. Character proportions by audience are asked of the AI designer, not enforced.
 
 ## Local Enhancement Scope (Full Animated Series)
 

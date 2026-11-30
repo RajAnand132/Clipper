@@ -197,7 +197,7 @@ flowchart TD
 
 ## 7. AI Studio Roadmap (3D Animated Series)
 
-Status on 29 November 2026. Each step has its own plan in [`../planning/`](../planning/README.md); what the AI Studio
+Status on 30 November 2026. Each step has its own plan in [`../planning/`](../planning/README.md); what the AI Studio
 does today is in [06_AI_STUDIO.md](06_AI_STUDIO.md).
 
 ```mermaid
@@ -205,8 +205,8 @@ flowchart LR
     S1["Stages 1–5<br/>built"] --> S5b["Stage 5b<br/>Motion Vault<br/>(built)"]
     S5b --> S6["Stage 6<br/>Living scenes"]
     S6 --> S7["Stage 7<br/>What's on screen<br/>+ new episode"]
-    S7 --> P15["Plan 15<br/>Ideas of every kind"]
-    S7 --> P16["Plan 16<br/>Show Recipes"]
+    S7 --> P15["Plan 15<br/>Ideas of every kind<br/>(built)"]
+    S7 --> P16["Plan 16<br/>Show Recipes<br/>(built)"]
 ```
 
 | Step | What it brings | Status |
@@ -217,7 +217,7 @@ flowchart LR
 | **Roadmap Step 2: Better bodies and journeys** | Elbows and knees (the 125 recorded movements rebuilt with them), squash and stretch, journeys down a road to a far place with travelling cameras | **Built** |
 | **Stage 7: The check** (roadmap Step 3) | "What's on screen" per scene (everything mentioned, shown or not, with why) | **Built** (the full test episode made and checked) |
 | **Roadmap Step 4: Faster making and better control** (plans 18, 10, 02, 08) | One video encoder for every step; the next scene's voices made while one is drawn; frames handed on while the next is drawn; ⏹ Stop keeping everything; time left per format, look and height; the 🌙 overnight queue | **Built** |
-| **Plan 15: Ideas of every kind** | Ideas across genres, worlds (futuristic, historical, modern), styles and comedy types | Proposed |
-| **Plan 16: Show Recipes** | One clear way to make a show: 6 choices (genre, world, flavour, audience, look, telling) driving everything | Proposed |
-| **Later** | A page for the Prop Vault; characters named but absent shown in a thought bubble; things in containers; elbows and knees for the characters | Ideas |
+| **Plan 15: Ideas of every kind** (roadmap Step 5) | Ideas from 13 worlds with their places (never two from one world), pitches that travel, the story so far kept between episodes, kid-safe current affairs, 3 new formats | **Built** |
+| **Plan 16: Show Recipes** (roadmap Step 5) | One clear way to make a show: 6 choices (genre, world, flavour, audience, look, telling) driving everything; a Recipe dialog per show | **Built** |
+| **Plan 14 Stage 4 leftovers** (roadmap Step 5) | The 📦 Things page (preview, recolour, redesign); characters named but absent shown in a thought bubble; things in or on containers | **Built** |
 

@@ -103,8 +103,8 @@ in one order, so nothing is scattered.
 | **2. Better bodies and journeys** (built) | Elbows and knees, squash and stretch, roads to the destination with moving cameras |
 | **3. The check** (built) | "What's on screen" per scene (the full test episode made and checked) |
 | **4. Faster making** (built) | One video encoder for every step (Quick Sync here: encodes 1.9× faster), next scene's voices made while one is drawn, ⏹ Stop that keeps everything, time left per kind of episode, the 🌙 overnight queue |
-| **5. Ideas and show recipes** (next — Steps 1–4 complete) | Plans 15 and 16, all 57 sets in the picker, thought bubbles, things in containers |
-| **6. Richer look and sound** | Real skies and textures, real sound effects, character voice effects, the Hindi bubble font |
+| **5. Ideas and show recipes** (built) | The 🧪 Show Recipe (genre, world, flavour, audience, look, telling) that the whole show follows; ideas from many worlds with their places; pitches that travel; the story so far kept between episodes; 3 new formats; all 57 places in the picker; things in baskets and on tables; absent characters in thought bubbles; the 📦 Things page |
+| **6. Richer look and sound** (next — Steps 1–5 complete) | Real skies and textures, real sound effects, character voice effects, the Hindi bubble font |
 | **7. Publishing** | 3–5 shorts per episode, thumbnails, full episodes on YouTube with a playlist |
 | **8. Workbench** | Live 3D preview in Script Review, splitting the biggest files, optional Blender hero episodes |
 
@@ -112,7 +112,7 @@ in one order, so nothing is scattered.
 | **Stage 5b** (built) | **Motion Vault:** any action the script names is learned once and kept: built-in actions first, then learned ones, then 135 recorded movements (Quaternius, CMU), then designed by the AI (automatic, no page); new kinds of places designed once and kept. | [plan 14](../planning/14_SHOW_WHAT_IS_SAID.md), [plan 17](../planning/17_MOTION_VAULT.md) |
 | **Stage 6** | Living scenes: wind, background people and animals, lighting, tails and ears moving. | plan 14 |
 | **Stage 7** | "What's on screen" check per scene, and a full new test episode. | plan 14 |
-| **Then** | Ideas of every kind (genres, worlds, styles) and Show Recipes (one clear way to make a show). | [plan 15](../planning/15_IDEAS_OF_EVERY_KIND.md), [plan 16](../planning/16_SHOW_RECIPES.md) |
+| **Step 5** (built) | Ideas of every kind (genres, worlds, places) and Show Recipes (one clear way to make a show). | [plan 15](../planning/15_IDEAS_OF_EVERY_KIND.md), [plan 16](../planning/16_SHOW_RECIPES.md) |
 
 ---
 

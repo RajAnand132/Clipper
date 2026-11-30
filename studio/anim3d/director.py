@@ -255,7 +255,13 @@ def build_spec(sc: dict, series: dict, fmt: dict, lang: str, spans: list, words:
 
     _keep_on_set(shots, cast)
     # what the narration talks about, on screen at the word (studio/anim3d/story.py, web/studio3d/story.js)
-    story, shots = _story(sc, cast, lines, spans, words, total, shots, emotions, actions, world, act, series, placed)
+    # the show's characters who are not in this scene, in case a line names one (a thought bubble shows them)
+    here_names = {c["name"].lower() for c in cast}
+    absent = [{"id": re.sub(r"\W+", "_", str(c.get("name", "")).lower()).strip("_") or "x", "name": c["name"],
+               "design": toon.design_for(c, fmt)}
+              for c in (series.get("characters") or [])[:12] if c.get("name") and c["name"].lower() not in here_names]
+    story, shots = _story(sc, cast, lines, spans, words, total, shots, emotions, actions, world, act, series, placed,
+                          absent)
     for p in story["props"]:   # what the characters do to things: its moves (in a hand, put down, thrown) and events
         if p["id"] in states:
             p["states"] = states[p["id"]]
@@ -355,7 +361,7 @@ def _keep_on_set(shots: list, cast: list) -> None:
 
 def _story(sc: dict, cast: list, lines: list, spans: list, words: list, total: float, shots: list,
            emotions: list, actions: list, world: dict | None = None, act: dict | None = None,
-           series: dict | None = None, placed: tuple | None = None) -> tuple[dict, list]:
+           series: dict | None = None, placed: tuple | None = None, absent: list | None = None) -> tuple[dict, list]:
     """Props, sky effects, looks and cut-in shots for the things the scene's lines talk about."""
     vault = _props.lexicon(series)   # the series' own things (Prop Vault) are listened for too
     cues = storyfx.find_cues(sc.get("lines", []), spans, words, total, vault)
@@ -399,6 +405,7 @@ def _story(sc: dict, cast: list, lines: list, spans: list, words: list, total: f
                 actions.append({"who": c["id"], "type": "nod", "t0": rt0 + 0.2, "t1": min(rt1, rt0 + 1.2)})
             mentions += 1
             break
+    _absent_named(absent or [], cast, lines, words, total, props, extra, looks)
     script_looks, script_extra = _script_looks(act, cast, lines, total, setup_ids, cues, vault)
     extra += script_extra
     if not cues and not extra:
@@ -461,6 +468,8 @@ def _story(sc: dict, cast: list, lines: list, spans: list, words: list, total: f
             for k2 in ("color", "scale", "events"):
                 if k2 in c:
                     prop_spec[k2] = c[k2]
+            if c.get("in") and how not in ("hand", "hang"):
+                prop_spec["in_thing"] = c["in"]   # put in or on its container below
             prop_spec.update(_props.look_of(series, c["name"]))   # its model, or its shapes (Prop Vault)
             props.append(prop_spec)
             for j in range(1, int(c.get("count") or 1)):   # "तीन केले": the others beside it
@@ -492,7 +501,69 @@ def _story(sc: dict, cast: list, lines: list, spans: list, words: list, total: f
                     emotions.append({"who": o, "t0": t0 + 0.2, "t1": min(total, t0 + 2.2), "emo": "surprised"})
                 if who:
                     actions.append({"who": who, "type": "point", "t0": t0, "t1": min(total, t0 + 1.6)})
+    _into_containers(props, series)
     return {"props": props, "fx": fx, "looks": script_looks + looks_named + looks}, _overlay(shots, extra, total)
+
+
+def _absent_named(absent: list, cast: list, lines: list, words: list, total: float, props: list, extra: list,
+                  looks: list) -> None:
+    """Someone of the show named in a line but not in this scene ("काश राजू यहाँ होता"): a small figure of them in
+    a thought bubble over the one who says it, for a few seconds, and the others look up at it. At most two."""
+    shown = 0
+    for a in absent:
+        if shown >= 2:
+            break
+        sk = _skeleton(a["name"])
+        if len(sk) < 3:
+            continue
+        hit = None
+        for l in lines:
+            for w in words:
+                if l["s"] - 0.05 <= float(w["s"]) <= l["e"] + 0.05 and _skeleton(storyfx._key(w.get("w", ""))) == sk:
+                    hit = (l, float(w["s"]))
+                    break
+            if hit:
+                break
+        if not hit:
+            continue
+        l, tm = hit
+        who = l["who"] or (cast[0]["id"] if cast else None)
+        if not who or tm + 1.0 > total:
+            continue
+        t0, t1 = round(tm, 3), round(min(total, tm + 3.4), 3)
+        pid = f"dream_{a['id']}"
+        props.append({"id": pid, "name": "figure", "how": "bubble", "t0": t0, "t1": t1, "x": 0, "z": 0, "who": who,
+                      "figure": a["design"], "figure_name": a["name"]})
+        extra.append({"kind": "bubble", "t0": max(0.0, t0 - 0.1), "t1": min(t1, t0 + 2.6), "target": who})
+        others = [c["id"] for c in cast if c["id"] != who]
+        if others:
+            looks.append({"t0": t0 + 0.2, "t1": min(t1, t0 + 2.4), "prop": pid, "who": others})
+        shown += 1
+
+
+def _into_containers(props: list, series: dict | None) -> None:
+    """A thing said to be in or on another ("आम टोकरी में", "the key on the table") sits in or on it: on the
+    container already in the scene, else on one that appears with it. A dropped thing falls into it; nothing rolls
+    away out of a basket."""
+    from studio.anim3d import story as _story
+    on_count: dict = {}
+    for p in list(props):
+        want = p.pop("in_thing", None)
+        if not want:
+            continue
+        box = next((q for q in props if q is not p and q.get("name") == want
+                    and q.get("how") not in ("bubble", "far", "hand", "fly", "drive")), None)
+        if box is None:
+            box = {"id": f"{p['id']}_holder", "name": want, "how": "set" if want in SEAT_THINGS or want == "table" else "pop",
+                   "t0": p["t0"], "t1": p["t1"], "x": p["x"], "z": p["z"], "who": p.get("who")}
+            box.update(_props.look_of(series, want))
+            props.insert(props.index(p), box)
+        k = on_count.get(box["id"], 0)
+        on_count[box["id"]] = k + 1
+        p.update(on=box["id"], on_how=_story.CONTAINERS.get(want, "on"), on_k=k, x=box["x"], z=box["z"],
+                 t0=max(p["t0"], box["t0"]), t1=min(p["t1"], box["t1"]) if box["t1"] > p["t0"] else p["t1"])
+        if p.get("how") in ("drive", "fly", "float"):
+            p["how"] = "pop"
 
 
 # ---------------------------------------------------------------- the script's setup and looks (acting.py)

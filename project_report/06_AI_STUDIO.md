@@ -34,8 +34,9 @@ flowchart TD
     I --> J["Finished Episode"]
 ```
 
-1. **Ideas and cast** (`studio/concepts.py`, `studio/formats.py`): series ideas, a cast and blueprints that fit the
-   chosen format, market and language. Up to 6 characters in a scene.
+1. **Recipe, ideas and cast** (`studio/recipes.py`, `studio/concepts.py`, `studio/formats.py`): the show's recipe
+   (section 2b), then series ideas, a cast and blueprints that fit it, the market and the language. Each batch of
+   ideas comes from different worlds, and each idea lists the places it moves through. Up to 6 characters in a scene.
 2. **Script** (`studio/storyteller.py`): written scene by scene by the AI; scenes that come out too short are
    lengthened one by one, in parallel. If the AI fails, the error is shown: no silent template script.
 3. **Acting** (`storyteller.write_acting`, `studio/anim3d/acting.py`): a second AI step per scene writes, for each
@@ -52,6 +53,33 @@ flowchart TD
    mood), ambience, and sound effects chosen from the words and actions; then mixed.
 9. **Finish** (`studio/production.py`): captions, colour grade, joining scenes. A stopped production **resumes** from
    where it stopped; progress and time left are shown (`studio/progress.py`).
+
+### Show Recipes and ideas of every kind (roadmap Step 5)
+
+A show is described by **6 choices** (`studio/recipes.py`); the 25 formats are presets that fill them in.
+
+| Choice | Options | Drives |
+| :--- | :--- | :--- |
+| Genre | 21: Adventure, Comedy, Mystery & Detective, Spooky, Horror (grown-ups), Fantasy, Mythology, Fable, Sci-Fi & Future, Robots & AI, Space, Sports, School Life, Festival, Travel, Bedtime, Facts & Explainer, Kids News, History, Drama, Motivation | story beats, pitch angles, music theme, genre writing rules (detective clues, sports tactics, drama subtext, sci-fi rules) |
+| World (up to 4) | Village & Jungle, Today's City, Futuristic City, Space, Sea & Pirates, Sky & Fantasy, Ancient India, Castle Kingdom, School, Home & Family, Spooky Places, Sports Grounds, Wild Places, or Mixed | the pool of places (set kits) for ideas, pitches and scripts |
+| Flavour | Funny, Heartwarming, Exciting, Spooky, Calm, Inspiring | humour and feeling in the script, music |
+| Audience | Toddlers, Kids, Big Kids, Family, Teens, Grown-ups | words and sentence length, scene length, voice speed |
+| Look | Real Film, Bright Toon, Warm Storybook, Dreamy, Spooky Dark, Noir B&W, Vintage, Sci-Fi Glow, Pop | the 3D finish (real or toon), colour grade, caption style |
+| Telling | Dialogue, Narrated, Narrator + Dialogue | the voice mode |
+
+- `formats.resolve(series)` lays the recipe over the format, so every step follows it. A series without a saved
+  recipe is made exactly as before. Pairs that don't fit (a spooky show for toddlers) are greyed out and never kept.
+- **Ideas** (`concepts.suggest`): no two ideas from one world, at most one jungle or village idea per batch; "More
+  ideas" brings worlds not shown yet; the owner's other shows are not repeated; an AI batch that breaks the rule is
+  asked once more. About 30 built-in ideas (no AI) cover every world, each with its places and a cast of four.
+- **Pitches** (`storyteller.pitch_next_episodes`): the angles rotate per episode, each pitch lists its places, one
+  takes the cast somewhere new, and the first picks up the last ending.
+- **The story so far**: each script also returns `story_threads` (open threads, rivalries, standings); the next
+  pitches and scripts are given them.
+- **Kids News** and current affairs: no politics, wars, crime, tragedies, religion-sensitive topics, brands or real
+  people by name.
+- **Formats**: three new ones (AI & Tech Stories, Kids News Recap, Future City Cartoon); names that promised a 2D,
+  pixel, clay or photo look were renamed (everything is made in 3D); every format has example topics.
 
 ### Faster making and control (roadmap Step 4)
 - **One video encoder** (`studio/media.py`): found once (Intel Quick Sync, NVIDIA, AMD, else the processor) and used
@@ -133,6 +161,17 @@ A thing named in a script is found in this order:
 Things can hang on a tree, sit on the ground, be in a hand, float on water, drop, pop, fly, drive in, or stand far
 away; they can sway, fall, fly off, glow, break, open. Colour, number and size words are understood ("three pink
 bananas"), in Hindi and English.
+
+**In or on another thing** (Step 5): "सेब टोकरी में", "the key is on the table", "a ball in my bag": the thing sits
+in the basket, box, pot or bag, or rests on the table, plate, bench, chair, stool, sofa, charpai or log; the
+container comes with it if the scene has none (`story.container_in`, `director._into_containers`).
+
+**Someone named who is not in the scene** ("I wish Raju was here"): a small figure of them in a thought bubble over
+the speaker; the others look up at it (`director._absent_named`).
+
+**The Things page** (📦 Things on the show page): the show's own things with a 3D preview each; change any of a
+thing's colours, redesign it with a wish ("make it bigger, with a red lid"), add or delete one
+(`/api/series/{id}/things`). A thing with a two-word name ("magic lamp") is now found by its whole name.
 
 ---
 
@@ -274,6 +313,7 @@ so a slow computer only renders slower; it never drops frames.
 | `tests/test_production.py`, `tests/test_progress.py` | Making an episode, resuming, progress, time left, Stop |
 | `tests/test_queue.py` | The overnight queue: numbers, one at a time, failures, Stop, disk space, restart |
 | `tests/test_speed.py` | The video encoder choice and fallback, voices made ahead |
+| `tests/test_recipes.py` | Show Recipes, ideas from many worlds, pitches that travel, the story so far, containers, thought bubbles, the Things page |
 
 Run one with `.\.venv\Scripts\python tests\test_story.py` (each prints `ALL PASS`).
 
@@ -288,5 +328,5 @@ Run one with `.\.venv\Scripts\python tests\test_story.py` (each prints `ALL PASS
 | 14, Stage 6 (roadmap Step 1) | Living scenes: wind, background people and animals, light, eyes, tails and ears | **Built** |
 | 14, Stage 7 (roadmap Step 3) | "What's on screen" check per scene | **Built** (the full test episode made and checked) |
 | Roadmap Step 4 ([18](../planning/18_LOCAL_PERFORMANCE_UX_AND_PIPELINE_OPTIMIZATION.md) Phases 1, 2, 5; [10](../planning/10_PRODUCTION_PROGRESS.md)) | One encoder, voices ahead, frame pipe, Stop, time left per kind, overnight queue | **Built** |
-| [15 — Ideas of every kind](../planning/15_IDEAS_OF_EVERY_KIND.md) | Genres, worlds, styles, comedy types for ideas | Proposed |
-| [16 — Show Recipes](../planning/16_SHOW_RECIPES.md) | One clear way to make a show: a recipe of 6 choices | Proposed |
+| [15 — Ideas of every kind](../planning/15_IDEAS_OF_EVERY_KIND.md) (roadmap Step 5) | Ideas from many worlds with places, pitches that travel, the story so far, three new formats | **Built** |
+| [16 — Show Recipes](../planning/16_SHOW_RECIPES.md) (roadmap Step 5) | One clear way to make a show: a recipe of 6 choices, in New Show and a Recipe dialog | **Built** (the 5 tabs kept, by choice) |

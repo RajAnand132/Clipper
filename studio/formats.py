@@ -79,7 +79,7 @@ def _f(id, name, emoji, category, dimension, description, *, style, negative="",
 
 FORMATS: dict[str, dict] = {f["id"]: f for f in [
     # ------------------------------------------------------------------ kids & family animation
-    _f("chhota_bheem", "Chhota Bheem (Dholakpur 2D/3D Cartoon)", "🥋", "Kids & Family", "2d",
+    _f("chhota_bheem", "Village Heroes Cartoon (Dholakpur style)", "🥋", "Kids & Family", "2d",
        "Vibrant Indian 2D/3D cartoon adventures in Dholakpur with Chhota Bheem, Chutki, Raju, Jaggu, and Kalia. High-energy comedy, teamwork, and heroic fun.",
        style="vibrant 2D/3D Indian cartoon animation style, Chhota Bheem aesthetic, bold clean outlines, cel shading, colorful Dholakpur village, bright primary colors, TV animation film still",
        negative="photorealistic, real human photo, gloomy, dark, text, watermark, blurry",
@@ -104,15 +104,17 @@ FORMATS: dict[str, dict] = {f["id"]: f for f in [
        grade=_G_CINE, music="wonder", caption="b-clean", narration="mixed",
        tone="Heartfelt, emotional, humour with heart, a clear character want and a change by the end.",
        structure=["Ordinary world", "Inciting incident", "The journey", "Lowest point", "Brave choice", "Heartfelt ending"],
-       pitch_types=["heartwarming", "adventure", "new_character"], scene_sec=45),
-    _f("cartoon_2d", "2D Cartoon", "✏️", "Kids & Family", "2d",
+       pitch_types=["heartwarming", "adventure", "new_character"], scene_sec=45,
+       examples="a lost toy finds its way home, a grandparent's last wish, a robot learns to care"),
+    _f("cartoon_2d", "Toon Comedy (flat bright colours)", "✏️", "Kids & Family", "2d",
        "Flat, bold 2D cartoon look with thick outlines, like classic TV cartoons.",
        style="flat 2D cartoon illustration, bold black outlines, cel shading, vibrant flat colors, clean vector art, "
              "TV animation style background",
        negative="photorealistic, 3d render, text, watermark, blurry",
        grade=_G_VIBRANT, moves=_MOVES_DYNAMIC, shot_sec=4.0, music="playful", caption="b-word",
        tone="Snappy, slapstick, exaggerated reactions, short punchy lines.",
-       pitch_types=["comedy", "adventure", "new_character"], scene_sec=30),
+       pitch_types=["comedy", "adventure", "new_character"], scene_sec=30,
+       examples="a pet who wants to be a superhero, a lunch-box swap gone wrong, the noisy neighbours"),
     _f("bedtime", "Bedtime Story", "🌙", "Kids & Family", "2d",
        "Soothing watercolor storybook tales, slow narration, calm music. Good for long sleep videos.",
        style="soft watercolor children's storybook illustration, gentle pastel colors, dreamy, warm lamplight, "
@@ -123,10 +125,36 @@ FORMATS: dict[str, dict] = {f["id"]: f for f in [
        caption="b-minimal", narration="narrated", audience="kids 2-8",
        tone="Calm, slow, kind, repetitive soothing phrases, no conflict that would scare a child, ends with sleep.",
        structure=["Gentle opening", "A small wish", "A quiet journey", "A kind discovery", "Coming home", "Goodnight"],
-       pitch_types=["gentle_journey", "friendship", "nature_wonder"], scene_sec=60),
+       pitch_types=["gentle_journey", "friendship", "nature_wonder"], scene_sec=60,
+       examples="the moon's lost shoe, a sleepy owl's night walk, a star who wanted a friend"),
+
+    _f("ai_tech", "AI & Tech Stories", "🤖", "Kids & Family", "3d",
+       "Robots, AI helpers and gadgets in everyday life: funny, kind stories with a lesson about technology.",
+       style="bright 3D animated film, friendly robots with glowing screens, modern homes and labs, clean colours",
+       grade=_G_SCIFI, music="synth", caption="b-hype", narration="mixed", audience="kids 8-12",
+       tone="Curious and funny; technology explained simply and correctly; kindness beats cleverness.",
+       structure=["A gadget or AI moment", "A glitch or wish", "Learning how it works", "It goes wrong", "Fixing it together", "What we learned"],
+       pitch_types=["robot_buddy", "ai_glitch", "invention"], scene_sec=35,
+       examples="a homework robot that answers too much, the smart fridge that runs away, an AI pet that learns to laugh"),
+    _f("kids_news", "Kids News Recap", "📰", "Kids & Family", "3d",
+       "A small cast explains one real recent event simply, like a mini news show for children (kid-safe topics only).",
+       style="bright 3D animated news studio and city, friendly presenters, clear colours",
+       grade=_G_VIBRANT, music="upbeat", caption="b-hype", narration="mixed", audience="kids 8-12",
+       tone="Calm, clear and correct; a kid asks the questions viewers have; no politics, wars, crime or tragedies.",
+       structure=["Today's big story", "What happened", "Why it matters", "A kid's question", "What we can do", "Sign-off"],
+       pitch_types=["this_week", "explained", "kids_ask"], scene_sec=30,
+       examples="a new space mission, a city clean-up drive, a big cricket final, a new invention"),
+    _f("future_city", "Future City Cartoon", "🛸", "Kids & Family", "3d",
+       "Everyday adventures in a high-tech city of flying cars, robot shops and sky parks.",
+       style="bright 3D cartoon future city, flying cars, glass towers, neon signs, friendly robots, clean colours",
+       grade=_G_VIBRANT, music="synth", caption="b-bounce", narration="dialogue", audience="kids 4-8",
+       tone="Playful, wonder-filled, everyday problems in a future world, simple words.",
+       structure=["Future-city morning", "A small problem", "Off across the city", "A gadget mix-up", "Clever fix", "Sky-park ending"],
+       pitch_types=["city_adventure", "gadget_mixup", "new_character"], scene_sec=35,
+       examples="the flying school bus breaks down, a robot shopkeeper's bad day, the lost hover-pet"),
 
     # ------------------------------------------------------------------ anime & stylised
-    _f("anime", "Anime", "⚔️", "Anime & Stylised", "anime",
+    _f("anime", "Anime-style Action", "⚔️", "Anime & Stylised", "anime",
        "Japanese anime look: dramatic lighting, emotional close-ups, action beats.",
        style="high quality anime key visual, detailed cel shading, dramatic lighting, Makoto Shinkai sky, "
              "studio anime film still, sharp lineart",
@@ -135,22 +163,25 @@ FORMATS: dict[str, dict] = {f["id"]: f for f in [
        tone="Intense emotions, inner monologue, rivalries, power-ups, dramatic pauses and declarations.",
        structure=["Cold open action", "Character motivation", "Rival / threat", "Training or struggle",
                   "Climactic clash", "Cliffhanger"],
-       pitch_types=["battle", "rivalry", "mystery"], scene_sec=35),
-    _f("pixel", "Retro Pixel Art", "👾", "Anime & Stylised", "2d",
+       pitch_types=["battle", "rivalry", "mystery"], scene_sec=35,
+       examples="a sky-island race, a young swordsman's first duel, a spirit fox's secret"),
+    _f("pixel", "Retro Game Adventure", "👾", "Anime & Stylised", "2d",
        "16-bit pixel-art game style stories, great for gaming lore.",
        style="16-bit pixel art scene, retro video game style, limited palette, crisp pixels, parallax background",
        negative="photorealistic, blurry, smooth gradients, text, watermark",
        grade="eq=saturation=1.2", moves=["pan_right", "pan_left", "static"], shot_sec=4.0, transition="cut",
        music="chiptune", caption="b-rapid", narration="mixed",
        tone="Playful gamer humour, quests, bosses, levels, items.",
-       pitch_types=["quest", "boss_fight", "secret_level"], scene_sec=30),
-    _f("claymation", "Clay / Stop-Motion", "🧱", "Anime & Stylised", "3d",
+       pitch_types=["quest", "boss_fight", "secret_level"], scene_sec=30,
+       examples="trapped inside an arcade game, a speed-run to save the robot princess, the glitch level"),
+    _f("claymation", "Clay-style Comedy", "🧱", "Anime & Stylised", "3d",
        "Handmade claymation look, charming and tactile.",
        style="claymation stop-motion scene, plasticine characters with fingerprints texture, handmade miniature set, "
              "soft studio lighting, Aardman style",
        grade=_G_WARM, moves=["static", "dolly_in", "pan_right"], shot_sec=4.5, music="quirky", caption="b-fill",
        tone="Quirky, British-dry humour, small-scale big drama.",
-       pitch_types=["comedy", "adventure", "invention"], scene_sec=35),
+       pitch_types=["comedy", "adventure", "invention"], scene_sec=35,
+       examples="a granny's runaway dough, the pet goldfish holiday, a shed full of inventions"),
 
     # ------------------------------------------------------------------ horror & thriller
     _f("horror", "Horror Story", "👻", "Horror & Thriller", "photoreal",
@@ -165,7 +196,8 @@ FORMATS: dict[str, dict] = {f["id"]: f for f in [
             "never explain the monster fully, a final twist. No gore.",
        structure=["Unsettling hook", "Normal life with a wrong detail", "Strange events escalate",
                   "Investigation", "The terrifying reveal", "Twist ending"],
-       pitch_types=["haunting", "creature", "psychological"], scene_sec=45),
+       pitch_types=["haunting", "creature", "psychological"], scene_sec=45,
+       examples="a house that rearranges itself, the last bus that never arrives, a well that answers"),
     _f("scary_narration", "Scary Story Narration", "🕯️", "Horror & Thriller", "photoreal",
        "Faceless 'true scary stories' channel: one narrator, first-person, dark imagery.",
        style="dark atmospheric photograph, night, lonely location, eerie light source, mist, found-footage feel, "
@@ -177,7 +209,8 @@ FORMATS: dict[str, dict] = {f["id"]: f for f in [
        tone="First person ('I'), confessional, realistic details (dates, places), builds slowly, ends unresolved.",
        structure=["'This happened to me...' hook", "Background", "First strange sign", "It gets worse",
                   "The night it happened", "What I still can't explain"],
-       pitch_types=["true_story", "urban_legend", "rules_horror"], scene_sec=60),
+       pitch_types=["true_story", "urban_legend", "rules_horror"], scene_sec=60,
+       examples="a night-shift watchman's logbook, an abandoned hill station, a doll that moves"),
     _f("thriller", "Mystery Thriller", "🕵️", "Horror & Thriller", "photoreal",
        "Detective / mystery thriller with clues, suspects and a reveal.",
        style="neo-noir cinematic thriller still, rain-soaked city at night, neon reflections, dramatic rim light, "
@@ -185,14 +218,16 @@ FORMATS: dict[str, dict] = {f["id"]: f for f in [
        grade=_G_CINE + ",eq=saturation=0.85", moves=_MOVES_DOC, shot_sec=5.0, narrator=_NARR_DEEP, music="tension",
        ambience="rain", caption="b-clean", narration="mixed",
        tone="Clues planted fairly, red herrings, sharp dialogue, a satisfying reveal.",
-       pitch_types=["whodunit", "chase", "conspiracy"], scene_sec=40),
+       pitch_types=["whodunit", "chase", "conspiracy"], scene_sec=40,
+       examples="a missing heirloom at a wedding, a train with one passenger too many, a coded diary"),
     _f("noir", "Noir (Black & White)", "🎩", "Horror & Thriller", "photoreal",
        "1940s black-and-white film noir with hard-boiled narration.",
        style="1940s film noir still, black and white, venetian blind shadows, fedora, cigarette smoke, high contrast",
        grade=_G_NOIR, moves=_MOVES_DOC, shot_sec=5.5, transition="fadeblack", narrator=_NARR_DEEP, rate="-4%",
        music="jazz_noir", ambience="rain", caption="b-minimal", narration="narrated",
        tone="Hard-boiled first-person narration, similes, cynical detective, femme fatale, double-cross.",
-       pitch_types=["case", "betrayal", "heist"], scene_sec=45),
+       pitch_types=["case", "betrayal", "heist"], scene_sec=45,
+       examples="a rain-soaked jewel theft, the detective's last case, a nightclub alibi"),
 
     # ------------------------------------------------------------------ documentary & education
     _f("history_doc", "History Documentary", "🏛️", "Documentary & Education", "photoreal",
@@ -203,7 +238,8 @@ FORMATS: dict[str, dict] = {f["id"]: f for f in [
        caption="b-clean", narration="narrated", audience="general",
        tone="Authoritative, factual, vivid scene-setting, surprising facts, no invented dates or numbers.",
        structure=["Shocking fact hook", "Context", "Key figures", "Turning point", "Consequences", "Legacy today"],
-       pitch_types=["empire", "battle", "mystery_of_history"], scene_sec=50),
+       pitch_types=["empire", "battle", "mystery_of_history"], scene_sec=50,
+       examples="the building of a great temple, an emperor's lost letters, an ancient trade road"),
     _f("true_crime", "True Crime", "🔎", "Documentary & Education", "photoreal",
        "Investigative true-crime documentary style (keep it respectful, fictional names by default).",
        style="investigative documentary still, evidence board, police tape, moody interior, overcast light, "
@@ -213,7 +249,8 @@ FORMATS: dict[str, dict] = {f["id"]: f for f in [
        tone="Measured, investigative, timeline-driven, respectful to victims, no graphic violence.",
        structure=["The night everything changed", "Who they were", "The investigation", "The break",
                   "The truth", "Questions that remain"],
-       pitch_types=["cold_case", "disappearance", "con_artist"], scene_sec=55),
+       pitch_types=["cold_case", "disappearance", "con_artist"], scene_sec=55,
+       examples="a museum theft never solved, a famous forgery, a vanished ship"),
     _f("explainer", "Facts & Explainer", "💡", "Documentary & Education", "3d",
        "Fast, visual explainers and top-10 facts videos.",
        style="clean 3D isometric illustration, soft studio lighting, bright infographic style, minimal background, "
@@ -223,7 +260,8 @@ FORMATS: dict[str, dict] = {f["id"]: f for f in [
        tone="Curious, energetic, one idea per scene, analogies, 'but here is the crazy part' turns.",
        structure=["Big question hook", "Simple explanation", "Surprising detail", "Real example", "Mind-blown fact",
                   "Recap + question to comments"],
-       pitch_types=["how_it_works", "top_facts", "what_if"], scene_sec=30),
+       pitch_types=["how_it_works", "top_facts", "what_if"], scene_sec=30,
+       examples="why the sky is blue, how a train stays on its rails, what AI really does"),
     _f("mythology", "Mythology Epic", "🔱", "Documentary & Education", "3d",
        "Epic retellings of myths (Indian, Greek, Norse...) with godrays and grand scale.",
        style="epic mythological 3D cinematic art, divine golden godrays, grand temples, celestial glow, "
@@ -231,24 +269,27 @@ FORMATS: dict[str, dict] = {f["id"]: f for f in [
        grade=_G_WARM + ",vignette=angle=PI/5", moves=_MOVES_GENTLE, shot_sec=5.5, narrator=_NARR_DEEP, rate="-4%",
        music="epic", caption="b-clean", narration="mixed",
        tone="Grand, reverent, moral at the heart, vivid divine imagery, faithful to the source tradition.",
-       pitch_types=["legend", "battle_of_gods", "moral_tale"], scene_sec=45),
+       pitch_types=["legend", "battle_of_gods", "moral_tale"], scene_sec=45,
+       examples="a hero's tests of truth, the churning of the ocean retold, a clever sage outwits a demon"),
 
     # ------------------------------------------------------------------ cinematic fiction
-    _f("scifi", "Sci-Fi Cinematic", "🚀", "Cinematic Fiction", "photoreal",
+    _f("scifi", "Sci-Fi Film", "🚀", "Cinematic Fiction", "photoreal",
        "Cinematic science fiction: spaceships, cyberpunk cities, AI and alien worlds.",
        style="cinematic sci-fi film still, futuristic, volumetric neon haze, massive scale, octane render, "
              "anamorphic lens flare, photorealistic, 8k",
        grade=_G_SCIFI, moves=_MOVES_DYNAMIC, shot_sec=5.0, narrator=_NARR_DEEP, music="synth", ambience="hum",
        caption="b-clean", narration="mixed",
        tone="Big ideas, wonder and danger, crisp dialogue, a twist about technology or humanity.",
-       pitch_types=["first_contact", "rogue_ai", "space_survival"], scene_sec=40),
+       pitch_types=["first_contact", "rogue_ai", "space_survival"], scene_sec=40,
+       examples="a colony ship wakes early, a city run by one AI, the signal from the deep"),
     _f("fantasy", "Fantasy Epic", "🐉", "Cinematic Fiction", "3d",
        "Dragons, kingdoms, magic and quests.",
        style="epic fantasy concept art, cinematic, magical glowing particles, ancient castles, dramatic skies, "
              "highly detailed, 8k",
        grade=_G_WARM, moves=_MOVES_GENTLE, shot_sec=5.0, music="epic", caption="b-clean", narration="mixed",
        tone="Wonder, prophecy, loyalty, a clear quest and a cost to magic.",
-       pitch_types=["quest", "prophecy", "new_ally"], scene_sec=45),
+       pitch_types=["quest", "prophecy", "new_ally"], scene_sec=45,
+       examples="a dragon egg in the village well, a kingdom in the clouds, the last map-maker"),
     _f("sports_drama", "Sports Drama", "🏏", "Cinematic Fiction", "3d",
        "Matches, rivalries and comebacks told as an animated drama: the stadium, the tension, the last ball.",
        style="animated 3D sports drama, packed stadium, floodlights, players in team kits, dramatic match moments, "
@@ -259,20 +300,22 @@ FORMATS: dict[str, dict] = {f["id"]: f for f in [
        structure=["The stakes", "Early setback", "Fightback", "Turning point", "The final push", "Victory or heartbreak"],
        pitch_types=["comeback", "rivalry", "underdog"], scene_sec=40,
        examples="a last-day Test win, a final-over chase, an underdog team's first trophy"),
-    _f("photoreal_drama", "Cinematic Drama", "🎭", "Cinematic Fiction", "photoreal",
+    _f("photoreal_drama", "Drama Film", "🎭", "Cinematic Fiction", "photoreal",
        "Live-action style drama with realistic people.",
        style="cinematic live-action film still, photorealistic people, natural golden hour lighting, 35mm lens bokeh, "
              "emotional expression, 8k",
        grade=_G_CINE, moves=_MOVES_GENTLE, shot_sec=5.0, music="emotional", caption="b-clean", narration="dialogue",
        tone="Grounded, emotional subtext, real conflict between people, a meaningful choice.",
-       pitch_types=["family_drama", "romance", "betrayal"], scene_sec=45),
+       pitch_types=["family_drama", "romance", "betrayal"], scene_sec=45,
+       examples="a family shop about to close, two estranged brothers, a teacher's second chance"),
     _f("comedy", "Comedy Sketch", "😂", "Cinematic Fiction", "2d",
        "Short comedy sketches with fast cuts and punchlines.",
        style="bright colorful cartoon illustration, exaggerated expressions, comic style, clean background",
        grade=_G_VIBRANT, moves=["zoom_punch", "static", "pan_left", "zoom_punch"], shot_sec=3.0, transition="cut",
        narrator=_NARR_BRIGHT, rate="+8%", music="quirky", caption="b-word", narration="dialogue",
        tone="Setup-punchline rhythm, escalation, callbacks, one absurd twist.",
-       pitch_types=["relatable", "absurd", "parody"], scene_sec=25),
+       pitch_types=["relatable", "absurd", "parody"], scene_sec=25,
+       examples="the wedding caterer disaster, a cricket match in the living room, uncle's new phone"),
 
     # ------------------------------------------------------------------ faceless channels
     _f("motivational", "Motivational / Stoic", "🔥", "Faceless Channels", "photoreal",
@@ -284,7 +327,8 @@ FORMATS: dict[str, dict] = {f["id"]: f for f in [
        narration="narrated", audience="adults",
        tone="Direct 'you' address, short powerful sentences, a story or quote, a call to action.",
        structure=["Hard truth hook", "The struggle", "Story or quote", "The lesson", "What to do today", "Final line"],
-       pitch_types=["discipline", "stoic_lesson", "comeback_story"], scene_sec=35, aspect="9:16"),
+       pitch_types=["discipline", "stoic_lesson", "comeback_story"], scene_sec=35, aspect="9:16",
+       examples="a cricketer's comeback, waking at 5am for a year, failing the exam and rising"),
 ]}
 
 
@@ -336,8 +380,9 @@ def looks_for(fmt: dict) -> list[dict]:
 
 
 def list_formats() -> list[dict]:
-    """Compact list for the UI picker."""
-    return [{
+    """Compact list for the UI picker (each with the Show Recipe it stands for)."""
+    from studio import recipes
+    return [{"recipe": recipes.from_format(f["id"]), 
         "id": f["id"], "name": f["name"], "emoji": f["emoji"], "category": f["category"],
         "dimension": f["dimension"], "description": f["description"], "audience": f["audience"],
         "aspect_ratio": f["aspect_ratio"], "visual_style": f["visual"]["style"],
@@ -383,6 +428,14 @@ def resolve(series: dict | None) -> dict:
             fmt[section].update(ov[section])
     if isinstance(ov.get("grade"), str):
         fmt["grade"] = ov["grade"]
+    if isinstance(series.get("recipe"), dict):   # a show made from a recipe: its 6 choices drive the rest
+        from studio import recipes
+        recipes.apply(fmt, recipes.of_series(series))
+        for section in ("story", "sound", "voice", "captions"):   # the owner's own fine-tuning still wins
+            if isinstance(ov.get(section), dict):
+                fmt[section].update(ov[section])
+        if isinstance(ov.get("grade"), str):
+            fmt["grade"] = ov["grade"]
     return fmt
 
 
@@ -397,8 +450,12 @@ def story_brief(fmt: dict) -> str:
     mode = {"narrated": "Mostly a single NARRATOR voice telling the story; characters speak only short quoted lines.",
             "dialogue": "Mostly CHARACTER DIALOGUE between the cast; the narrator only bridges scenes briefly.",
             "mixed": "A mix of NARRATOR lines and CHARACTER DIALOGUE in every scene."}.get(st["narration"], "")
-    return (f"VIDEO FORMAT: {fmt['emoji']} {fmt['name']} ({fmt['dimension'].upper()}) for {fmt['audience']}.\n"
-            f"TONE & RULES: {st['tone']}\n"
+    rec = ""
+    if isinstance(fmt.get("recipe"), dict):
+        from studio import recipes
+        rec = recipes.brief(fmt["recipe"]) + "\n"
+    return (f"VIDEO FORMAT: {fmt['emoji']} {fmt['name']} (animated 3D) for {fmt['audience']}.\n" + rec
+            + (f"TONE & RULES: {st['tone']}\n" if st.get("tone") else "") +
             f"VOICE MODE: {mode}\n"
             f"STORY STRUCTURE (spread across the scenes in order): {' -> '.join(st['structure'])}\n"
             f"VISUAL STYLE DNA: {fmt['visual']['style']}"

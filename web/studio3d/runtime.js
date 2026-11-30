@@ -634,7 +634,8 @@ window.setup = async (spec) => {
     scene.add(ch.root); cast[c.id] = ch;
   });
   const camera = new THREE.PerspectiveCamera(spec.fov || 36, W / H, 0.1, 300);
-  const story = buildStory(scene, spec, cast, world);   // what the narration talks about (story.js)
+  // what the narration talks about (story.js); it can build a small figure of an absent character for a bubble
+  const story = buildStory(scene, spec, cast, world, d => buildCharacter(d || {}));
   const sky = world.sky || ["#9fd3ff", "#cfe8ff", "#e8f4ff"];
   skyLight(renderer, scene, sky[0], sky[1] || sky[0], world.ground || 0x6fae4a);   // light and reflections from the sky
   const post = makePost(renderer, W, H, spec.render_style || "cinematic");
