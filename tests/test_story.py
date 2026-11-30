@@ -865,4 +865,128 @@ finally:
 check("the acting step keeps the AI's list of mentions, tied to the right lines (empty lines skipped), kinds it knows only",
       [(m["what"], m.get("line")) for m in wa.get("mentions", [])] == [("banana", 0), ("telescope", 2)])
 
+# ---------------------------------------------------------------- Step 1 extras: traffic, water, vehicles people ride
+check("vehicle words, in Hindi and English, are things that drive (auto, tractor, cart, scooter, bus)",
+      [story.thing_named(w)[0] if story.thing_named(w) else None for w in ("ऑटो", "रिक्शा", "ट्रैक्टर", "बैलगाड़ी", "स्कूटर", "bus")]
+      == ["auto", "auto", "tractor", "cart", "scooter", "bus"])
+check("'बस' alone (also 'enough') is not a bus", not story.thing_named("बस"))
+check("drive is an action the studio acts now, with a vehicle as its target",
+      "drive" in acting.ACTS and "drive" in acting.WITH_THINGS and "drive" not in acting.LATER)
+tw = libmod.world_set("city_street", False).get("traffic", []) if libmod.available() else ["car/taxi"]
+check("towns have vehicles to drive past; a garden has none", tw and not libmod.world_set("garden", False).get("traffic")
+      if libmod.available() else True)
+kidsr = [{"name": "Meera", "species": "Kid"}, {"name": "Raju", "species": "Kid"}]
+RS = [("Narrator", "मीरा और राजू ऑटो में बैठ गए।"), ("Meera", "चलो, चलते हैं!")]
+rsp, rws, rt = timed(RS)
+rsc = {"setting": "bazaar", "set": {"kit": "bazaar"}, "lines": [
+    {"speaker": "Narrator", "text": RS[0][1], "do": [{"who": "Meera", "act": "board", "target": "auto", "at": "मीरा"},
+                                                     {"who": "Raju", "act": "board", "target": "auto", "at": "राजू"}]},
+    {"speaker": "Meera", "text": RS[1][1], "do": [{"who": "Meera", "act": "drive", "target": "auto", "at": "चलो,"}]}]}
+rspec = director.build_spec(rsc, {"default_language": "hi", "characters": kidsr}, kids, "hi", rsp, rws, rt + 4, 1, "16:9", "ride",
+                            size=(320, 180), fps=12)
+autos = [p for p in rspec["story"]["props"] if p["name"] == "auto"]
+check("one auto-rickshaw, behind them, drawn (not the library model) and big enough for both",
+      len(autos) == 1 and autos[0]["z"] < -2 and autos[0].get("ridden") and "model" not in autos[0] and autos[0]["scale"] >= 1.9)
+check("both get in, in two seats; it drives off once they are in",
+      sorted((r["who"], r["seat"]) for r in rspec["rides"]) == [("meera", 0), ("raju", 1)]
+      and [e["do"] for e in autos[0].get("events", [])] == ["drive"]
+      and autos[0]["events"][0]["t"] >= max(r["t0"] for r in rspec["rides"]) + 2.9)
+check("the camera goes wide from when they get in", any(sh["kind"] == "wide" and sh["t0"] <= rspec["rides"][0]["t0"]
+                                                         and sh["t1"] >= rspec["duration"] - 0.1 for sh in rspec["shots"]))
+rsc2 = dict(rsc, setting="city_street", set={"kit": "city_street"})
+rspec2 = director.build_spec(rsc2, {"default_language": "hi", "characters": kidsr}, kids, "hi", rsp, rws, rt + 4, 1, "16:9", "ride2",
+                             size=(320, 180), fps=12)
+a2 = next(p for p in rspec2["story"]["props"] if p["name"] == "auto")
+check("on a street that runs away from the camera it drives off down the road, standing far enough back",
+      a2.get("away") and a2["z"] <= -1.6 - 1.7 * a2["scale"] / 2 + 0.01)
+from studio.anim3d import motion_library as _ml  # noqa: E402
+newm = {"carry_load", "sprint", "throw_far", "climb_up", "squat", "pick_from_table", "push_hard", "sword_ready", "disco",
+        "zombie_idle"}
+check("the pack's new movements are in the library list, with Hindi words (no pistols or extra punches for children)",
+      newm <= {v[0] for v in _ml.CLIPS.values() if v} and not any(k.startswith("Pistol") and v for k, v in _ml.CLIPS.items())
+      and "ढोना" in next(v[2] for v in _ml.CLIPS.values() if v and v[0] == "carry_load"))
+check("none of them is hidden behind a hand-made action or its words (they would never play)",
+      not (newm & set(acting.ACTS)) and not (newm & set(acting.ALIAS)))
+with patch.object(director._motions, "recipe", lambda n: {"keys": [{"at": 0}], "seconds": 1} if n == "drive" else None):
+    rspec_s = director.build_spec(rsc, {"default_language": "hi", "characters": kidsr}, kids, "hi", rsp, rws, rt + 4, 1, "16:9",
+                                  "ride_s", size=(320, 180), fps=12)
+steer = [a for a in rspec_s["actions"] if a.get("type") == "motion" and a["name"] == "drive"]
+check("the driver steers while it drives (arms only, so they stay sitting); nobody else does",
+      len(steer) == 1 and steer[0]["who"] == "meera" and steer[0].get("only") == "arms"
+      and steer[0]["t0"] <= autos[0]["events"][0]["t"])
+if worker.available():
+    with worker.Browser() as b:
+        okr = b.snapshot(rspec, rt + 2, data / "ride_auto.jpg") and b.snapshot(rspec2, rt + 2, data / "ride_away.jpg")
+        town = {"setting": "downtown", "set": {"kit": "downtown", "time": "night"}, "lines": [{"speaker": "Meera", "text": "चलो!"}]}
+        tspec = director.build_spec(town, {"default_language": "hi", "characters": kidsr}, kids, "hi", [(0.5, 2)],
+                                    [{"w": "चलो!", "s": 0.5, "e": 1}], 4, 1, "16:9", "town", size=(320, 180), fps=12)
+        okt = b.snapshot(tspec, 2.0, data / "town_night.jpg")
+        wf = {"setting": "waterfall", "set": {"kit": "waterfall"}, "lines": [{"speaker": "Meera", "text": "वाह!"}]}
+        wspec = director.build_spec(wf, {"default_language": "hi", "characters": kidsr}, kids, "hi", [(0.5, 2)],
+                                    [{"w": "वाह!", "s": 0.5, "e": 1}], 4, 1, "16:9", "wf", size=(320, 180), fps=12)
+        okw = b.snapshot(wspec, 1.0, data / "wf_a.jpg") and b.snapshot(wspec, 1.6, data / "wf_b.jpg")
+    check("a ride, a car driving away, a town at night with traffic and a waterfall render", okr and okt and okw)
+    check("the waterfall moves (two moments differ)", (data / "wf_a.jpg").read_bytes() != (data / "wf_b.jpg").read_bytes())
+
+# ---------------------------------------------------------------- everyday actions, hand-made (30 November)
+EV = ["close", "kick", "read", "cook", "bat", "high_five", "shake_hands", "fly", "namaste", "salute", "pray", "sing"]
+check("the everyday actions are acted by hand, with their words (namaskar, shut, stirs, flies...)",
+      all(e in acting.ACTS for e in EV) and not acting.LATER
+      and [acting._canon(w) for w in ("namaskar", "shut", "stirs", "flies", "handshake", "high5")]
+      == ["namaste", "close", "cook", "fly", "shake_hands", "high_five"])
+EVS = [("Meera", "namaste", None), ("Raju", "high_five", "Meera"), ("Meera", "kick", "ball"), ("Raju", "fly", None),
+       ("Meera", "read", None), ("Raju", "cook", None), ("Meera", "open", "door"), ("Meera", "close", "door"),
+       ("Raju", "throw", "Meera")]
+evl, evsp, evw, et = [], [], [], 0.5
+for who, act_, tgt in EVS:
+    txt = f"{who} देखो यह करता है"
+    d_ = {"who": who, "act": act_, "at": txt.split()[0]}
+    if tgt:
+        d_["target"] = tgt
+    evl.append({"speaker": "Narrator", "text": txt, "do": [d_]})
+    evsp.append((et, et + 3.0))
+    evw += [{"w": w, "s": et + k * 0.6, "e": et + k * 0.6 + 0.5} for k, w in enumerate(txt.split())]
+    et += 3.4
+evl[-1]["do"].insert(0, {"who": "Raju", "act": "pick", "target": "ball", "at": "Raju"})
+evspec = director.build_spec({"setting": "village", "set": {"kit": "village"}, "lines": evl},
+                             {"default_language": "hi", "characters": kidsr}, kids, "hi", evsp, evw, et + 1, 1, "16:9", "ev",
+                             size=(320, 180), fps=12)
+types = {a["type"] for a in evspec["actions"]}
+byname = {p["name"]: p for p in evspec["story"]["props"]}
+check("none of them is dropped, and each has its pose", not evspec["acting"]["dropped"]
+      and {"namaste", "high_five", "kick", "fly", "read", "stir", "push"} <= types)
+check("a high five is taken by both, each towards the other",
+      sorted((a["who"], a.get("at_who")) for a in evspec["actions"] if a["type"] == "high_five") == [("meera", "raju"), ("raju", "meera")])
+check("the kicked ball flies off; the book is in her hands; a pot is there to stir (things named by default)",
+      any(s_["how"] == "throw" for s_ in byname["ball"].get("states", [])) and byname.get("book", {}).get("how") == "hand"
+      and "pot" in byname)
+check("the door opens, then shuts", [e["do"] for e in byname["door"].get("events", [])] == ["open", "close"])
+check("a thing thrown to someone is caught: it ends in their hand",
+      byname["ball"]["states"][-1] == {**byname["ball"]["states"][-1], "how": "hand", "who": "meera"})
+check("a pose with a thing is never left out for a gesture at the same time",
+      all(a.get("thing") for a in evspec["actions"] if a["type"] in ("kick", "read", "stir")))
+if worker.available():
+    with worker.Browser() as b:
+        oke = all(b.snapshot(evspec, evsp[i][0] + 1.6, data / f"ev_{i}.jpg") for i in range(len(EVS)))
+    check("every everyday action renders", oke)
+
+# ---------------------------------------------------------------- the Movements page: hand-made actions as cards
+import studio.server as _srv  # noqa: E402
+mv = _srv._studio_motions()
+hm = {h["name"]: h for h in mv.get("handmade", [])}
+check("the Movements page lists every hand-made action with what it does and its other words",
+      set(hm) == set(acting.ACTS) and "folded hands" in hm["namaste"]["what"] and "namaskar" in hm["namaste"]["words"])
+check("a hug is taken by both, each towards the other (they meet, arms round each other)",
+      sorted((g["who"], g["at_who"]) for g in acting.plan({"lines": [{"speaker": "Narrator", "text": "मीरा राजू",
+             "do": [{"who": "Meera", "act": "hug", "target": "Raju"}]}]}, [{"id": "meera", "name": "Meera"}, {"id": "raju", "name": "Raju"}],
+             [{"s": 0.5, "e": 3.0, "text": "मीरा राजू"}], [{"w": "मीरा", "s": 0.5, "e": 1.0}], 4)["gestures"] if g["type"] == "hug")
+      == [("meera", "raju"), ("raju", "meera")])
+if worker.available():
+    from studio import anim3d as _a3
+    with worker.Browser() as b:
+        okp = _a3.handmade_preview("high_five", kids, data / "hp_high_five.gif", browser=b) and             _a3.handmade_preview("close", kids, data / "hp_close.gif", browser=b)
+    from PIL import Image as _Im
+    check("a hand-made action's preview is made: a short looping picture, with the partner or the thing it needs",
+          okp and getattr(_Im.open(data / "hp_high_five.gif"), "n_frames", 1) >= 12)
+
 print("ALL PASS")

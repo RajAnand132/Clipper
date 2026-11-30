@@ -279,8 +279,12 @@ travels with them.
 
 What the 3D scenes can act out today (plan 14, Stages 1–5): walking in and out (also through doors), picking
 from trees, holding, giving, eating, peeling, throwing, opening doors and gates, pushing, sitting, sleeping,
-clapping, falling, hiding, climbing, running, getting into a boat and rowing it, pointing, hugging, looking at things,
-plus night falling, evening, morning, "a few days later" and "suddenly" from the narration.
+clapping, falling, hiding, climbing, running, getting into a boat and rowing it, getting into a car, auto-rickshaw,
+bus, tractor, bullock cart, scooter or bicycle and driving off, closing a door, kicking a ball, catching, reading,
+cooking, batting, a high five, shaking hands, flying, namaste, saluting, praying, singing, pointing, hugging,
+looking at things,
+plus night falling, evening, morning, "a few days later" and "suddenly" from the narration. Towns have traffic behind
+the actors (with headlights at night and a traffic signal); rivers flow and waterfalls pour.
 
 ### When making an episode stops (an error, no internet, PeakCut closed)
 Nothing is lost. The script is saved the moment production starts (`data/series/<series>/episodes/ep_NNN/script.json`).
@@ -291,6 +295,28 @@ On the stopped episode (the orange banner, the Script Review tab, or its card) y
   it again: scenes you did not change keep their finished video, voices and animation (even if PeakCut was updated in
   between); only the scenes you changed are made again, and a scene whose words did not change keeps its voices.
 
+### Stop, time left and the overnight queue
+- **⏹ Stop** (in the production panel while an episode is made): it stops within a few seconds. Finished scenes, their
+  voices and the part of the current scene already drawn are all kept. The episode shows **Stopped by you** with
+  **▶ Resume production**, **📝 Open the saved script** and **🌙 Queue it**.
+- **Time left** gets better with every episode: the studio remembers how fast this laptop makes each kind of episode
+  (format, look and drawing size) and uses the episode's own speed once its first scene is done.
+- **🌙 Overnight queue**: in Script Review press **🌙 Add to the overnight queue** instead of Approve, for as many
+  episodes as you like (any series). Open **🌙 Queue** at the top of the AI Series Studio (next to 🎬 Movements) and
+  press **Start**. Episodes are made one after the other. If one fails, the reason is written next to it and the
+  next one is made. **⏹ Stop** on the one being made pauses the queue. **⏸ Pause after this episode** finishes the
+  current one first. The queue pauses by itself when the disk has less than 3 GB free. If PeakCut is closed, the
+  queue comes back paused: press Start, and the episode it was making carries on, keeping what it had made.
+  Waiting episodes can be moved up or down, opened (📝) or taken out (✕); their scripts stay saved.
+  The queue list holds only what waits (and what was made or failed). An episode moves on its own: added → the queue;
+  being made (by the queue, or started by hand with Approve or Resume, which takes it out of the queue) → **Being
+  made now**; finished by the queue → **Made** in the queue's list. An episode already made is never made again by
+  the queue, and one being made cannot be queued. Below the queue, **🎬 Being made now** lists every episode being made, from any
+  series, with its progress and time left: **Open** goes straight to its series' production panel, **⏹ Stop** stops it.
+- **Faster encoding** needs nothing from you: the graphics chip's video encoder is used when it works (Intel Quick
+  Sync on this laptop), else the processor's. To force one, set `PEAKCUT_FFMPEG_ENCODER` in `.env` (`qsv`, `nvenc`,
+  `amf` or `libx264`).
+
 ### What's on screen
 On a finished episode, press **🔎 What's on screen**. For every scene it lists what is shown (the place, who is there,
 the things, the acting, the movements, night falling, a journey) and what is not, each with why: acting the studio
@@ -300,7 +326,7 @@ filled in by themselves before the episode is made, where the studio can. Episod
 have it.
 
 ### Movements
-Every action a script names is acted out by itself: the hand-made actions first, then 125 movements recorded from
+Every action a script names is acted out by itself: the hand-made actions first, then 135 movements recorded from
 real people (acting like animals, crying, laughing, playing drums, brushing teeth, peek-a-boo...), and anything else
 is designed once by the AI and reused in every later episode.
 
@@ -308,10 +334,13 @@ To see or manage them, press **🎬 Movements** at the top of the AI Series Stud
 one page for the whole studio, not tied to any series:
 - **✨ Designed by the AI**, newest first: the movements your stories needed, with when they were made and how often
   they were used. **Rename**, **Redo** (the AI designs it again) or **Delete** one.
-- **🎥 Recorded from real people**: the 125 recordings; **Turn off** one you do not like.
+- **🎥 Recorded from real people**: the 135 recordings (10 more added 30 November: carrying a load, sprinting, an overarm throw or bowling, climbing onto a wall, squatting, picking from a table, pushing hard, on guard with a sword, a disco dance, a zombie sway); **Turn off** one you do not like.
 - **Generate a new movement**: its name and a sentence that uses it. If a recording already fits, that is used.
+- **✋ Hand-made actions** (52): the ones the studio acts with things and with each other (pick, give, open and
+  close a door, board and drive, high five, hug, namaste...). Each card says what it does and its other words.
 - **▶ Preview** plays a small looping picture of a character doing it. It is made only when you press it (a few
-  seconds the first time), then kept.
+  seconds the first time), then kept. A hand-made action is shown in a short scene with what it needs: a partner
+  for a high five or a hug, the door for close, a car for drive, a boat on a river for row.
 
 ### New kinds of places
 When a story goes somewhere none of the 57 place kits fits (a volcano lab, an ice palace, a candy land), the place is

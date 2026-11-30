@@ -3,6 +3,10 @@
 //   the place:     grass that ripples in the wind, sun rays through the trees in the low morning and evening sun,
 //                  lanterns at the edges that light up as night falls, people strolling far behind in towns,
 //                  birds crossing the sky, chickens pecking in a village, fish in the water world;
+//   moving things: rivers that flow and lakes that shimmer, waterfalls that fall; traffic in towns (cars, taxis,
+//                  vans, trucks, a police car now and then; tractors and carts in a village; flying cars in a future
+//                  city) on a street behind the actors, with headlights and red tail-lights at night, and a traffic
+//                  signal that changes from green to amber to red;
 //   the characters: eyelids (a happy squint, a sad or angry droop, wide open when scared; blinks too), pupils
 //                  that follow whoever is talking, tails, ears, capes and ponytails that sway (more when walking).
 //
@@ -10,6 +14,7 @@
 // drawn twice is the same picture: scenes made in pieces and resumed match exactly.
 
 import * as THREE from "three";
+import { model, modelSize, hasModel } from "./models.js";
 
 const clamp01 = x => Math.max(0, Math.min(1, x));
 const lerp = (a, b, u) => a + (b - a) * u;
@@ -163,6 +168,131 @@ function backgroundLife(scene, w, seed) {
   return life;
 }
 
+// ---------------------------------------------------------------- traffic
+// Each town has a street behind the actors (never through them): lanes along x at a depth z, one each way. Every
+// lane keeps one speed, so vehicles never run into each other. Where the place has no such street of its own, one is
+// laid (`road`: its depth, width and colour). Vehicles are library models (studio/anim3d/models.py TRAFFIC).
+const CARS = ["car/sedan", "car/taxi", "car/suv", "car/van", "car/hatchback-sports", "car/delivery", "car/police"];
+const TRAFFIC = {
+  downtown: { lanes: [[-11.2, 1, 6], [-12.8, -1, 5.2]], span: 64, per: 3, ids: CARS },
+  // the street runs towards the camera, through the actors: cars turn in from a side street behind them and drive
+  // away down the left lane, or come up the right lane and turn off before reaching them (keeping left, as in India)
+  city_street: { paths: [[[-13, -16.2], [-4.2, -16.2], [-2.6, -17.8], [-2.6, -105]],
+                         [[2.6, -105], [2.6, -17.8], [4.2, -16.2], [13, -16.2]]], speeds: [6, 5.5], per: 3, ids: CARS },
+  highway: { lanes: [[-33.1, 1, 9], [-35.4, -1, 8]], span: 120, per: 4, road: [-34.25, 5.6, 0x404349],
+             ids: ["car/truck", "car/delivery", "car/garbage-truck", ...CARS] },
+  bus_stop: { lanes: [[-39.1, 1, 6.5], [-41.4, -1, 6]], span: 100, per: 3, road: [-40.25, 5.6, 0x3c3f45], ids: CARS },
+  village: { lanes: [[-15.2, 1, 1.4], [-16.6, -1, 1.1]], span: 56, per: 1, road: [-15.9, 3.4, 0xd9c08a],
+             ids: ["car/tractor", "fantasy_town/cart"], slow: true },
+  future_city: { lanes: [[-17, 1, 11, 7.5], [-23, -1, 9, 10]], span: 80, per: 2,
+                 ids: ["space/craft_speederA", "space/craft_speederB", "space/craft_speederD"], fly: true },
+};
+const HEIGHT = { "fantasy_town/cart": 1.3, "car/tractor": 2.0, "car/delivery": 2.2, "car/garbage-truck": 2.2,
+  "car/truck": 1.7, "car/ambulance": 2.0 };
+
+function glowDot(r, color) {
+  return new THREE.Mesh(new THREE.SphereGeometry(r, 8, 6), new THREE.MeshBasicMaterial({ color }));
+}
+
+// lights at night: two white ones in front, two red ones behind (the models face +z)
+function carLights(size, h) {
+  const s = h / Math.max(0.01, size[1]), len = size[2] * s, wid = size[0] * s;
+  const lights = new THREE.Group(); lights.visible = false;
+  for (const sx of [-1, 1]) {
+    const head = glowDot(0.13, 0xfff3c4); head.position.set(sx * wid * 0.32, h * 0.32, len * 0.5 + 0.02); lights.add(head);
+    const tail = glowDot(0.1, 0xff2a1a); tail.position.set(sx * wid * 0.34, h * 0.36, -len * 0.5 - 0.02); lights.add(tail);
+  }
+  return lights;
+}
+
+function traffic(scene, w, seed, ids0) {
+  const cfg = TRAFFIC[w.preset];
+  if (!cfg) return [];
+  const ids = cfg.ids.filter(i => hasModel(i) && (ids0 || []).includes(i));
+  if (!ids.length) return [];
+  const R = rng(seed + 53), out = [];
+  if (cfg.road) {   // the street the vehicles use, behind the actors
+    const [z, wd, c] = cfg.road;
+    const road = new THREE.Mesh(new THREE.PlaneGeometry(cfg.span + 40, wd),
+      new THREE.MeshStandardMaterial({ color: c, roughness: 0.95 }));
+    road.rotation.x = -Math.PI / 2; road.position.set(0, 0.011, z); road.receiveShadow = true; scene.add(road);
+  }
+  let k = 0;
+  // a road with a turn: the vehicles follow its points (and are out of sight at both ends)
+  (cfg.paths || []).forEach((pts, pi) => {
+    const segs = [];
+    let L = 0;
+    for (let j = 1; j < pts.length; j++) { const l = Math.hypot(pts[j][0] - pts[j - 1][0], pts[j][1] - pts[j - 1][1]); segs.push([pts[j - 1], pts[j], L, l]); L += l; }
+    for (let i = 0; i < cfg.per; i++, k++) {
+      const pick = cfg.ids.filter(id => hasModel(id) && (ids0 || []).includes(id) && (id !== "car/police" || k === 2));
+      if (!pick.length) continue;
+      const id = pick[Math.floor(R() * pick.length)], size = modelSize(id) || [1.5, 1.45, 2.6], h = HEIGHT[id] || 1.45, m = model(id, h);
+      if (!m) continue;
+      const g = new THREE.Group(); g.add(m);
+      const lights = carLights(size, h); g.add(lights);
+      const cycle = L + 30;   // a pause out of sight between one and the next
+      g.userData = { path: segs, L, cycle, speed: cfg.speeds[pi], x0: (i + R() * 0.3) * cycle / cfg.per, lights };
+      scene.add(g); out.push(g);
+    }
+  });
+  for (const [z, dir, speed, y] of cfg.lanes || []) {
+    for (let i = 0; i < cfg.per; i++, k++) {
+      // a police car only now and then; the rest from the place's own kinds
+      const pick = ids.filter(id => id !== "car/police" || k === 2);
+      const id = pick[Math.floor(R() * pick.length)];
+      const size = modelSize(id) || [1.5, 1.45, 2.6];
+      const h = HEIGHT[id] || 1.45, m = model(id, h);
+      if (!m) continue;
+      const s = h / Math.max(0.01, size[1]), len = size[2] * s, wid = size[0] * s;
+      const g = new THREE.Group(); g.add(m);
+      const lights = carLights(size, h);
+      if (!cfg.slow) g.add(lights);
+      g.rotation.y = dir > 0 ? Math.PI / 2 : -Math.PI / 2;   // facing the way it goes
+      g.userData = { z, dir, speed: speed * (cfg.slow ? 1 : 1), y: y || 0, span: cfg.span,
+                     x0: (i + R() * 0.35) * cfg.span / cfg.per, ph: R() * 6.28, fly: !!cfg.fly, lights,
+                     bump: id === "fantasy_town/cart" || id === "car/tractor" };
+      scene.add(g); out.push(g);
+    }
+  }
+  return out;
+}
+
+// a traffic signal at the corner of the street: green, then amber, then red, again and again (a 10-second round)
+const SIGNAL_AT = { city_street: [-7.6, -7.5, Math.PI / 2], downtown: [-10.4, -9.2, 0], bus_stop: [5.6, -6.5, -Math.PI / 2] };
+function signal(scene, w) {
+  const at0 = SIGNAL_AT[w.preset];
+  if (!at0) return null;
+  const g = new THREE.Group();
+  const dark = new THREE.MeshStandardMaterial({ color: 0x2a2d33, roughness: 0.6 });
+  g.add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 3.2, 8), dark), 0, 1.6, 0));
+  g.add(at(new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.15, 0.3), dark), 0, 3.5, 0));
+  const lamps = [0xff3b30, 0xffb020, 0x34d058].map((c, i) => {
+    const m = new THREE.MeshBasicMaterial({ color: c });
+    const l = at(new THREE.Mesh(new THREE.CircleGeometry(0.13, 16), m), 0, 3.85 - i * 0.35, 0.16);
+    g.add(l);
+    return { m, on: new THREE.Color(c), off: new THREE.Color(c).multiplyScalar(0.18) };
+  });
+  g.position.set(at0[0], 0, at0[1]); g.rotation.y = at0[2];
+  scene.add(g);
+  return { lamps };
+}
+
+// ---------------------------------------------------------------- water that moves
+// The water planes (sets.js water(), the beach's sea) rise and fall a little; on a river the glints drift down
+// the stream, on a lake they only twinkle; a waterfall's streaks pour down and its spray breathes.
+function water(scene, w) {
+  const out = { planes: [], glints: [], streaks: [], spray: [] };
+  scene.traverse(o => {
+    const d = o.userData || {};
+    if (d.sea) { d.y0 = o.position.y; out.planes.push(o); }
+    if (d.glint) { d.x0 = o.position.x; d.s0 = o.scale.x; out.glints.push(o); }
+    if (d.streak) { d.y0 = o.position.y; out.streaks.push(o); }
+    if (d.spray) { d.s0 = o.scale.x; out.spray.push(o); }
+  });
+  out.flow = w.preset === "river" ? 1.1 : 0;
+  return out;
+}
+
 // ---------------------------------------------------------------- building and moving the place's life
 export function buildLife(scene, w, world, spec) {
   const seed = Math.floor(Math.abs(Number(w.seed || spec.seed || 1))) % 2147483647, indoor = !!world.indoor, preset = String(w.preset || "");
@@ -176,6 +306,11 @@ export function buildLife(scene, w, world, spec) {
   if (!indoor && LANTERNS.has(preset) && (nightNow || nightLater)) life.lamps = lanterns(scene, seed);
   life.nightNow = nightNow;
   Object.assign(life, backgroundLife(scene, w, seed));
+  if (!indoor) {
+    life.cars = traffic(scene, w, seed, ((spec.world || w).lib || {}).traffic);
+    life.signal = signal(scene, w);
+  }
+  life.water = water(scene, w);
   return life;
 }
 
@@ -201,6 +336,42 @@ export function updateLife(life, t, night) {
   for (const { h, head } of life.hens || []) {   // a few pecks, then a look round
     const u = (t * 0.9 + h.userData.ph) % 3;
     head.rotation.x = u < 1.2 ? Math.max(0, Math.sin(u * 9)) * 0.9 : 0;
+  }
+  for (const g of life.cars || []) {   // along its lane, round and round (the same speed in a lane: no bumping)
+    const d = g.userData;
+    if (d.path) {   // a road with a turn
+      const s = (d.x0 + d.speed * t) % d.cycle;
+      g.visible = s <= d.L;
+      if (g.visible) {
+        const [a, b, from, l] = d.path.find(sg => s <= sg[2] + sg[3]) || d.path[d.path.length - 1];
+        const u = Math.min(1, (s - from) / Math.max(0.01, l));
+        g.position.set(a[0] + (b[0] - a[0]) * u, 0, a[1] + (b[1] - a[1]) * u);
+        g.rotation.y = Math.atan2(b[0] - a[0], b[1] - a[1]);
+      }
+      if (d.lights) d.lights.visible = glow > 0.35;
+      continue;
+    }
+    const x = ((d.x0 + d.dir * d.speed * t) % d.span + d.span * 1.5) % d.span - d.span / 2;
+    g.position.set(x, d.y + (d.fly ? Math.sin(t * 1.4 + d.ph) * 0.25 : d.bump ? Math.abs(Math.sin(t * 5 + d.ph)) * 0.03 : 0), d.z);
+    if (d.lights) d.lights.visible = glow > 0.35;
+  }
+  if (life.signal) {   // green 0-4.5 s, amber 4.5-6 s, red 6-10 s
+    const u = t % 10, on = u < 4.5 ? 2 : u < 6 ? 1 : 0;
+    life.signal.lamps.forEach((l, i) => l.m.color.copy(i === on ? l.on : l.off));
+  }
+  const wa = life.water;
+  if (wa) {
+    wa.planes.forEach((o, i) => { o.position.y = o.userData.y0 + Math.sin(t * 1.1 + i) * 0.015; });
+    wa.glints.forEach((o, i) => {
+      const d = o.userData;
+      if (wa.flow) { const span = 36; o.position.x = ((d.x0 + 18 + wa.flow * t) % span + span) % span - 18; }
+      o.scale.x = d.s0 * (0.55 + 0.45 * Math.abs(Math.sin(t * 1.7 + i * 1.3)));
+    });
+    wa.streaks.forEach((o, i) => {   // pouring down the fall, again and again
+      const d = o.userData, u = ((t * d.speed + d.ph) % 1 + 1) % 1;
+      o.position.y = d.top - u * d.drop;
+    });
+    wa.spray.forEach((o, i) => { o.scale.setScalar(o.userData.s0 * (0.85 + 0.2 * Math.sin(t * 2.3 + i))); });
   }
   for (const f of life.fish || []) {
     const d = f.userData, span = 40, x = ((d.x0 + d.dir * d.sp * t) % span + span * 1.5) % span - span / 2;

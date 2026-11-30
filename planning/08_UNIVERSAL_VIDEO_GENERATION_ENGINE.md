@@ -2,7 +2,7 @@
 
 > **Plan ID**: `PLAN-08`
 > **Status**: **In Development** (Phase A complete + `anim3d/`, `sfx.py`, `progress.py`, `concepts.py` extras built; Phases B–D pending)
-> **Roadmap**: the GPU encoder in Step 4; the shorts flywheel in Step 7; providers and one-off videos independent (section 3) (see [00_ROADMAP.md](00_ROADMAP.md)).
+> **Roadmap**: the GPU encoder was built in Step 4 (30 November); the shorts flywheel in Step 7; providers and one-off videos independent (section 3) (see [00_ROADMAP.md](00_ROADMAP.md)).
 > **Builds on**: Plan 05 (episodic 3D engine), Plan 06 (series memory), Plan 07 (Hindi voice)
 > **Modules**: `studio/formats.py` (new), `studio/providers.py` (new), `studio/production.py` (new),
 > `studio/soundtrack.py` (new), `studio/tts.py`, `studio/storyteller.py`, `studio/series.py`, `studio/memory.py`,
@@ -151,7 +151,8 @@ dialogue (sidechain) and normalises to **−14 LUFS**.
       workflows so faces stay identical between shots.
 - [ ] Sound effects layer: `sfx[]` per scene (door creak, thunder, footsteps) from a local library, placed by time.
 - [ ] Multiple shorts per episode (3–5 teasers) through the existing clip pipeline (Plan 06 flywheel).
-- [ ] GPU encoding (NVENC / QSV) for the scene pass (Plan 02).
+- [x] GPU encoding (Quick Sync / NVENC / AMF, else the processor) for the scene pass and every other encode
+      (roadmap Step 4, `studio/media.py`).
 
 ---
 
@@ -169,10 +170,10 @@ dialogue (sidechain) and normalises to **−14 LUFS**.
 ## 6. Audit vs. Codebase Reality
 
 - **Implemented**: `formats.py` (22 formats), `providers.py`, `production.py`, `soundtrack.py`, `music.py`, `tts.py`, plus `anim3d/`, `sfx.py`, `progress.py`, and `concepts.py`.
-- **Pending**: One-off video UI, Format switcher UI on existing series, Script Editor v2 (`lines[]`/`shots[]`), Settings $\to$ AI Studio tab, ComfyUI `workflows/*.json` + IP-Adapter, T1/T2 video providers, 3–5 shorts flywheel, and GPU encoder in `production.py`.
+- **Pending**: One-off video UI, Format switcher UI on existing series, Script Editor v2 (`lines[]`/`shots[]`), Settings $\to$ AI Studio tab, ComfyUI `workflows/*.json` + IP-Adapter, T1/T2 video providers, and the 3–5 shorts flywheel. (The GPU encoder in `production.py` was built in Step 4.)
 
 ## Local Enhancement Scope (Full Animated Series)
 
 1. **Complete Phase B Script Editor v2 & Local Provider Diagnostics**: Expose `lines[]`/`shots[]` editing and a local health check panel in Settings $\to$ AI Studio verifying `Ollama`, `Kokoro`, `ComfyUI`, and `Chrome/WebGL` readiness.
 2. **Local ComfyUI Workflow Templates (`workflows/*.json`)**: Ship lightweight 2D/3D style-lock workflows with Character Vault IP-Adapter references for series that opt into T1/T2 image/still-to-motion shots.
-3. **Hardware GPU Encoder & Multi-Scene `xfade`**: Wire unified GPU encoding and smooth `xfade` scene transitions into `production.py` for episodes with 5+ scenes.
+3. **Hardware GPU Encoder & Multi-Scene `xfade`** (the encoder: **built in Step 4**; `xfade` joins already exist in `concat.py`): Wire unified GPU encoding and smooth `xfade` scene transitions into `production.py` for episodes with 5+ scenes.

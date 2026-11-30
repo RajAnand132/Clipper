@@ -2,7 +2,7 @@
 
 > **Plan ID**: `PLAN-10`
 > **Status**: **Completed** (live-verified + extended with chunked 3D resume & cleanup)
-> **Roadmap**: cancel, time-left memory and the queue in Step 4 (see [00_ROADMAP.md](00_ROADMAP.md)).
+> **Roadmap**: cancel, time-left memory and the queue were built in Step 4, 30 November (see [00_ROADMAP.md](00_ROADMAP.md)).
 > **Builds on**: Plan 08 (production engine), Plan 09 (3D renderer)
 > **Modules**: `studio/progress.py` (new), `studio/production.py`, `studio/series.py`, `studio/concat.py`,
 > `studio/soundtrack.py`, `studio/memory.py`, `studio/server.py`, `web/index.html`, `tests/test_progress.py`
@@ -92,21 +92,34 @@ a production stopped by a restart is reported with resume. Also checked live in 
 episode: found after opening the page, timers tick, survives a reload, banner on other tabs, scene preview plays,
 finished card and toast, no page errors.
 
-## 6. Later
+## 6. Built in Step 4 (30 November)
 
-- Cancel button (stop a production cleanly).
-- Per-format speed memory (Horror vs Kids) once there are enough runs.
-- Queue view when several episodes are approved one after another.
+- **⏹ Stop** in the production panel: the scene being drawn ends within a few seconds (checked every second of video
+  drawn), its finished 150-frame pieces, the finished scenes and the voices are kept; the last steps (joining, music,
+  short) check for Stop between them. The episode shows as "Stopped by you" with Resume, Open the saved script and
+  🌙 Queue it, also after a restart (`progress.json` says "stopped"). No episode record is made for it.
+- **Time left per kind of episode**: `render_speed.json` keeps, for each format, look and drawing height, the
+  seconds per second of scene and the seconds of the last steps per second of episode. A finished scene teaches its
+  speed at once; this episode's finished scenes are then used; the scene being made counts its own pace (a slow
+  scene pushes the time up); a height never made is guessed from the nearest one. The old single number is still
+  read when nothing newer is known.
+- **🌙 Overnight queue** (`studio/episode_queue.py`, `production_queue.json`): approved episodes from any series,
+  made one at a time, with each one's state, time taken and why one failed; a free-disk check before each (below
+  3 GB it pauses); each made episode's pieces cleaned up as usual. Stop pauses it; a queue running when PeakCut
+  closed comes back paused.
+
+Tests: `tests/test_progress.py` (time left, Stop with a full stop/restart/resume), `tests/test_queue.py`.
 
 ---
 
 ## 7. Audit vs. Codebase Reality
 
 - **Completed**: Full `studio/progress.py` tracker, live browser UI, `VoiceServiceError` safe-stop, per-scene `voice.json` + `scene.json` caching, 150-frame chunked 3D resume in `anim3d/worker.py`, and `cleanup_episode_intermediates()` in `production.py`.
-- **Pending**: Items in Section 6 (Cancel button, per-format ETA memory, multi-episode queue view).
+- **Completed in Step 4**: the items of Section 6 (Stop, time left per format/look/height, the overnight queue).
+- **Pending**: none.
 
 ## Local Enhancement Scope (Full Animated Series)
 
-1. **Clean Cancel & Checkpoint Preservation**: Add a Cancel button in the Production panel that stops FFmpeg/Chrome workers cleanly while keeping completed scenes and 150-frame 3D chunks intact for instant resume.
-2. **Per-`(format, look, height)` ETA Calibration**: Record `(format, render_style, height)` render speeds in `render_speed.json` so ETA predictions stay accurate across `toon` vs `real` and 720p vs 1080p episodes.
-3. **Overnight Season Batch Queue UI**: Queue multiple approved episodes sequentially with per-episode status, disk-space check, and automatic intermediate cleanup.
+1. **Clean Cancel & Checkpoint Preservation** (**built in Step 4**): Add a Cancel button in the Production panel that stops FFmpeg/Chrome workers cleanly while keeping completed scenes and 150-frame 3D chunks intact for instant resume.
+2. **Per-`(format, look, height)` ETA Calibration** (**built in Step 4**): Record `(format, render_style, height)` render speeds in `render_speed.json` so ETA predictions stay accurate across `toon` vs `real` and 720p vs 1080p episodes.
+3. **Overnight Season Batch Queue UI** (**built in Step 4**): Queue multiple approved episodes sequentially with per-episode status, disk-space check, and automatic intermediate cleanup.

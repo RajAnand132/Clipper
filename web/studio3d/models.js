@@ -39,6 +39,7 @@ export async function loadModels(list) {
 }
 
 export const hasModel = id => loaded.has(id);
+export const modelSize = id => (loaded.get(id) || {}).size || null;   // [w, h, d] as made (before any scaling)
 
 // a copy of a model, `height` units tall (its base on the ground), or null
 export function model(id, height) {

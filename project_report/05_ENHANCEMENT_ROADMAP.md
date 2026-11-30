@@ -100,6 +100,12 @@ Feeding a 3-hour transcript (over 40,000 words) into a single LLM prompt can cau
 - **Stage 2 (Micro Extraction)**: Only the top 20% highest-scoring blocks are fed into the detailed Hook-Story-Payoff extractor for millisecond-precision candidate selection.
 
 ### 3.3. GPU Hardware Acceleration (NVENC / QSV / AMF)
+> **Built for the AI Studio in roadmap Step 4 (30 November)**: `studio/media.py` finds the encoder once (Quick Sync,
+> then NVENC, then AMF, else `libx264`) and every studio encode uses it; a hardware encode that fails is done again
+> on the processor. `PEAKCUT_FFMPEG_ENCODER` = `auto` (default), `qsv`, `nvenc`, `amf` or `libx264`. Measured on
+> this laptop: Quick Sync works (NVENC needs a newer NVIDIA driver); encode-heavy steps 1.9× faster, a 3D scene
+> about 5% (the drawing takes the time). The sketch below is the original idea for the clipping side.
+
 Rendering vertical 1080x1920 video with multiple filtergraphs on CPU (`libx264`) takes ~30–45 seconds per clip. Using hardware encoding cuts this to **3–5 seconds**.
 
 #### Configuration in `.env`:
@@ -206,10 +212,11 @@ flowchart LR
 | Step | What it brings | Status |
 | :--- | :--- | :--- |
 | **Plan 14, Stages 1–5** | Fixes; the 3D model library; the script writes the acting; things kept and placed, camera goes to who is named; actions with things (pick, give, eat, open), doors, boats, night falling | **Built** |
-| **Stage 5b: Motion Vault** (plan 17, merged into 14) | Any action the script names: built-in first, then learned ones, then 125 recorded movements (Quaternius, CMU), then designed by the AI; each new one is kept and reused (automatic, no page); new kinds of places designed once and kept | **Built** |
-| **Stage 6: Living scenes** (roadmap Step 1) | Wind in the grass; people, hens, birds and fish in the background; sun rays, lanterns at night; eyelids, eyes that follow, swaying tails, ears and capes; balls that roll | **Built** |
+| **Stage 5b: Motion Vault** (plan 17, merged into 14) | Any action the script names: built-in first, then learned ones, then 135 recorded movements (Quaternius, CMU), then designed by the AI; each new one is kept and reused (automatic, no page); new kinds of places designed once and kept | **Built** |
+| **Stage 6: Living scenes** (roadmap Step 1) | Flowing water and waterfalls; town traffic with headlights and a traffic signal; riding a car, auto, bus, tractor, cart, scooter or bicycle; wind in the grass; people, hens, birds and fish in the background; sun rays, lanterns at night; eyelids, eyes that follow, swaying tails, ears and capes; balls that roll | **Built** |
 | **Roadmap Step 2: Better bodies and journeys** | Elbows and knees (the 125 recorded movements rebuilt with them), squash and stretch, journeys down a road to a far place with travelling cameras | **Built** |
-| **Stage 7: The check** (roadmap Step 3) | "What's on screen" per scene (everything mentioned, shown or not, with why) | **Built** (the full test episode postponed) |
+| **Stage 7: The check** (roadmap Step 3) | "What's on screen" per scene (everything mentioned, shown or not, with why) | **Built** (the full test episode made and checked) |
+| **Roadmap Step 4: Faster making and better control** (plans 18, 10, 02, 08) | One video encoder for every step; the next scene's voices made while one is drawn; frames handed on while the next is drawn; ⏹ Stop keeping everything; time left per format, look and height; the 🌙 overnight queue | **Built** |
 | **Plan 15: Ideas of every kind** | Ideas across genres, worlds (futuristic, historical, modern), styles and comedy types | Proposed |
 | **Plan 16: Show Recipes** | One clear way to make a show: 6 choices (genre, world, flavour, audience, look, telling) driving everything | Proposed |
 | **Later** | A page for the Prop Vault; characters named but absent shown in a thought bubble; things in containers; elbows and knees for the characters | Ideas |

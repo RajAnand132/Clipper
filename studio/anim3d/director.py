@@ -209,8 +209,8 @@ def build_spec(sc: dict, series: dict, fmt: dict, lang: str, spans: list, words:
     rides, events_on, states = _with_things_after(with_things, cast, placed[0], actions, total, lines)
     # the script's gestures and faces come first: an automatic gesture that would clash with one is left out
     if act["gestures"]:
-        actions = [a for a in actions if not any(g["who"] == a["who"] and a["t0"] < g["t1"] and g["t0"] < a["t1"]
-                                                 for g in act["gestures"])]
+        actions = [a for a in actions if a.get("thing") or not any(g["who"] == a["who"] and a["t0"] < g["t1"]
+                                                                   and g["t0"] < a["t1"] for g in act["gestures"])]
         actions += act["gestures"]
     emotions[:0] = act["faces"]
 
@@ -261,8 +261,21 @@ def build_spec(sc: dict, series: dict, fmt: dict, lang: str, spans: list, words:
             p["states"] = states[p["id"]]
         if p["id"] in events_on:
             p.setdefault("events", []).extend(events_on[p["id"]])
-        if any(r["prop"] == p["id"] for r in rides):   # a boat people get into is big enough for them
-            p["scale"] = max(float(p.get("scale") or 1), 2.8)
+        if any(r["prop"] == p["id"] for r in rides):   # a boat or vehicle people get into is big enough for them
+            # as big as its biggest rider needs (animals are built bigger than children)
+            by_c = {c["id"]: c for c in cast}
+            need = max((float((by_c.get(r["who"]) or {}).get("design", {}).get("scale") or 0.8)
+                        * (1.3 if (by_c.get(r["who"]) or {}).get("design", {}).get("type") == "animal" else 1.0)
+                        for r in rides if r["prop"] == p["id"]), default=0.8) / 0.8
+            grow = max(1.0, min(1.2 if p["name"] == "bus" else 1.8, need)) if p["name"] in VEHICLES else 1.0
+            p["scale"] = max(float(p.get("scale") or 1), round(RIDE_SCALE.get(p["name"], 2.0) * grow, 2))
+            if p["name"] in VEHICLES:   # drawn (clear glass, open sides) rather than the library model: riders show
+                p.pop("model", None)
+                p["ridden"] = True
+                # where the place has a road that runs away from the camera, it drives off down the road
+                if str(world.get("preset") or "") in ROAD_AWAY or journey:
+                    p["away"] = True   # turned along the road: its back half a length behind the actors
+                    p["z"] = round(min(float(p.get("z") or -2.8), -1.6 - VEHICLE_LEN.get(p["name"], 2.0) * p["scale"] / 2), 2)
     time_events = _time_events(lines, words, total)
     # someone arriving later, or walking off: a wide shot, so we see them come in or go
     comings = [{"kind": "wide", "t0": w["t0"] + 0.3, "t1": min(total, w["t1"] + 0.4)}
@@ -273,6 +286,10 @@ def build_spec(sc: dict, series: dict, fmt: dict, lang: str, spans: list, words:
         shots = _overlay(shots, comings, total)
 
     shots = _camera_rules(shots, lines, cast, words, total, emotions)   # group shots, reactions, no long still shots
+    ridden = {p["id"] for p in story["props"] if p.get("ridden")}
+    if ridden:   # getting into a vehicle and driving off: a wide shot, so we see them climb in and go
+        t_in = min(r["t0"] for r in rides if r["prop"] in ridden)
+        shots = _overlay(shots, [{"kind": "wide", "t0": round(max(0.0, t_in - 0.2), 2), "t1": total}], total)
     if journey:   # from the journey's start the camera travels with them
         shots = _journey_shots(shots, journey)
 
@@ -418,7 +435,8 @@ def _story(sc: dict, cast: list, lines: list, spans: list, words: list, total: f
                 if others:
                     looks.append({"t0": t0 + 0.2, "t1": min(t1, t0 + 2.4), "prop": pid, "who": others})
                 continue
-            big = c["name"] in ("car", "bicycle", "boat", "rocket", "horse", "elephant")
+            big = c["name"] in ("car", "bicycle", "boat", "rocket", "horse", "elephant", "auto", "bus", "tractor",
+                                "cart", "scooter")
             if who:   # on the outer side of whoever names it, a little in front: never between the characters
                 me = next(x for x in cast if x["id"] == who)
                 out = -1 if me["x"] <= cx else 1
@@ -654,7 +672,13 @@ def _place_things(sc: dict, act: dict, cast: list, total: float, series: dict | 
     return props, setup_ids
 
 
-NEED_HAND = {"hold", "eat", "peel", "throw"}   # these use the thing in the character's hand
+NEED_HAND = {"hold", "eat", "peel", "throw", "read", "bat"}   # these use the thing in the character's hand
+DEFAULT_THING = {"read": "book", "cook": "pot", "bat": "bat", "kick": "ball"}   # the thing when none is named
+# vehicles people get into (web/studio3d/story.js draws them with clear glass or open sides, so who sits inside shows)
+VEHICLES = {"car", "auto", "bus", "tractor", "cart", "scooter", "bicycle"}
+ROAD_AWAY = {"city_street", "highway", "bus_stop", "village"}   # places whose road runs away from the camera
+VEHICLE_LEN = {"car": 2.2, "auto": 1.7, "bus": 4.4, "tractor": 1.6, "cart": 2.8, "scooter": 1.2, "bicycle": 1.3}   # as drawn
+RIDE_SCALE = {"boat": 2.8, "car": 2.0, "auto": 1.9, "bus": 2.0, "tractor": 1.9, "cart": 1.9, "scooter": 1.5, "bicycle": 1.45}
 HANG_WORDS = re.compile(r"पेड़|पेड़ों|पेड|डाल|tree|branch|लटक|hang", re.I)
 
 
@@ -664,7 +688,7 @@ def _acted_things_into_setup(act: dict, cast: list, world: dict) -> None:
     names = {c["id"]: c["name"] for c in cast}
     known = {str(t.get("thing") or "").lower() for t in act["setup"].get("things") or []}
     for th in act.get("things") or []:
-        text = str(th.get("thing") or th.get("target") or "").strip()
+        text = str(th.get("thing") or th.get("target") or DEFAULT_THING.get(th["act"], "")).strip()
         if not text or th.get("to") or text.lower() in known or th["act"] in ("give", "row", "clap", "fall", "hide", "sleep", "travel"):
             continue
         if text.lower() in ("ground", "away", "floor"):
@@ -673,8 +697,12 @@ def _acted_things_into_setup(act: dict, cast: list, world: dict) -> None:
         where = f"near {names.get(th['who'], '').lower()}"
         if th["act"] == "pick" and HANG_WORDS.search(str(th.get("line_text") or "")):
             where = "on_tree"
-        if th["act"] == "board":   # a boat to get into floats on the water of the place
+        named = (storyfx.thing_named(text) or [None])[0]
+        if th["act"] == "board" and named not in VEHICLES:   # a boat to get into floats on the water of the place
             where = f"at:{round(cast[0]['x'] if cast else 0, 2)},{WATER_Z.get(str(world.get('preset') or ''), -8.0)}"
+        elif th["act"] in ("board", "drive") and named in VEHICLES:   # a vehicle stands behind them, ready to leave
+            mid = sum(c["x"] for c in cast) / max(1, len(cast)) if cast else 0.0
+            where = f"at:{round(mid + (0.8 if mid >= 0 else -0.8), 2)},-2.8"
         if th["act"] in NEED_HAND:
             where = f"in_hand:{names.get(th['who'], '').lower()}"
         act["setup"].setdefault("things", []).append({"thing": text, "where": where, "_acted": True})
@@ -717,7 +745,8 @@ def _with_things_moves(act: dict, cast: list, lines: list, props: list, world: d
         elif th["act"] == "exit_through" and p:
             c["exit_to"] = [p["x"], p["z"]]
             moves.append({"who": c["id"], "act": "walk_out", "t": th["t"]})
-        elif p and th["act"] in ("walk_to", "run", "pick", "open", "push", "sit", "climb", "board", "put") and p.get("how") != "hand":
+        elif p and th["act"] in ("walk_to", "run", "pick", "open", "push", "sit", "climb", "board", "put", "close", "kick",
+                                 "cook") and p.get("how") != "hand":
             side = -1 if p["x"] >= c["x"] else 1   # stand beside it, on their own side
             to = [round(p["x"] + side * 0.85, 2), round(min(2.4, max(-3.0, p["z"] + 0.45)), 2)]
             if th["act"] == "board":
@@ -746,8 +775,9 @@ def _with_things_after(items: list, cast: list, props: list, actions: list, tota
     held: dict[str, str] = {p["who"]: p["id"] for p in props if p.get("how") == "hand" and p.get("who")}
     seats: dict[str, int] = {}
 
-    def pose(who, kind, t0, t1):
-        actions.append({"who": who, "type": kind, "t0": round(t0, 2), "t1": round(min(total, max(t0 + 0.4, t1)), 2)})
+    def pose(who, kind, t0, t1):   # ("thing": an action with a thing the script asked for: never left out for a gesture)
+        actions.append({"who": who, "type": kind, "t0": round(t0, 2), "t1": round(min(total, max(t0 + 0.4, t1)), 2),
+                        "thing": True})
 
     for th in sorted(items, key=lambda x: x["t"]):
         c = by_id.get(th["who"])
@@ -798,9 +828,38 @@ def _with_things_after(items: list, cast: list, props: list, actions: list, tota
                 states.setdefault(hid, []).append({"t": round(t + 0.35, 2), "how": "throw", "x": round(tx, 2),
                                                    "z": round((to["z"] if to else c["z"]) + 0.6, 2)})
                 held.pop(c["id"], None)
+                if to:   # thrown to someone: they catch it (it lands in their hand)
+                    pose(to["id"], "give", t + 0.6, t + 1.5)
+                    states[hid].append({"t": round(t + 1.1, 2), "how": "hand", "who": to["id"]})
+                    held[to["id"]] = hid
         elif a == "open" and pid:
             pose(c["id"], "push", t, t + 0.9)
             events.setdefault(pid, []).append({"t": round(t + 0.3, 2), "do": "open"})
+        elif a == "close":   # a door or gate swings shut
+            pose(c["id"], "push", t, t + 0.9)
+            if pid:
+                events.setdefault(pid, []).append({"t": round(t + 0.3, 2), "do": "close"})
+        elif a == "kick":    # the foot swings, the thing flies off away from them
+            pose(c["id"], "kick", t, t + 0.9)
+            if pid and pid != held.get(c["id"]):
+                p0 = pos.get(pid) or {}
+                out = 1 if float(p0.get("x", c["x"])) >= c["x"] else -1
+                states.setdefault(pid, []).append({"t": round(t + 0.35, 2), "how": "throw",
+                                                   "x": round(float(p0.get("x", c["x"])) + out * 5.5, 2),
+                                                   "z": round(float(p0.get("z", c["z"])) - 2.5, 2)})
+        elif a == "read":    # the book (letter, map) in their hands, looking at it
+            hid = pid or held.get(c["id"])
+            if hid and hid != held.get(c["id"]):
+                states.setdefault(hid, []).append({"t": round(t, 2), "how": "hand", "who": c["id"]})
+                held[c["id"]] = hid
+            pose(c["id"], "read", t, end + 1.5)
+        elif a == "cook":    # stirring the pot
+            pose(c["id"], "stir", t, end + 2.0)
+        elif a == "bat":     # the bat in their hands, a swing
+            if pid and pid != held.get(c["id"]):
+                states.setdefault(pid, []).append({"t": round(t, 2), "how": "hand", "who": c["id"]})
+                held[c["id"]] = pid
+            pose(c["id"], "bat", t + 0.4, t + 1.8)
         elif a in ("enter_through", "exit_through") and pid:   # the door opens: just before they come in, or as they reach it
             w = next((w for w in c.get("walk") or [] if w["kind"] == ("in" if a == "enter_through" else "out")), None)
             at = (w["t0"] - 0.6) if w and a == "enter_through" else (w["t0"] + (w["t1"] - w["t0"]) * 0.45 - 0.7) if w else t
@@ -814,6 +873,25 @@ def _with_things_after(items: list, cast: list, props: list, actions: list, tota
             k = seats.get(pid, 0)
             seats[pid] = k + 1
             rides.append({"who": c["id"], "prop": pid, "t0": round(t, 2), "seat": k})
+        elif a == "drive":   # off they go in it (getting in first, if they are not in it yet)
+            name_of = {p["id"]: p["name"] for p in props}
+            veh = next((r for r in rides if r["who"] == c["id"]), None)
+            vid = veh["prop"] if veh else (pid if pid and name_of.get(pid) in VEHICLES else
+                                           next((p["id"] for p in props if p["name"] in VEHICLES), None))
+            if not vid:
+                continue
+            if not veh:
+                k = seats.get(vid, 0)
+                seats[vid] = k + 1
+                veh = {"who": c["id"], "prop": vid, "t0": round(t, 2), "seat": k}
+                rides.append(veh)
+            # the walk to it and the hop in take a moment; then it leaves (with everyone who got in)
+            go = max(t, veh["t0"] + 3.0, max((r["t0"] + 3.0 for r in rides if r["prop"] == vid), default=0))
+            if not any(e["do"] == "drive" for e in events.get(vid, [])):
+                events.setdefault(vid, []).append({"t": round(min(go, total - 0.6), 2), "do": "drive"})
+                if name_of.get(vid) not in ("bicycle",) and _motions.recipe("drive"):   # the driver steers (arms only:
+                    actions.append({"who": c["id"], "type": "motion", "name": "drive",   # they stay sitting)
+                                    "t0": round(max(0.0, min(go, total - 0.6) - 0.3), 2), "t1": round(total, 2), "only": "arms"})
         elif a == "row":
             boat = next((r["prop"] for r in rides if r["who"] == c["id"]), None)
             if not boat:

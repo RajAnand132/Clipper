@@ -170,6 +170,16 @@ KIT_MODELS = {
 }
 
 
+# the vehicles that drive past in each town (web/studio3d/life.js TRAFFIC; roadmap Step 1)
+_CARS = ["car/sedan", "car/taxi", "car/suv", "car/van", "car/hatchback-sports", "car/delivery", "car/police"]
+TRAFFIC = {
+    "downtown": _CARS, "city_street": _CARS, "bus_stop": _CARS,
+    "highway": ["car/truck", "car/delivery", "car/garbage-truck"] + _CARS,
+    "village": ["car/tractor", "fantasy_town/cart"],
+    "future_city": ["space/craft_speederA", "space/craft_speederB", "space/craft_speederD"],
+}
+
+
 def world_set(kit: str, indoor: bool) -> dict[str, list[str]]:
     """The model groups for a set: its own models (the places made from the library) and, outdoors, the nature
     groups. {} (other worlds, or no library) leaves the set built from shapes as before."""
@@ -178,6 +188,8 @@ def world_set(kit: str, indoor: bool) -> dict[str, list[str]]:
     out = {"kit": [i for i in KIT_MODELS.get(kit, []) if i in catalog()]} if kit in KIT_MODELS else {}
     if not indoor and kit not in NO_NATURE:
         out.update({g: pick(rx, "nature") for g, rx in NATURE_GROUPS.items()})
+    if not indoor and kit in TRAFFIC:   # vehicles that drive past (life.js)
+        out["traffic"] = [i for i in TRAFFIC[kit] if i in catalog()]
     return out
 
 

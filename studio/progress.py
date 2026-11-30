@@ -6,8 +6,13 @@ grade, captions and voice in one pass) and the steps at the end (joining the sce
 Each scene counts for as much as it is long, so a 60-second scene moves the bar more than a 20-second one. Scenes
 reused from an earlier render count as done straight away.
 
-The time left comes from how fast this machine has actually been going in this episode. Before there is anything
-to measure, it uses the speed remembered from the last episode made here (render_speed.json in the data folder).
+The time left (roadmap Step 4) is worked out from two speeds, both remembered on this machine for each kind of
+episode, that is each (format, look, drawing height): render_speed.json in the data folder.
+  - a scene's speed: seconds of making per second of scene (voices, drawing, finishing). Once a scene of this
+    episode is finished, this episode's own scenes are used; before that, the remembered one;
+  - the last steps' speed: seconds of joining, music and the short per second of the whole episode.
+The scene being made counts its own progress, so a scene slower than usual pushes the time left up as it goes.
+Before anything is remembered or measured, it falls back to how far along the whole episode is.
 
 The full status is also written to progress.json in the episode folder, so the page can show it again after a
 reload, and a production stopped by a restart can be noticed and resumed.
@@ -47,28 +52,62 @@ def _guess_scene_len(sc: dict) -> float:
     return max(5.0, chars / 13.0 + 1.4) if chars else float(sc.get("duration_sec") or 8)
 
 
-def remembered_speed(kind: str) -> float | None:
-    """Seconds of work per second of finished video, from the last episodes made on this machine."""
+def speed_key(kind: str, fmt_id: str = "", look: str = "", height: int = 0) -> str:
+    """Which speeds to use: "anim3d|kids_3d|cinematic|1080". Pictures episodes have no look or height."""
+    return "|".join([kind, fmt_id or "", look or "", str(int(height or 0))]) if fmt_id else kind
+
+
+def _speeds() -> dict:
     try:
-        d = json.loads((config.DATA_DIR / SPEED_FILE).read_text(encoding="utf-8"))
-        v = float(d.get(kind) or 0)
-        return v if v > 0 else None
+        return json.loads((config.DATA_DIR / SPEED_FILE).read_text(encoding="utf-8"))
     except Exception:  # noqa: BLE001
-        return None
+        return {}
 
 
-def remember_speed(kind: str, secs_per_video_sec: float) -> None:
+def remembered_speed(kind: str, part: str = "scene") -> float | None:
+    """Seconds of work per second of video, from the episodes made before on this machine. `kind` is a speed_key;
+    `part` "scene" (a scene's making) or "finish" (the last steps). Without one for exactly this kind: the same
+    format and look at another height, scaled by the number of pixels; then any of the same kind ("anim3d");
+    then the one number older versions kept per kind."""
+    d = _speeds()
+    sp = d.get("speeds") or {}
+    v = float((sp.get(kind) or {}).get(part) or 0)
+    if v > 0:
+        return v
+    bits = kind.split("|")
+    if len(bits) == 4:
+        h = int(bits[3] or 0)
+        near = [(k, r) for k, r in sp.items() if k.split("|")[:3] == bits[:3] and float(r.get(part) or 0) > 0]
+        if near and h:
+            k, r = min(near, key=lambda kr: abs(int(kr[0].split("|")[3] or 0) - h))
+            other = int(k.split("|")[3] or 0) or h
+            k_px = (h / other) ** 2 if part == "scene" and bits[0] == "anim3d" else 1.0
+            return float(r[part]) * (0.35 + 0.65 * k_px)   # voices and finishing do not scale with the pixels
+        same = [float(r.get(part) or 0) for k, r in sp.items() if k.split("|")[0] == bits[0] and float(r.get(part) or 0) > 0]
+        if same:
+            return sum(same) / len(same)
+    if part == "scene":
+        try:
+            v = float(d.get(bits[0]) or 0)
+            return v if v > 0 else None
+        except (TypeError, ValueError):
+            return None
+    return None
+
+
+def remember_speed(kind: str, secs_per_video_sec: float, part: str = "scene") -> None:
+    """Keep a measured speed (newer measurements count more: 60%)."""
     if secs_per_video_sec <= 0:
         return
     f = config.DATA_DIR / SPEED_FILE
+    d = _speeds()
+    sp = d.setdefault("speeds", {})
+    rec = sp.setdefault(kind, {})
+    old = float(rec.get(part) or 0)
+    rec[part] = round(secs_per_video_sec if not old else old * 0.4 + secs_per_video_sec * 0.6, 3)
+    rec[part + "_n"] = int(rec.get(part + "_n") or 0) + 1
     try:
-        d = json.loads(f.read_text(encoding="utf-8")) if f.is_file() else {}
-    except Exception:  # noqa: BLE001
-        d = {}
-    old = float(d.get(kind) or 0)
-    d[kind] = round(secs_per_video_sec if not old else old * 0.4 + secs_per_video_sec * 0.6, 3)
-    try:
-        f.write_text(json.dumps(d), encoding="utf-8")
+        f.write_text(json.dumps(d, indent=1), encoding="utf-8")
     except OSError:
         pass
 
@@ -118,20 +157,73 @@ class Tracker:
             p += FINISH_SHARE * share * (1.0 if f["stage"] in ("done", "skipped") else f["frac"])
         return min(1.0, p)
 
+    @staticmethod
+    def _scene_part(s: dict) -> float:
+        """How much of one scene's making is done (0 to 1), from its stage."""
+        if s["stage"] in ("done", "cached", "failed"):
+            return 1.0
+        if s["stage"] == "waiting":
+            return 0.0
+        key = "animate" if s["stage"] == "pictures" else s["stage"]
+        got = 0.0
+        for st, share in SCENE_STAGES.items():
+            if st == key:
+                return got + share * s["frac"]
+            got += share
+        return got
+
+    def _scene_speed(self) -> float | None:
+        """Seconds of making per second of scene: this episode's finished scenes, else the remembered speed."""
+        made = [s for s in self.scenes if s["stage"] == "done" and s["took"] and s["length"]]
+        if made:
+            mine = sum(s["took"] for s in made) / sum(s["length"] for s in made)
+            old = remembered_speed(self.kind, "scene")
+            return mine if not old or len(made) >= 2 else mine * 0.7 + old * 0.3
+        return remembered_speed(self.kind, "scene")
+
     def eta(self) -> float | None:
-        """Seconds left: from this episode's own speed once there is enough to measure, else the remembered one."""
+        """Seconds left (see the top of this file)."""
+        now = time.time()
+        if self.state != "rendering":
+            return 0.0
+        speed = self._scene_speed()
+        total_len = sum(max(1.0, s["length"]) for s in self.scenes)
+        if speed:
+            left = 0.0
+            for s in self.scenes:
+                if s["stage"] in ("done", "cached", "failed"):
+                    continue
+                expect = speed * max(1.0, s["length"])
+                part = self._scene_part(s)
+                if s["started"] is None or part <= 0:
+                    left += expect
+                    continue
+                spent = now - s["started"]
+                if part >= 0.15:   # far enough in: its own pace (a slow scene stays slow), blended with the usual one
+                    own = spent / part * (1 - part)
+                    left += own * min(1.0, part * 1.5) + max(0.0, expect - spent) * (1 - min(1.0, part * 1.5))
+                else:
+                    left += max(expect * (1 - part) * 0.25, expect - spent)
+            fin = remembered_speed(self.kind, "finish") or 0.9   # about 0.9 s per second of episode, measured
+            for k, share in FINISH_STEPS.items():
+                f = self.finish[k]
+                if f["stage"] in ("done", "skipped", "failed"):
+                    continue
+                piece = fin * total_len * share
+                if f["stage"] == "running" and f["started"]:
+                    ran = now - f["started"]
+                    piece = ran / f["frac"] * (1 - f["frac"]) if f["frac"] >= 0.2 else max(piece * 0.2, piece - ran)
+                left += piece
+            return max(0.0, left)
+        # nothing remembered and no scene finished yet: from how far along the whole episode is
         p = self.percent()
-        spent = time.time() - self.started_at
+        spent = now - self.started_at
         work = max(0.0, p - self.free)
         rest = max(0.0, 1.0 - p)
         if rest <= 0:
             return 0.0
         if work >= 0.04 and spent > 20:
             return spent / work * rest
-        speed = remembered_speed(self.kind)
-        if speed:
-            left_video = sum(s["length"] for s in self.scenes if s["stage"] not in ("done", "cached", "failed"))
-            return speed * left_video * (1 + FINISH_SHARE)
         return None
 
     # ---------------------------------------------------------------- updates from the steps
@@ -150,6 +242,8 @@ class Tracker:
                 s["error"] = error[:200]
             if stage in ("done", "failed") and s["started"] is not None:
                 s["took"] = round(time.time() - s["started"], 1)
+                if stage == "done" and s["length"] and s["took"] > 1:
+                    remember_speed(self.kind, s["took"] / max(1.0, s["length"]), "scene")
             if stage == "cached":
                 s["took"] = 0
                 self.free += self._weights()[idx - 1]
@@ -175,16 +269,24 @@ class Tracker:
             self.now_frac = f["frac"] if stage == "running" else 1.0
         self.push()
 
-    def end(self, ok: bool):
+    def end(self, ok: bool, stopped: bool = False):
+        """The episode is over: made (ok), failed, or stopped by the person (stopped: kept as it is, to resume)."""
         with self._lock:
-            self.state = "completed" if ok else "failed"
-            self.now_label = "Production complete" if ok else "Production failed"
+            self.state = "completed" if ok else "stopped" if stopped else "failed"
+            self.now_label = "Production complete" if ok else "Stopped by you" if stopped else "Production failed"
             self.now_frac = 1.0
-        if ok:   # remember how fast this machine is, for the next episode's first estimate
-            made = sum(s["length"] for s in self.scenes if s["stage"] == "done")
-            reused = sum(s["length"] for s in self.scenes if s["stage"] == "cached")
-            if made > 0 and made >= reused:
-                remember_speed(self.kind, (time.time() - self.started_at) / made)
+            if stopped:   # the scene being made when Stop was pressed goes back to waiting (its finished pieces are kept)
+                for s in self.scenes:
+                    if s["stage"] not in ("waiting", "done", "cached", "failed"):
+                        s["stage"], s["frac"], s["done"], s["total"], s["started"] = "waiting", 0.0, 0, 0, None
+                for f in self.finish.values():
+                    if f["stage"] == "running":
+                        f["stage"], f["frac"], f["started"] = "waiting", 0.0, None
+        if ok:   # how long the last steps took, per second of episode, for the next episode's estimate
+            took = sum(f["took"] or 0 for f in self.finish.values() if f["stage"] == "done")
+            total_len = sum(s["length"] for s in self.scenes if s["stage"] in ("done", "cached"))
+            if took > 1 and total_len > 0:
+                remember_speed(self.kind, took / total_len, "finish")
         self.push(force=True)
 
     # ---------------------------------------------------------------- reporting
@@ -263,20 +365,58 @@ def ffmpeg(cmd: list, duration: float, on_frac=None, cwd=None, timeout: float = 
     reader.start()   # errors are read on the side, so a chatty ffmpeg never blocks
     killer = threading.Timer(timeout, p.kill)
     killer.start()
-    last = 0.0
+    last = [0.0]
+    last_real = [time.time()]
+    t0 = last_real[0]
+    done_ev = threading.Event()
+    lock = threading.Lock()
+
+    def _emit(f: float) -> None:
+        if on_frac:
+            try:
+                on_frac(f)
+            except Exception:  # noqa: BLE001
+                pass
+
+    def _ticker() -> None:
+        # When ffmpeg buffers (e.g. loudnorm + -c:v copy + faststart), out_time_us stalls at 0;
+        # gently nudge progress so final steps never look frozen at 0%.
+        est = max(12.0, float(duration or 30.0) * 0.45)
+        while not done_ev.wait(1.2):
+            if p.poll() is not None or not on_frac:
+                break
+            now = time.time()
+            with lock:
+                if now - last_real[0] < 1.5:
+                    continue
+                target = min(0.92, 0.92 * (1.0 - pow(2.718281828, -(now - t0) / est)))
+                if target - last[0] < 0.01:
+                    continue
+                last[0] = target
+                val = target
+            _emit(val)
+
+    tick_thread = threading.Thread(target=_ticker, daemon=True) if on_frac else None
+    if tick_thread:
+        tick_thread.start()
     try:
         for line in p.stdout:
             m = _TIME_RE.match(line.strip())
             if m and on_frac and duration > 0:
                 frac = min(1.0, int(m.group(1)) / 1_000_000 / duration)
-                if frac - last >= 0.01:
-                    last = frac
-                    try:
-                        on_frac(frac)
-                    except Exception:  # noqa: BLE001
-                        pass
+                emit_val = None
+                with lock:
+                    last_real[0] = time.time()
+                    if frac > last[0] and frac - last[0] >= 0.01:
+                        last[0] = frac
+                        emit_val = frac
+                if emit_val is not None:
+                    _emit(emit_val)
         p.wait()
     finally:
+        done_ev.set()
         killer.cancel()
         reader.join(timeout=5)
+        if tick_thread:
+            tick_thread.join(timeout=1)
     return subprocess.CompletedProcess(full, p.returncode, "", "".join(err))

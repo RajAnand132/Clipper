@@ -18,6 +18,10 @@ from studio.anim3d import characters, director, worker
 log = logging.getLogger("peakcut.anim3d")
 
 
+class Stopped(Exception):
+    """The person pressed Stop: the scene being drawn ends at once (its finished 150-frame pieces are kept)."""
+
+
 def available() -> bool:
     return worker.available()
 
@@ -66,6 +70,8 @@ def render_scene_clip(sc: dict, series: dict, fmt: dict, lang: str, spans: list,
             except Exception as e:  # noqa: BLE001
                 log.warning("counting the movements used failed: %s", e)
         return spec if ok else None
+    except Stopped:
+        raise
     except Exception as e:  # noqa: BLE001
         log.warning("3D render of scene %s failed: %s", idx, e)
         return None
@@ -107,6 +113,91 @@ def motion_preview(name: str, fmt: dict, out_gif: Path, browser=None) -> bool:
         return True
     except Exception as e:  # noqa: BLE001
         log.warning("preview of the movement %s failed: %s", n, e)
+        return False
+
+
+# how a hand-made action is shown in its preview: what the script would say (the acting lines, in order), and the place.
+# A partner (Raju) where it is done with someone; the thing where it is done with a thing; a step before where needed.
+_HAND_DO = {
+    "hug": [("hug", "Raju")], "touch": [("touch", "Raju")], "high_five": [("high_five", "Raju")],
+    "shake_hands": [("shake_hands", "Raju")], "come_closer": [("come_closer", "Raju")], "walk_to": [("walk_to", "Raju")],
+    "point": [("point", "Raju")], "look_at": [("look_at", "Raju")], "run": [("run", "Raju")],
+    "give": [("hold", "apple"), ("give", "Raju")], "throw": [("hold", "ball"), ("throw", "Raju")],
+    "put": [("hold", "apple"), ("put", "ground")], "hold": [("hold", "apple")], "pick": [("pick", "apple")],
+    "eat": [("eat", "banana")], "peel": [("peel", "banana")], "push": [("push", "box")], "kick": [("kick", "ball")],
+    "read": [("read", "book")], "cook": [("cook", "pot")], "bat": [("bat", "bat")], "climb": [("climb", "tree")],
+    "open": [("open", "door")], "close": [("open", "door"), ("close", "door")],
+    "enter_through": [("enter_through", "door")], "exit_through": [("exit_through", "door")],
+    "board": [("board", "car")], "drive": [("board", "car"), ("drive", "car")], "row": [("board", "boat"), ("row", "boat")],
+    "travel": [("travel", "mountain")],
+}
+_HAND_PLACE = {"row": "river", "travel": "village"}
+
+
+def handmade_preview(act: str, fmt: dict, out_gif: Path, browser=None) -> bool:
+    """A small looping picture (GIF) of a hand-made action, for the Movements page: a one-line scene played through the
+    Director, exactly as an episode would show it (with a partner or the thing when it needs one). Made only when
+    someone presses Preview, then kept."""
+    from PIL import Image
+    import io
+    from studio.anim3d import acting
+    if act not in acting.ACTS:
+        return False
+    steps = _HAND_DO.get(act, [(act, None)])
+    text = "मीरा यह करती है और फिर देखती है"
+    words_ = text.split()
+    total, n = 3.6 * len(steps), len(steps)
+    dos, spans, words = [], [], []
+    for k, (a, tgt) in enumerate(steps):
+        d = {"who": "Meera", "act": a, "at": words_[2] if k == 0 else words_[min(len(words_) - 1, 5)]}
+        if tgt:
+            d["target"] = tgt
+        dos.append(d)
+    line_t = (0.4, total - 0.4)
+    spans.append(line_t)
+    words = [{"w": w, "s": round(line_t[0] + i * (line_t[1] - line_t[0]) / len(words_), 2),
+              "e": round(line_t[0] + (i + 1) * (line_t[1] - line_t[0]) / len(words_), 2)} for i, w in enumerate(words_)]
+    if n > 1:   # two steps: the first early, the second later in the line
+        dos[0]["at"], dos[1]["at"] = words_[1], words_[5]
+    who = [{"name": "Meera", "species": "Kid", "visual_anchor": "a cheerful girl"}]
+    if any(t == "Raju" for _a, t in steps):
+        who.append({"name": "Raju", "species": "Kid", "visual_anchor": "a boy in a green shirt"})
+    place = _HAND_PLACE.get(act, "garden")
+    sc = {"setting": place, "set": {"kit": place}, "characters": [w["name"] for w in who],
+          "lines": [{"speaker": "Narrator", "text": text, "do": dos}]}
+    try:
+        spec = director.build_spec(sc, {"default_language": "hi", "characters": who}, fmt, "hi", spans, words,
+                                   total + 1.6, 1, "16:9", f"hand-{act}", size=(320, 240), fps=12)
+        spec["finish"] = False
+        for c in spec["cast"]:   # a preview starts with everyone already there (no walking in from the side)
+            first = next((w for w in c.get("walk") or [] if w["kind"] == "in"), None)
+            if first:
+                c["x"], c["z"] = first["pts"][-1][0], first["pts"][-1][1]
+                c["walk"] = [w for w in c["walk"] if w is not first]
+            c["show"] = None
+            c.pop("enter", None)
+        if act not in ("board", "drive", "row", "travel", "enter_through", "exit_through"):   # (those keep their own camera)
+            two = len(spec["cast"]) > 1
+            ground = act in ("kick", "push", "climb", "pick", "put", "cook", "sit", "sleep", "fall", "hide")
+            spec["shots"] = [{"kind": "two" if two else "wide" if ground else "medium", "target": spec["cast"][0]["id"],
+                              "t0": 0, "t1": spec["duration"]}]
+        frames = 16
+        times = [round(0.3 + (total + 1.2) * k / frames, 3) for k in range(frames)]
+        if browser is None:
+            with worker.Browser() as b:
+                pics = b.snapshots(spec, times)
+        else:
+            pics = browser.snapshots(spec, times)
+        imgs = [Image.open(io.BytesIO(p)).convert("RGB").quantize(colors=96, dither=Image.Dither.NONE) for p in pics]
+        if not imgs:
+            return False
+        out_gif.parent.mkdir(parents=True, exist_ok=True)
+        part = out_gif.with_name(out_gif.name + ".part.gif")
+        imgs[0].save(part, save_all=True, append_images=imgs[1:], duration=int((total + 1.2) * 1000 / frames), loop=0)
+        part.replace(out_gif)
+        return True
+    except Exception as e:  # noqa: BLE001
+        log.warning("preview of the hand-made action %s failed: %s", act, e)
         return False
 
 

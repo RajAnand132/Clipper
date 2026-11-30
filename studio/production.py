@@ -23,9 +23,10 @@ import math
 import re
 import shutil
 import subprocess
+import threading
 from pathlib import Path
 
-from studio import anim3d, concat, formats, providers, render, sfx, soundtrack, templates, tts
+from studio import anim3d, concat, formats, media, providers, render, sfx, soundtrack, templates, tts
 from studio import progress as prog
 
 log = logging.getLogger("peakcut.production")
@@ -222,11 +223,10 @@ def ken_burns(image: Path, out_mp4: Path, duration: float, move: str, aspect_rat
     z, x, y = _motion_exprs(move, n)
     vf = (f"scale={sw}:{sh}:force_original_aspect_ratio=increase,crop={sw}:{sh},"
           f"zoompan=z='{z}':x='{x}':y='{y}':d=1:s={w}x{h}:fps={FPS},format=yuv420p")
-    cmd = ["ffmpeg", "-y", "-v", "error", "-loop", "1", "-framerate", str(FPS), "-t", f"{duration:.3f}",
-           "-i", str(image), "-vf", vf, "-frames:v", str(n), "-an", "-c:v", "libx264", "-preset", "veryfast",
-           "-crf", "18", str(out_mp4)]
+    build = lambda v: ["ffmpeg", "-y", "-v", "error", "-loop", "1", "-framerate", str(FPS), "-t", f"{duration:.3f}",  # noqa: E731
+                       "-i", str(image), "-vf", vf, "-frames:v", str(n), "-an", *v, str(out_mp4)]
     try:
-        p = subprocess.run(cmd, capture_output=True, text=True, creationflags=NO_WINDOW, timeout=600)
+        p = media.encode(build, lambda c: subprocess.run(c, capture_output=True, text=True, creationflags=NO_WINDOW, timeout=600), 18)
         if p.returncode != 0:
             log.warning("ken burns failed: %s", p.stderr[-300:])
         return p.returncode == 0 and out_mp4.is_file() and out_mp4.stat().st_size > 1000
@@ -240,9 +240,8 @@ def _fit_clip(src: Path, out_mp4: Path, duration: float, aspect_ratio: str) -> b
     w, h = providers.size_for(aspect_ratio)
     vf = (f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},fps={FPS},"
           f"tpad=stop_mode=clone:stop_duration={duration:.2f},format=yuv420p")
-    cmd = ["ffmpeg", "-y", "-v", "error", "-i", str(src), "-vf", vf, "-t", f"{duration:.3f}", "-an",
-           "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", str(out_mp4)]
-    p = subprocess.run(cmd, capture_output=True, text=True, creationflags=NO_WINDOW, timeout=300)
+    build = lambda v: ["ffmpeg", "-y", "-v", "error", "-i", str(src), "-vf", vf, "-t", f"{duration:.3f}", "-an", *v, str(out_mp4)]  # noqa: E731
+    p = media.encode(build, lambda c: subprocess.run(c, capture_output=True, text=True, creationflags=NO_WINDOW, timeout=300), 18)
     return p.returncode == 0 and out_mp4.is_file()
 
 
@@ -297,6 +296,76 @@ def _voice_hash(sc: dict) -> str:
     keep = [[ln.get("speaker"), ln.get("text"), ln.get("voice_id"), ln.get("rate"), ln.get("pitch"), ln.get("emotion")]
             for ln in sc.get("lines") or []]
     return hashlib.sha1(json.dumps(keep, ensure_ascii=False, default=str).encode()).hexdigest()[:16]
+
+
+_stops: set = set()   # episode folders whose making the person asked to stop (roadmap Step 4: clean cancel)
+
+
+def ask_stop(ep_dir: Path) -> None:
+    """Stop making this episode as soon as it can: within a few seconds while a 3D scene is drawn. Everything
+    finished is kept (scenes, voices, the drawn 150-frame pieces of the scene being drawn), so Resume carries on."""
+    _stops.add(str(Path(ep_dir).resolve()))
+
+
+def stop_asked(ep_dir: Path) -> bool:
+    return str(Path(ep_dir).resolve()) in _stops
+
+
+def _halt_if_asked(ep_dir: Path) -> None:
+    if stop_asked(ep_dir):
+        raise anim3d.Stopped()
+
+
+_voice_locks: dict = {}
+_voice_locks_lock = threading.Lock()
+
+
+def scene_voices(sc: dict, idx: int, ep_dir: Path, digest: str, keep_finished=False):
+    """A scene's voices: (audio file or None, words, spans, length). Made once and kept (scene_XX.mp3 and
+    scene_XX.voice.json); asked for twice at the same time (made ahead while the scene before is drawn, and by the
+    scene itself), they are made once and the second asker waits for them."""
+    tag = f"scene_{idx:02d}"
+    with _voice_locks_lock:
+        lock = _voice_locks.setdefault(str(ep_dir / tag), threading.Lock())
+    with lock:
+        audio = ep_dir / f"{tag}.mp3"
+        voice_meta = ep_dir / f"{tag}.voice.json"
+        words, spans, voice_dur = [], [], 0.0
+        if sc["lines"] and audio.is_file() and voice_meta.is_file():
+            try:
+                vm = json.loads(voice_meta.read_text(encoding="utf-8"))
+                if keep_finished is True or vm.get("hash") == digest or vm.get("voice") == _voice_hash(sc):
+                    words, spans = vm.get("words", []), [tuple(x) for x in vm.get("spans", [])]
+                    voice_dur = float(vm.get("voice_dur") or concat._get_duration(audio) or 0.0)
+                    if voice_dur > 0:
+                        return audio, words, spans, voice_dur
+            except Exception:  # noqa: BLE001
+                pass
+        words, spans = tts.synthesize_lines(sc["lines"], audio) if sc["lines"] else ([], [])
+        voice_dur = concat._get_duration(audio) if audio.is_file() and sc["lines"] else 0.0
+        if voice_dur > 0:
+            voice_meta.write_text(json.dumps({"hash": digest, "voice": _voice_hash(sc), "words": words, "spans": spans,
+                                              "voice_dur": voice_dur}, ensure_ascii=False), encoding="utf-8")
+        return audio, words, spans, voice_dur
+
+
+def voices_ahead(sc: dict, idx: int, ep_dir: Path, fmt: dict, keep_finished=False) -> threading.Thread | None:
+    """Start making a scene's voices in the background (roadmap Step 4): while one scene is being drawn (minutes),
+    the next scene's voices (seconds to a minute, over the internet) are ready when it starts. A finished scene, or
+    one whose voices are already made, is left alone; any trouble is left for the scene itself to meet."""
+    tag = f"scene_{idx:02d}"
+    if not sc.get("lines") or ((ep_dir / f"{tag}_final.mp4").is_file() and (ep_dir / f"{tag}.json").is_file()):
+        return None
+    digest = _scene_hash(sc, fmt, fmt["aspect_ratio"])
+
+    def run():
+        try:
+            scene_voices(sc, idx, ep_dir, digest, keep_finished)
+        except Exception as e:  # noqa: BLE001
+            log.info("voices for scene %s were not made ahead (%s); the scene makes them itself", idx, e)
+    t = threading.Thread(target=run, daemon=True, name=f"voices-ahead-{idx}")
+    t.start()
+    return t
 
 
 def _grade_for(fmt: dict, is3d: bool) -> str:
@@ -361,27 +430,10 @@ def render_scene(sc: dict, idx: int, ep_dir: Path, series: dict, fmt: dict, lang
         except Exception:  # noqa: BLE001
             pass
 
-    # 1. voices (cached per scene so Resume never re-synthesizes finished audio)
+    # 1. voices (cached per scene so Resume never re-synthesizes finished audio; usually made already, while the
+    #    scene before was being drawn: voices_ahead)
     at("voice")
-    audio = ep_dir / f"{tag}.mp3"
-    voice_meta = ep_dir / f"{tag}.voice.json"
-    words, spans, voice_dur = [], [], 0.0
-    voice_cached = False
-    if sc["lines"] and audio.is_file() and voice_meta.is_file():
-        try:
-            vm = json.loads(voice_meta.read_text(encoding="utf-8"))
-            if keep_finished is True or vm.get("hash") == digest or vm.get("voice") == _voice_hash(sc):
-                words, spans = vm.get("words", []), [tuple(x) for x in vm.get("spans", [])]
-                voice_dur = float(vm.get("voice_dur") or concat._get_duration(audio) or 0.0)
-                voice_cached = voice_dur > 0
-        except Exception:  # noqa: BLE001
-            voice_cached = False
-    if not voice_cached:
-        words, spans = tts.synthesize_lines(sc["lines"], audio) if sc["lines"] else ([], [])
-        voice_dur = concat._get_duration(audio) if audio.is_file() and sc["lines"] else 0.0
-        if voice_dur > 0:
-            voice_meta.write_text(json.dumps({"hash": digest, "voice": _voice_hash(sc), "words": words, "spans": spans,
-                                              "voice_dur": voice_dur}, ensure_ascii=False), encoding="utf-8")
+    audio, words, spans, voice_dur = scene_voices(sc, idx, ep_dir, digest, keep_finished)
     if voice_dur <= 0:
         audio = None
         voice_dur = float(sc.get("duration_sec") or fmt["motion"]["shot_sec"])
@@ -403,14 +455,15 @@ def render_scene(sc: dict, idx: int, ep_dir: Path, series: dict, fmt: dict, lang
             if progress:
                 progress(f"Scene {idx}: setting up the 3D scene")
             at("animate", length=total)
+            def drawn(i, n):
+                _halt_if_asked(ep_dir)   # Stop pressed: the scene ends here (the finished pieces stay)
+                at("animate", i / max(1, n), i, n, total)
             spec3d = anim3d.render_scene_clip(sc, series, fmt, lang, spans, words, total, idx, aspect, clip3d,
-                                              seed_key=seed_key, progress=progress,
-                                              on_frame=lambda i, n: at("animate", i / max(1, n), i, n, total)) or {}
-            if not spec3d:   # transient Chrome/WebGL hiccup: retry once (150-frame chunks are preserved)
+                                              seed_key=seed_key, progress=progress, on_frame=drawn) or {}
+            if not spec3d and not stop_asked(ep_dir):   # transient Chrome/WebGL hiccup: retry once (150-frame chunks are preserved)
                 log.warning("Scene %s: 3D render failed once, retrying from saved chunks", idx)
                 spec3d = anim3d.render_scene_clip(sc, series, fmt, lang, spans, words, total, idx, aspect, clip3d,
-                                                  seed_key=seed_key, progress=progress,
-                                                  on_frame=lambda i, n: at("animate", i / max(1, n), i, n, total)) or {}
+                                                  seed_key=seed_key, progress=progress, on_frame=drawn) or {}
             if spec3d:
                 spec3d["_hash"] = digest
                 spec3d["_content"] = content
@@ -539,11 +592,12 @@ def render_scene(sc: dict, idx: int, ep_dir: Path, series: dict, fmt: dict, lang
         post.insert(len(post) - 1, f"ass={ass_name}:fontsdir='{fdir}'")
     chain += ",".join(post) + "[v]"
     chain += f";[{len(clips)}:a]aresample=48000,aformat=channel_layouts=stereo,apad=whole_dur={total:.3f}[a]"
-    cmd += ["-filter_complex", chain, "-map", "[v]", "-map", "[a]", "-t", f"{total:.3f}", "-r", str(out_fps),
-            "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", *MAX_RATE, "-pix_fmt", "yuv420p",
-            "-color_range", "tv", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", str(final.name)]
+    head = list(cmd)
+    build = lambda v: head + ["-filter_complex", chain, "-map", "[v]", "-map", "[a]", "-t", f"{total:.3f}", "-r", str(out_fps),  # noqa: E731
+                              *v, "-color_range", "tv", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", str(final.name)]
     fin = lambda f: at("finish", f, length=total)  # noqa: E731
-    p = prog.ffmpeg(cmd, total, fin, cwd=ep_dir, timeout=900)
+    p = media.encode(build, lambda c: prog.ffmpeg(c, total, fin, cwd=ep_dir, timeout=900), 20, maxrate=True)
+    cmd = build(media.venc(20, maxrate=True))   # (the command as made, for the tries below)
     if p.returncode != 0 and ass_name:  # a font or caption problem never loses the scene
         log.warning("scene %s with captions failed (%s); trying without", idx, p.stderr[-300:])
         cmd = [c.replace(f",ass={ass_name}:fontsdir='{fdir}'", "") if isinstance(c, str) else c for c in cmd]
@@ -612,11 +666,10 @@ def make_short(master: Path, out_mp4: Path, start: float = 0.0, max_dur: float =
                    f"borderw=5:bordercolor=black:x=(w-text_w)/2:y=h*0.17")
 
     def run(filters):
-        cmd = ["ffmpeg", "-y", "-v", "error", "-ss", f"{start:.2f}", "-t", f"{dur:.2f}", "-i", str(master),
-               "-filter_complex", f"[0:v]{filters}[v]", "-map", "[v]", "-map", "0:a?", "-c:v", "libx264", "-preset",
-               "fast", "-crf", "21", *MAX_RATE, "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-movflags",
-               "+faststart", out_mp4.name]
-        return prog.ffmpeg(cmd, dur, on_frac, cwd=out_mp4.parent, timeout=600)
+        build = lambda v: ["ffmpeg", "-y", "-v", "error", "-ss", f"{start:.2f}", "-t", f"{dur:.2f}", "-i", str(master),  # noqa: E731
+                           "-filter_complex", f"[0:v]{filters}[v]", "-map", "[v]", "-map", "0:a?", *v,
+                           "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", out_mp4.name]
+        return media.encode(build, lambda c: prog.ffmpeg(c, dur, on_frac, cwd=out_mp4.parent, timeout=600), 21, "fast", maxrate=True)
     p = run(vf)
     if p.returncode != 0 and ass_name:   # a caption problem never loses the short: the plain version instead
         log.warning("short with captions failed (%s); making it without", p.stderr[-300:])
@@ -743,6 +796,7 @@ def build_episode(series: dict, ep_num: int, script: dict, ep_dir: Path, progres
     lang = (series.get("default_language") or "en").lower()
     aspect = fmt["aspect_ratio"]
     ep_dir.mkdir(parents=True, exist_ok=True)
+    _stops.discard(str(Path(ep_dir).resolve()))   # a Stop pressed for an earlier run is forgotten
     scenes = [normalize_scene(s, series, fmt, lang) for s in script.get("scenes", [])]
     _episode_cast_on_screen(scenes, script, series)
     series = _remember_places(scenes, series, fmt)
@@ -785,19 +839,34 @@ def build_episode(series: dict, ep_num: int, script: dict, ep_dir: Path, progres
             on_status(st)
         if progress:
             progress(st["progress"], st["message"])
-    tr = prog.Tracker(scenes, ep_dir, changed, started_at=started_at,
-                      kind="anim3d" if anim3d.enabled_for(fmt) else "pictures",
+    if anim3d.enabled_for(fmt):   # the speeds of this kind of episode: format, look and drawing height
+        look = "toon" if series.get("look") == "toon" else "cinematic" if series.get("look") == "real" \
+            else fmt.get("render_style", "cinematic")
+        speeds = prog.speed_key("anim3d", fmt.get("id", ""), look, min(anim3d.render_size(aspect)))
+    else:
+        speeds = prog.speed_key("pictures", fmt.get("id", ""))
+    tr = prog.Tracker(scenes, ep_dir, changed, started_at=started_at, kind=speeds,
                       ep_num=ep_num, title=str(script.get("title") or ""))
     tr.push(force=True)
+
+    def stopped():   # Stop pressed: everything made so far is kept, and the episode can be resumed
+        _stops.discard(str(Path(ep_dir).resolve()))
+        tr.end(False, stopped=True)
+        return {"ok": False, "stopped": True, "can_resume": True, "progress": tr.status(),
+                "error": "Stopped by you. Press Resume to carry on: everything finished is kept."}
 
     rendered, starts, t = [], [], 0.0
     scene_words = []   # (words, duration) per made scene, for the short's captions
     made = []          # (scene index, scene, result) per made scene, for the music and the sound effects
     for i, sc in enumerate(scenes):
         idx = i + 1
+        if stop_asked(ep_dir):
+            return stopped()
         place = _place_key(sc)
         if place in carried:
             sc["_carry"] = carried[place]   # what the last scene here left in the place is still there
+        if i + 1 < len(scenes):   # the next scene's voices, made while this one is drawn
+            voices_ahead(scenes[i + 1], idx + 1, ep_dir, fmt, keep_finished)
         try:
             res = render_scene(sc, idx, ep_dir, series, fmt, lang, seed_key=f"{series.get('id')}:{ep_num}",
                                stage=lambda name, i=idx, **k: tr.scene(i, name, **k), keep_finished=keep_finished)
@@ -810,6 +879,8 @@ def build_episode(series: dict, ep_num: int, script: dict, ep_dir: Path, progres
             tr.scene(idx, "failed", error=msg)
             tr.end(False)
             return {"ok": False, "error": msg, "progress": tr.status(), "can_resume": True}
+        except anim3d.Stopped:
+            return stopped()
         except Exception as e:  # noqa: BLE001
             log.exception("scene %s failed", idx)
             res = None
@@ -828,6 +899,8 @@ def build_episode(series: dict, ep_num: int, script: dict, ep_dir: Path, progres
         elif tr.scenes[i]["stage"] != "failed":
             tr.scene(idx, "failed", error="This scene could not be made")
 
+    if stop_asked(ep_dir):
+        return stopped()
     if not rendered:
         tr.end(False)
         return {"ok": False, "error": "No scene could be rendered", "progress": tr.status()}
@@ -851,8 +924,10 @@ def build_episode(series: dict, ep_num: int, script: dict, ep_dir: Path, progres
         offsets.append(off)
         off += r["duration"] - overlap
     sound = {}
+    if stop_asked(ep_dir):
+        return stopped()
     if ok:
-        tr.step("music", "running")
+        tr.step("music", "running", 0.02)
         snd = fmt["sound"]
         mood = script.get("music_mood") or snd.get("music", "calm")
         seed = providers.stable_seed(series.get("id", ""), ep_num)   # each episode its own music, not the series'
@@ -863,10 +938,10 @@ def build_episode(series: dict, ep_num: int, script: dict, ep_dir: Path, progres
                                    score_f, fx_f, amb_f)
         except Exception as e:  # noqa: BLE001  (the episode still gets the plain music loop)
             log.warning("theme music / sound effects failed: %s", e)
-        tr.step("music", "running", 0.05)
+        tr.step("music", "running", 0.12)
         if not soundtrack.mix_video(stitched, master, mood=mood, ambience=snd.get("ambience", ""),
                                     music_db=float(snd.get("music_db", -12)), seed=seed,
-                                    on_frac=lambda f: tr.step("music", "running", f),
+                                    on_frac=lambda f: tr.step("music", "running", 0.12 + 0.88 * f),
                                     music_file=score_f if score_f.is_file() else None,
                                     sfx_file=fx_f if fx_f.is_file() else None,
                                     ambience_file=amb_f if amb_f.is_file() else None,
@@ -883,6 +958,8 @@ def build_episode(series: dict, ep_num: int, script: dict, ep_dir: Path, progres
         tr.step("music", "skipped")
 
     short = ep_dir / f"episode_{ep_num:03d}_short.mp4"
+    if stop_asked(ep_dir):
+        return stopped()
     if ok and master.is_file():
         tr.step("short", "running")
         pick = next((i for i, s in enumerate(scenes) if s.get("teaser")), 0)

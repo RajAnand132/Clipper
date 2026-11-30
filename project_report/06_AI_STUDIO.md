@@ -53,6 +53,18 @@ flowchart TD
 9. **Finish** (`studio/production.py`): captions, colour grade, joining scenes. A stopped production **resumes** from
    where it stopped; progress and time left are shown (`studio/progress.py`).
 
+### Faster making and control (roadmap Step 4)
+- **One video encoder** (`studio/media.py`): found once (Intel Quick Sync, NVIDIA, AMD, else the processor) and used
+  by every encode; a hardware encode that fails is done again on the processor. `PEAKCUT_FFMPEG_ENCODER` chooses.
+- **Voices ahead** (`production.voices_ahead`): while a scene is drawn, the next scene's voices are made.
+- **Frame pipe** (`anim3d/worker.py`): each frame goes to ffmpeg while the next is drawn. `PEAKCUT_3D_BROWSERS`
+  (default 1) draws one scene with several browsers on a stronger computer; on this laptop one is fastest.
+- **⏹ Stop**: the scene ends within seconds, keeping its drawn 150-frame pieces, the finished scenes and voices;
+  "Stopped by you", with Resume.
+- **Time left** (`studio/progress.py`, `render_speed.json`): speeds kept per format, look and drawing height.
+- **🌙 Overnight queue** (`studio/episode_queue.py`, `production_queue.json`): approved episodes made one after the
+  other; failures noted, Stop pauses it, a disk-space check before each, survives a restart.
+
 ---
 
 ## 3. The Director: How a Scene Is Staged
@@ -93,7 +105,7 @@ Each series remembers what was made, so it is never made twice and stays the sam
 | **Characters** | Name, kind (species), look, 3D design, voice | `studio/memory.py`, `anim3d/characters.py` |
 | **Places** | Each named place: its set kit, layout and a picture; places you edit always win | `studio/memory.py`, `anim3d/sets.py` |
 | **Things (Prop Vault)** | Every thing the stories show: colour, size, Hindi words, and its design | `anim3d/props.py` |
-| **Movements (Motion Vault)** | Every action learned: 125 recorded movements (Quaternius 43, CMU 82), then designed by the AI; shared by all series | `anim3d/motions.py`, `web/studio3d/motion.js` |
+| **Movements (Motion Vault)** | Every action learned: 135 recorded movements (Quaternius 53, CMU 82), then designed by the AI; shared by all series | `anim3d/motions.py`, `web/studio3d/motion.js` |
 
 ### 4.1 Places
 57 set kits (`web/studio3d/sets.js`, `anim3d/sets.py`): outdoors (jungle, forest, river, lake, ghat, beach,
@@ -155,12 +167,17 @@ window, paint, write on the board, teach, fish, sip tea, hold a baby, put on clo
 something heavy, lift weights, flex), and play (shake hands, high five, peek-a-boo, bow, hopscotch, chicken dance,
 macarena, airplane, cartwheel, jumping jacks, kick, kick a ball, dribble, frisbee, crawl, limp, backflip, shoot an
 arrow, swat a fly, salsa, charleston, the "I'm a little teapot" rhyme). For each, the liveliest 6 seconds are kept,
-the actor's starting "T" pose is cut off, and looking down is limited so the face stays in view. **125 movements in
-all**, with the real elbow and knee bends (roadmap Step 2).
+the actor's starting "T" pose is cut off, and looking down is limited so the face stays in view. **135 movements in
+all** (10 added 30 November: carry_load, sprint, throw_far, climb_up, squat, pick_from_table, push_hard,
+sword_ready, disco, zombie_idle), with the real elbow and knee bends (roadmap Step 2). A driver steers with the
+recorded steering movement (arms only) while a vehicle drives.
 
 **The 🎬 Movements page** (a button at the top of the AI Series Studio, one page for the whole studio): the movements
-the AI designed (newest first, with when and how often they were used; rename, redo, delete), the 125 recorded ones
-(turn off/on), a box to generate a new one, and a ▶ Preview per movement, made only when pressed and then kept.
+the AI designed (newest first, with when and how often they were used; rename, redo, delete), the 135 recorded ones
+(turn off/on), the 52 hand-made actions (what each does, its other words), a box to generate a new one, and a
+▶ Preview per movement, made only when pressed and then kept. A hand-made action's preview is a one-line scene played
+through the Director (`anim3d.handmade_preview`), with a partner or the thing it needs, made again when the 3D engine
+or the Director changes.
 
 ---
 
@@ -171,8 +188,22 @@ rays slant through the trees; lanterns at the edges light up at night, and as ni
 across behind the actors in towns and markets, hens peck in villages, birds cross the sky, fish swim in the underwater
 world. The characters have eyelids (a happy squint, a sad or angry droop, wide open when scared, shut when sleeping)
 and blink; their eyes follow whoever is talking; tails wag, ears twitch, capes and ponytails swing, more when walking.
-A dropped ball or coconut bounces, then rolls a little. All of it is worked out from the time alone, so a scene made
-in pieces and resumed matches exactly (`web/studio3d/life.js`).
+A dropped ball or coconut bounces, then rolls a little. Rivers flow, lakes shimmer and waterfalls pour. Towns have
+traffic on a street behind the actors (cars, taxis, vans, a police car now and then; trucks on the highway; a tractor
+and a cart in the village; flying cars in the future city), with headlights and red tail-lights at night and a
+traffic signal changing colour. All of it is worked out from the time alone, so a scene made in pieces and resumed
+matches exactly (`web/studio3d/life.js`).
+
+**Riding vehicles:** characters get into a car, an auto-rickshaw, a bus, a tractor, a bullock cart, a scooter or a
+bicycle ("board"), and drive off ("drive"). The vehicle (`story.js`: drawn with clear glass or open sides, so the
+riders show) stands behind them, as big as its biggest rider needs; each takes a seat (the first one drives); once all
+are in it drives off, down the road where the place has one, else to its own side, and the camera goes wide.
+
+**Everyday actions (hand-made):** close a door or gate, kick a ball (it flies off), catch what is thrown to you, read
+(a book in both hands), cook (stirring a pot), bat (a cricket swing), a high five and shaking hands (both step towards
+each other and face; the hands meet), fly, namaste, salute, pray (eyes shut) and sing. Where none is named, the thing
+is chosen for them (a book, a pot, a bat, a ball). Every action a script asks for is acted: hand-made first, then a
+recorded movement, then one the AI designs once and keeps.
 
 ---
 
@@ -216,7 +247,7 @@ mentioned action is learned, and an action nobody was given is acted by the char
 | `sets.js` | The set kits (places), sky, time of day, weather |
 | `story.js` | The story things: building them, hanging, holding, their moves and events |
 | `motion.js` | Learned movements from the Motion Vault: key poses played smoothly, looped when they repeat |
-| `life.js` | Living scenes: grass in the wind, sun rays, lanterns, passers-by, birds, hens, fish; eyelids, eyes that follow, swaying tails, ears and capes |
+| `life.js` | Living scenes: grass in the wind, sun rays, lanterns, passers-by, birds, hens, fish, moving water, town traffic with headlights, a traffic signal; eyelids, eyes that follow, swaying tails, ears and capes |
 | `models.js` | Loading the library models (glTF), fitting and painting them |
 | `post.js` | Look: soft light, contact shadows, depth of field, toon or cinematic style |
 | `vendor/` | three.js r160 and its glTF loader (included in the code) |
@@ -235,7 +266,9 @@ so a slow computer only renders slower; it never drops frames.
 | `tests/test_sets.py` | Place choice, set kits, location vault |
 | `tests/test_sound.py` | Music, ambience, sound effects, mixing |
 | `tests/test_characters.py` | Character designs from descriptions |
-| `tests/test_production.py`, `tests/test_progress.py` | Making an episode, resuming, progress |
+| `tests/test_production.py`, `tests/test_progress.py` | Making an episode, resuming, progress, time left, Stop |
+| `tests/test_queue.py` | The overnight queue: numbers, one at a time, failures, Stop, disk space, restart |
+| `tests/test_speed.py` | The video encoder choice and fallback, voices made ahead |
 
 Run one with `.\.venv\Scripts\python tests\test_story.py` (each prints `ALL PASS`).
 
@@ -248,6 +281,7 @@ Run one with `.\.venv\Scripts\python tests\test_story.py` (each prints `ALL PASS
 | [14 — Show what is said](../planning/14_SHOW_WHAT_IS_SAID.md) | Stage 1 fixes · 2 model library · 3 script writes the acting · 4 things kept and placed, camera rules · 5 actions with things, doors, boats, time changes | **Stages 1–5 built** |
 | 14, Stage 5b — [17 Motion Vault](../planning/17_MOTION_VAULT.md) | Any action learned once and kept (AI-designed movements, 125 recorded movements, new kinds of places); automatic, no page | **Built** |
 | 14, Stage 6 (roadmap Step 1) | Living scenes: wind, background people and animals, light, eyes, tails and ears | **Built** |
-| 14, Stage 7 (roadmap Step 3) | "What's on screen" check per scene | **Built** (the full test episode postponed) |
+| 14, Stage 7 (roadmap Step 3) | "What's on screen" check per scene | **Built** (the full test episode made and checked) |
+| Roadmap Step 4 ([18](../planning/18_LOCAL_PERFORMANCE_UX_AND_PIPELINE_OPTIMIZATION.md) Phases 1, 2, 5; [10](../planning/10_PRODUCTION_PROGRESS.md)) | One encoder, voices ahead, frame pipe, Stop, time left per kind, overnight queue | **Built** |
 | [15 — Ideas of every kind](../planning/15_IDEAS_OF_EVERY_KIND.md) | Genres, worlds, styles, comedy types for ideas | Proposed |
 | [16 — Show Recipes](../planning/16_SHOW_RECIPES.md) | One clear way to make a show: a recipe of 6 choices | Proposed |

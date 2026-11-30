@@ -21,6 +21,7 @@ import time
 import urllib.request
 from pathlib import Path
 
+from studio import media  # noqa: E402  (the video encoder: studio/media.py venc)
 log = logging.getLogger("peakcut.anim3d")
 NO_WINDOW = 0x08000000 if hasattr(subprocess, "CREATE_NO_WINDOW") else 0
 RUNTIME_DIR = Path(__file__).resolve().parent.parent.parent / "web" / "studio3d"
@@ -99,6 +100,18 @@ def _runtime_url() -> str:
         return _server["url"]
 
 
+def browsers_for_a_scene() -> int:
+    """How many browsers draw the pieces of one scene at the same time (roadmap Step 4). PEAKCUT_3D_BROWSERS sets it
+    (1 to 4; one by default). Measured on the 4-core laptop with a 2 GB graphics card (30 November): one browser drew a
+    14-second scene in 90 s, two in 104 s; the processor and the graphics chip are already full with one, and two only
+    take turns. On a stronger computer (more cores, a better graphics card) two or three can draw a scene faster."""
+    try:
+        n = int(os.environ.get("PEAKCUT_3D_BROWSERS", "") or 1)
+    except ValueError:
+        n = 1
+    return max(1, min(4, n))
+
+
 class Browser:
     """A headless browser session. Use as a context manager; render as many scenes as you like."""
 
@@ -129,6 +142,11 @@ class Browser:
 
     def __exit__(self, *a):
         if self.proc:
+            if os.name == "nt" and self.proc.poll() is None:
+                # the browser and all its helper processes at once: left to close by themselves (seconds, after a
+                # scene stopped part-way), they keep the graphics chip and the next browser's 3D does not start
+                subprocess.run(["taskkill", "/PID", str(self.proc.pid), "/T", "/F"], capture_output=True,
+                               creationflags=NO_WINDOW, timeout=15)
             self.proc.terminate()
             try:
                 self.proc.wait(timeout=10)
@@ -192,25 +210,40 @@ class Browser:
                 ff = subprocess.Popen(
                     ["ffmpeg", "-y", "-v", "error", "-f", "image2pipe", "-framerate", str(fps), "-i", "-",
                      "-vf", "scale=in_range=pc:out_range=tv,format=yuv420p", "-color_range", "tv",
-                     "-c:v", "libx264", "-preset", "veryfast", "-crf", "17", "-pix_fmt", "yuv420p",
-                     "-r", str(fps), str(target)],
+                     *media.venc(17), "-r", str(fps), str(target)],   # the graphics chip's encoder when there is one
                     stdin=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=NO_WINDOW)
                 return ff
 
-            async def run_range(s0: int, s1: int, target: Path, t_start: float, done_before: int) -> bool:
+            drawn = {"n": 0, "t0": time.time(), "base": 0}   # frames drawn so far in this run (all browsers together)
+
+            async def run_range(s0: int, s1: int, target: Path, t_start: float, done_before: int, evx=None) -> bool:
+                evx = evx or ev
                 ff = encode_range(s0, s1, target, t_start, done_before)
+                loop = asyncio.get_running_loop()
+                pending = None   # the last frame being handed to the encoder (off the shared loop, so the other
+                                 # browsers keep drawing meanwhile)
                 try:
                     for i in range(s0, s1):
-                        url = await ev(f"window.renderAt({i / fps:.5f})", timeout=timeout_per_frame)
-                        ff.stdin.write(base64.b64decode(url.split(",", 1)[1]))
+                        url = await evx(f"window.renderAt({i / fps:.5f})", timeout=timeout_per_frame)
+                        if pending is not None:
+                            await pending
+                        pending = loop.run_in_executor(None, ff.stdin.write, base64.b64decode(url.split(",", 1)[1]))
+                        drawn["n"] += 1
                         if progress and (i % fps == 0 or i == s1 - 1):
-                            rendered_now = (i - s0 + 1)
-                            el = max(0.01, time.time() - t_start)
-                            left = el / rendered_now * (frames - i - 1)
-                            progress(i + 1, frames, left)
+                            done = drawn["base"] + drawn["n"]
+                            el = max(0.01, time.time() - drawn["t0"])
+                            left = el / max(1, drawn["n"]) * (frames - done)
+                            progress(min(done, frames), frames, left)
                 finally:
+                    if pending is not None:
+                        try:
+                            await pending
+                        except Exception:  # noqa: BLE001
+                            pass
                     ff.stdin.close()
-                    ff.wait(timeout=300)
+                    await loop.run_in_executor(None, functools.partial(ff.wait, timeout=300))
+                if ff.returncode != 0 and media.video_encoder() != "libx264":   # the next try uses the processor
+                    media.hardware_failed((ff.stderr.read() or b"").decode("utf-8", "replace") if ff.stderr else "")
                 return ff.returncode == 0 and target.is_file() and target.stat().st_size > 500
 
             if frames <= chunk:
@@ -225,30 +258,67 @@ class Browser:
             hfile.write_text(spec_hash, encoding="utf-8")
 
             parts: list[Path] = []
-            t0 = time.time()
-            ci = 0
-            for s0 in range(0, frames, chunk):
+            todo: list[tuple] = []
+            for ci, s0 in enumerate(range(0, frames, chunk)):
                 s1 = min(frames, s0 + chunk)
                 part = cdir / f"c_{ci:04d}.mp4"
-                tmp = cdir / f"c_{ci:04d}.tmp.mp4"
-                if part.is_file() and part.stat().st_size > 500:
-                    if progress:
-                        progress(s1, frames, 0.0)
-                    t0 = time.time()
-                else:
-                    ok = await run_range(s0, s1, tmp, t0, s0)
-                    if not ok:
-                        tmp.unlink(missing_ok=True)
-                        return False
-                    tmp.replace(part)
                 parts.append(part)
-                ci += 1
+                if part.is_file() and part.stat().st_size > 500:
+                    drawn["base"] += s1 - s0   # drawn before (a resumed scene)
+                else:
+                    todo.append((ci, s0, s1))
+            if progress and drawn["base"]:
+                progress(drawn["base"], frames, 0.0)
+            # more browsers for the pieces left (started one after the other: started at the same moment, they fail)
+            helpers: list = []
+            for _ in range(min(browsers_for_a_scene() - 1, max(0, len(todo) - 1))):
+                try:
+                    hb = Browser().__enter__()
+                    hws, hev = await hb._session()
+                    await hev("window.setup(" + json.dumps(spec, ensure_ascii=False) + ")", timeout=120)
+                    helpers.append((hb, hws, hev))
+                except Exception as e:  # noqa: BLE001  (one browser is enough to carry on)
+                    log.warning("a second browser for this scene did not start (%s); drawing with fewer", e)
+                    try:
+                        hb.__exit__(None, None, None)
+                    except Exception:  # noqa: BLE001
+                        pass
+                    break
+            failed = {"any": False}
+
+            async def draw_pieces(evx):
+                while todo and not failed["any"]:
+                    ci, s0, s1 = todo.pop(0)
+                    tmp = cdir / f"c_{ci:04d}.tmp.mp4"
+                    enc = media.video_encoder()
+                    if not await run_range(s0, s1, tmp, time.time(), s0, evx):
+                        tmp.unlink(missing_ok=True)
+                        failed["any"] = True
+                        return
+                    tmp.replace(parts[ci])
+                    (cdir / f"c_{ci:04d}.enc").write_text(enc, encoding="utf-8")   # which encoder made it
+            try:
+                await asyncio.gather(draw_pieces(ev), *(draw_pieces(h[2]) for h in helpers))
+            finally:
+                for hb, hws, _hev in helpers:
+                    try:
+                        await hws.close()
+                    except Exception:  # noqa: BLE001
+                        pass
+                    hb.__exit__(None, None, None)
+            if failed["any"]:
+                return False
 
             list_file = cdir / "concat.txt"
             list_file.write_text("".join(f"file '{p.resolve().as_posix()}'\n" for p in parts), encoding="utf-8")
+            encs = {(cdir / f"c_{k:04d}.enc").read_text(encoding="utf-8") if (cdir / f"c_{k:04d}.enc").is_file() else "?"
+                    for k in range(len(parts))}
+            # pieces from one encoder are joined as they are; from two (the graphics encoder failed part-way) they are
+            # encoded again together, so the joined video plays cleanly
+            join = ["-c", "copy"] if len(encs) == 1 else [*media.venc(17, soft=True)]
             p = subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", str(list_file),
-                                "-c", "copy", str(out_mp4)],
-                               capture_output=True, text=True, creationflags=NO_WINDOW, timeout=180)
+                                *join, str(out_mp4)],
+                               capture_output=True, text=True, creationflags=NO_WINDOW, timeout=600)
             ok = p.returncode == 0 and out_mp4.is_file() and out_mp4.stat().st_size > 1000
             if ok:
                 shutil.rmtree(cdir, ignore_errors=True)

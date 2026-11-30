@@ -34,10 +34,11 @@ def get_production_status(series_id: str, ep_num: int) -> dict:
                 "can_resume": failed and (_ep_dir(series_id, ep_num) / "script.json").is_file()}
     # not running here and not finished: a production that was stopped when PeakCut closed
     saved = prog.read_file(_ep_dir(series_id, ep_num))
-    if saved and saved.get("status") == "rendering":
+    if saved and saved.get("status") in ("rendering", "stopped"):
         return {**saved, "status": "interrupted", "now": time.time(),
                 "can_resume": (_ep_dir(series_id, ep_num) / "script.json").is_file(),
-                "message": "Stopped when PeakCut was closed. Resume to carry on: finished scenes are kept."}
+                "message": "Stopped by you. Resume to carry on: everything finished is kept." if saved.get("status") == "stopped"
+                           else "Stopped when PeakCut was closed. Resume to carry on: finished scenes are kept."}
     if (_ep_dir(series_id, ep_num) / "script.json").is_file():
         # its script was saved but it stopped before it really began (an error, or PeakCut closed at once): it is
         # not lost; it can be resumed, or its script opened again
@@ -218,6 +219,8 @@ def _run_episode_pipeline(series_id: str, ep_num: int, script: dict, keep_finish
 
     def on_status(st):
         if st.get("status") == "rendering":
+            if production.stop_asked(ep_dir):   # Stop pressed: say so until it has stopped
+                st = {**st, "stopping": True, "step": {**(st.get("step") or {}), "label": "Stopping… (keeping everything finished)"}}
             _active_tasks[key] = st
 
     try:
@@ -226,6 +229,12 @@ def _run_episode_pipeline(series_id: str, ep_num: int, script: dict, keep_finish
     except Exception as e:  # noqa: BLE001
         log.exception("Episode %s:%s production failed", series_id, ep_num)
         res = {"ok": False, "error": str(e)}
+    if res.get("stopped"):   # stopped by the person: no episode record; shown as stopped, ready to resume
+        pr = res.get("progress") or {}
+        _active_tasks[key] = {**pr, "status": "interrupted", "ep_num": ep_num, "title": script.get("title", ""),
+                              "message": "Stopped by you. Resume to carry on: everything finished is kept.",
+                              "eta_sec": 0, "can_resume": (_ep_dir(series_id, ep_num) / "script.json").is_file()}
+        return
     ok = bool(res.get("ok"))
     master_video = res.get("master") or (ep_dir / f"episode_{ep_num:03d}_master.mp4")
     teaser_short = res.get("short") or (ep_dir / f"episode_{ep_num:03d}_short.mp4")
@@ -276,11 +285,19 @@ def _run_episode_pipeline(series_id: str, ep_num: int, script: dict, keep_finish
     }
 
 
-def start_episode_production(series_id: str, ep_num: int, script: dict, keep_finished: bool = False):
-    """Launches episode rendering in an asynchronous worker thread."""
+def start_episode_production(series_id: str, ep_num: int, script: dict, keep_finished: bool = False,
+                             from_queue: bool = False):
+    """Launches episode rendering in an asynchronous worker thread. Started by hand (Approve, Resume) while it waits
+    in the overnight queue, it is taken out of the queue: it is then shown in "Being made now", never made twice."""
     key = f"{series_id}:{ep_num}"
     if _active_tasks.get(key, {}).get("status") == "rendering":
         return {"ok": True, "message": f"Episode {ep_num} is already being made"}
+    if not from_queue:
+        try:
+            from studio import episode_queue
+            episode_queue.take_out(series_id, ep_num)
+        except Exception as e:  # noqa: BLE001
+            log.warning("could not take episode %s out of the queue: %s", ep_num, e)
     # an episode approved again (its saved script opened, maybe changed): every scene whose content is the same as
     # before keeps what was made for it (video, voices, animation); only the changed scenes are made again
     ep_done = (memory.get_episode(series_id, ep_num) or {}).get("status") == "completed"
@@ -312,6 +329,18 @@ def start_episode_production(series_id: str, ep_num: int, script: dict, keep_fin
     t = threading.Thread(target=run, daemon=True)
     t.start()
     return {"ok": True, "message": f"Episode {ep_num} production started"}
+
+
+def stop_episode_production(series_id: str, ep_num: int) -> dict:
+    """Stop an episode being made (roadmap Step 4): it ends within a few seconds, keeping everything finished
+    (scenes, voices, the drawn pieces of the scene being drawn); Resume carries on from there."""
+    key = f"{series_id}:{ep_num}"
+    st = _active_tasks.get(key) or {}
+    if st.get("status") != "rendering":
+        return {"ok": False, "message": f"Episode {ep_num} is not being made"}
+    production.ask_stop(_ep_dir(series_id, ep_num))
+    _active_tasks[key] = {**st, "message": "Stopping… (keeping everything finished)", "stopping": True}
+    return {"ok": True, "message": f"Episode {ep_num} is stopping"}
 
 
 def resume_episode_production(series_id: str, ep_num: int) -> dict:

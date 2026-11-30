@@ -99,17 +99,17 @@ in one order, so nothing is scattered.
 
 | Step | What |
 | :--- | :--- |
-| **1. Living scenes** (built) | Wind in the grass, sun rays, lanterns that light as night falls, eyelids and eyes that follow the speaker, tails and ears that sway, people strolling, birds, hens, fish |
+| **1. Living scenes** (built) | Flowing water and waterfalls, town traffic with headlights and a traffic signal, characters riding vehicles (car, auto, bus, tractor, cart, scooter, bicycle), wind in the grass, sun rays, lanterns that light as night falls, eyelids and eyes that follow the speaker, tails and ears that sway, people strolling, birds, hens, fish |
 | **2. Better bodies and journeys** (built) | Elbows and knees, squash and stretch, roads to the destination with moving cameras |
-| **3. The check** (built) | "What's on screen" per scene (the full test episode postponed) |
-| **4. Faster making** (next) | One GPU encoder, overlapping scenes, clean cancel, accurate time left, an overnight queue |
-| **5. Ideas and show recipes** | Plans 15 and 16, all 57 sets in the picker, thought bubbles, things in containers |
+| **3. The check** (built) | "What's on screen" per scene (the full test episode made and checked) |
+| **4. Faster making** (built) | One video encoder for every step (Quick Sync here: encodes 1.9× faster), next scene's voices made while one is drawn, ⏹ Stop that keeps everything, time left per kind of episode, the 🌙 overnight queue |
+| **5. Ideas and show recipes** (next — Steps 1–4 complete) | Plans 15 and 16, all 57 sets in the picker, thought bubbles, things in containers |
 | **6. Richer look and sound** | Real skies and textures, real sound effects, character voice effects, the Hindi bubble font |
 | **7. Publishing** | 3–5 shorts per episode, thumbnails, full episodes on YouTube with a playlist |
 | **8. Workbench** | Live 3D preview in Script Review, splitting the biggest files, optional Blender hero episodes |
 
 --- | :--- | :--- |
-| **Stage 5b** (built) | **Motion Vault:** any action the script names is learned once and kept: built-in actions first, then learned ones, then 125 recorded movements (Quaternius, CMU), then designed by the AI (automatic, no page); new kinds of places designed once and kept. | [plan 14](../planning/14_SHOW_WHAT_IS_SAID.md), [plan 17](../planning/17_MOTION_VAULT.md) |
+| **Stage 5b** (built) | **Motion Vault:** any action the script names is learned once and kept: built-in actions first, then learned ones, then 135 recorded movements (Quaternius, CMU), then designed by the AI (automatic, no page); new kinds of places designed once and kept. | [plan 14](../planning/14_SHOW_WHAT_IS_SAID.md), [plan 17](../planning/17_MOTION_VAULT.md) |
 | **Stage 6** | Living scenes: wind, background people and animals, lighting, tails and ears moving. | plan 14 |
 | **Stage 7** | "What's on screen" check per scene, and a full new test episode. | plan 14 |
 | **Then** | Ideas of every kind (genres, worlds, styles) and Show Recipes (one clear way to make a show). | [plan 15](../planning/15_IDEAS_OF_EVERY_KIND.md), [plan 16](../planning/16_SHOW_RECIPES.md) |

@@ -93,7 +93,7 @@ function mountains(K, snow = true) {
 }
 function water(K, w, d, x, z, c = 0x2f8fc8) {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), K.mat(c, 0.15, { metalness: 0.2 })); m.rotation.x = -Math.PI / 2; m.position.set(x, 0.03, z); m.userData.sea = true; K.scene.add(m);
-  for (let k = 0; k < 12; k++) { const s = new THREE.Mesh(new THREE.PlaneGeometry(0.8 + K.R(), 0.05), glow(0xcfe8ff)); s.rotation.x = -Math.PI / 2; s.position.set(x + (K.R() - 0.5) * w * 0.8, 0.04, z + (K.R() - 0.5) * d * 0.8); K.scene.add(s); }
+  for (let k = 0; k < 12; k++) { const s = new THREE.Mesh(new THREE.PlaneGeometry(0.8 + K.R(), 0.05), glow(0xcfe8ff)); s.rotation.x = -Math.PI / 2; s.position.set(x + (K.R() - 0.5) * w * 0.8, 0.04, z + (K.R() - 0.5) * d * 0.8); s.userData.glint = true; K.scene.add(s); }
   return m;
 }
 function reeds(K, n, x0, x1, z0, z1) { for (let i = 0; i < n; i++) { const r = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.9 + K.R() * 0.6, 4), K.mat(0x6b8f3a, 0.9)); r.position.set(x0 + K.R() * (x1 - x0), 0.45, z0 + K.R() * (z1 - z0)); r.rotation.z = (K.R() - 0.5) * 0.3; K.scene.add(r); } }
@@ -180,7 +180,7 @@ export const KITS = {
       for (let k = 0; k < 7; k++) building(K, s * 14, -4 - k * 8, 7, 8 + K.R() * 14, 6, [0xd9c7b0, 0xb9c4d0, 0xe6d3c3, 0xa9b6a0, 0xd8b4a0][k % 5], night, s < 0 ? Math.PI / 2 : -Math.PI / 2);
       for (let k = 0; k < 4; k++) { cyl(K, 0.08, 0.1, 5, 0x3a3f48, s * 7.4, 2.5, -2 - k * 10, 8); const head = new THREE.Mesh(new THREE.SphereGeometry(0.25, 10, 8), glow(night ? 0xfff0c0 : 0xdddddd)); head.position.set(s * 6.9, 5, -2 - k * 10); K.scene.add(head); if (night && k < 2) { const l = new THREE.PointLight(0xffe2a8, 3, 12); l.position.set(s * 6.9, 4.6, -2 - k * 10); K.scene.add(l); } }
     }
-    prop(K, "car", -3, -14, 0, 1.4); prop(K, "car", 3.5, -24, Math.PI, 1.4);
+    prop(K, "car", -6, -24, 0, 1.4); prop(K, "car", 6, -34, Math.PI, 1.4);   // parked at the kerb (moving cars use the lanes: life.js)
     cyl(K, 0.08, 0.08, 4, 0x2a2a2a, 7.2, 2, 2, 8); box(K, 0.4, 1.1, 0.35, 0x2a2a2a, 7.2, 4.3, 2);
     [0xd8343c, 0xf2c12e, 0x3f9a3a].forEach((c, i) => { const b = new THREE.Mesh(new THREE.CircleGeometry(0.11, 12), glow(i === 2 ? c : 0x333333)); b.position.set(7.2, 4.65 - i * 0.33, 2.18); K.scene.add(b); });
     for (const x of [-9.5, 9.5]) for (let k = 0; k < 3; k++) K.tree(x, -6 - k * 12, 0.8, [0x4f9a3a, 0x3f8a34]);
@@ -520,8 +520,8 @@ Object.assign(KITS, {
   waterfall: { ground: 0x6a9a44, build(K) {
     for (let k = 0; k < 7; k++) { const r = new THREE.Mesh(new THREE.DodecahedronGeometry(4 + K.R() * 3), K.mat(0x7a7466, 0.95)); r.position.set(-14 + k * 4.6, 4 + (k % 2) * 3, -22 - K.R() * 3); r.scale.y = 1.6; K.scene.add(r); }
     const fall = new THREE.Mesh(new THREE.PlaneGeometry(4, 12), K.mat(0xd9f2ff, 0.2, { transparent: true, opacity: 0.85 })); fall.position.set(0, 6, -18.5); K.scene.add(fall);
-    for (let k = 0; k < 10; k++) { const st = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 12), glow(0xffffff)); st.position.set(-1.8 + k * 0.4, 6, -18.4); K.scene.add(st); }
-    water(K, 22, 10, 0, -13, 0x3fa8c8); for (let k = 0; k < 14; k++) halo(K, (K.R() - 0.5) * 4, 0.6 + K.R(), -17.5 + K.R() * 2, 1.8, 0xffffff, 0.35);
+    for (let k = 0; k < 24; k++) { const st = new THREE.Mesh(new THREE.PlaneGeometry(0.12 + K.R() * 0.08, 2.2 + K.R() * 1.6), glow(0xffffff)); st.position.set(-1.8 + K.R() * 3.6, 6, -18.4); st.userData = { streak: true, top: 11.2, drop: 11, speed: 0.45 + K.R() * 0.3, ph: K.R() }; K.scene.add(st); }
+    water(K, 22, 10, 0, -13, 0x3fa8c8); for (let k = 0; k < 14; k++) { const h = halo(K, (K.R() - 0.5) * 4, 0.6 + K.R(), -17.5 + K.R() * 2, 1.8, 0xffffff, 0.35); if (h) h.userData.spray = true; }
     K.forest([0x2f7a2e, 0x3f8a34, 0x4f9a3a], 30); K.rocks(10); K.tufts(80);
   } },
   jungle: { ground: 0x4f7f34, build(K) {
@@ -669,7 +669,7 @@ const LIB_KITS = {
     for (const s of [-1, 1]) for (let k = 0; k < 2; k++) tower(K, "city_commercial/building-" + "jklmn"[(k + (s > 0 ? 2 : 0)) % 5], s * 15, -5 - k * 8, 11 + K.R() * 5, s < 0 ? Math.PI / 2 : -Math.PI / 2, cols[k % 3], night);
     plane(K, 90, 5, 0x3c3f45, 0, 0.012, -12);
     for (let k = 0; k < 12; k++) plane(K, 1.6, 0.22, 0xf4f4f4, -33 + k * 6, 0.02, -12);
-    K.place("car/sedan", -9, -11.2, 1.4, Math.PI / 2); K.place("car/taxi", 7, -12.8, 1.4, -Math.PI / 2); K.place("car/suv", 18, -11.2, 1.6, Math.PI / 2);
+    // (its cars drive along the street behind the fountain: life.js traffic)
     K.place("fantasy_town/fountain-round-detail", 0, -7, 1.0) || cyl(K, 1.8, 2, 0.6, 0xbab4a8, 0, 0.3, -7, 24);
     for (const s of [-1, 1]) {
       for (let k = 0; k < 2; k++) K.place("city_roads/light-curved", s * 7.6, -2 - k * 8, 5, s < 0 ? 0 : Math.PI);

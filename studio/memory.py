@@ -56,6 +56,12 @@ def list_series() -> list[dict]:
             data = _load_json(s_file)
             if data and "id" in data:
                 episodes = data.get("episodes", [])
+                locs = data.get("locations", [])
+                chars = data.get("characters", [])
+                loc_dir = d / "locations"
+                cover_loc = next((l.get("id") for l in locs if l.get("id") and loc_dir.is_dir() and any(loc_dir.glob(f"{l['id']}*.jpg"))), None)
+                if not cover_loc:
+                    cover_loc = next((l.get("id") for l in locs if l.get("id")), None)
                 results.append({
                     "id": data["id"],
                     "title": data.get("title", d.name),
@@ -64,7 +70,10 @@ def list_series() -> list[dict]:
                     "visual_style": data.get("visual_style", "3D Pixar CGI"),
                     "default_language": data.get("default_language", "en"),
                     "aspect_ratio": data.get("aspect_ratio", "16:9"),
-                    "characters_count": len(data.get("characters", [])),
+                    "characters_count": len(chars),
+                    "locations_count": len(locs),
+                    "cast_avatars": [c.get("id") for c in chars[:4] if c.get("id")],
+                    "cover_location": cover_loc,
                     "episodes_count": len(episodes),
                     "latest_episode": episodes[-1] if episodes else None,
                     "updated_at": data.get("updated_at", "")

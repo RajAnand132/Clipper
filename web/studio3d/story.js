@@ -11,6 +11,9 @@ const lerp = (a, b, u) => a + (b - a) * u;
 // where a hand is in the world: the hand at the end of the forearm (it follows the elbow), a little in front of it
 const handPoint = arm => arm.userData.tip ? arm.userData.tip.localToWorld(new THREE.Vector3(0, 0, 0.12))
   : arm.localToWorld(new THREE.Vector3(0, arm.userData.handY || -0.6, 0.12));
+// the way a vehicle people get into faces: down the road (away from the camera), or towards its own side
+export const rideYaw = p => p.away ? Math.PI / 2 : (p.side || 1) > 0 ? 0 : Math.PI;
+const VEHICLES = new Set(["car", "bicycle", "auto", "bus", "tractor", "cart", "scooter"]);
 const ROLLS = new Set(["ball", "coconut", "apple", "orange", "mango", "coin", "egg", "melon", "watermelon", "pumpkin", "football", "marble", "orb"]);
 const backOut = x => { x = clamp01(x); const c = 1.9; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
 const bounceOut = x => { x = clamp01(x); const n = 7.5625, d = 2.75;
@@ -26,7 +29,8 @@ const grp = (...o) => { const g = new THREE.Group(); o.forEach(x => g.add(x)); r
 export const PROPS = {
   car() {
     const body = mesh(new THREE.BoxGeometry(2.2, 0.6, 1.1), M(0xe74c3c, 0.35), 0, 0.6, 0);
-    const glass = mesh(new THREE.BoxGeometry(1.1, 0.46, 0.92), M(0x9fd3ff, 0.12, { metalness: 0.3 }), -0.15, 1.12, 0);
+    const glass = mesh(new THREE.BoxGeometry(1.1, 0.46, 0.92), M(0x9fd3ff, 0.12, { metalness: 0.3, transparent: true, opacity: 0.35, depthWrite: false }), -0.15, 1.12, 0);
+    glass.castShadow = false;
     const roof = mesh(new THREE.BoxGeometry(1.22, 0.09, 1.0), M(0xe74c3c, 0.35), -0.15, 1.38, 0);
     const pillar = mesh(new THREE.BoxGeometry(0.08, 0.46, 0.94), M(0xe74c3c, 0.35), -0.15, 1.12, 0);
     const bumper = mesh(new THREE.BoxGeometry(0.12, 0.16, 1.12), M(0xd0d0d0, 0.3, { metalness: 0.5 }), 1.12, 0.42, 0);
@@ -47,6 +51,86 @@ export const PROPS = {
     bar(P(-0.6, 0.4), P(0, 0.45)); bar(P(0, 0.45), P(0.45, 0.95)); bar(P(-0.6, 0.4), P(-0.25, 0.95)); bar(P(-0.25, 0.95), P(0.45, 0.95)); bar(P(0.6, 0.4), P(0.45, 0.95));
     g.add(mesh(new THREE.BoxGeometry(0.3, 0.06, 0.15), M(0x222222), -0.25, 1.0, 0));
     return { g, size: 1.1, wheels };
+  },
+  // a cooking pot on three stones, a small fire under it
+  pot() {
+    const g = new THREE.Group();
+    for (let k = 0; k < 3; k++) g.add(mesh(new THREE.BoxGeometry(0.18, 0.16, 0.18), M(0x8a8478, 0.9), Math.cos(k * 2.1) * 0.3, 0.08, Math.sin(k * 2.1) * 0.3));
+    g.add(mesh(new THREE.ConeGeometry(0.16, 0.32, 8), B(0xffa62b), 0, 0.2, 0));
+    g.add(mesh(new THREE.CylinderGeometry(0.4, 0.32, 0.4, 20), M(0x55555e, 0.45, { metalness: 0.5 }), 0, 0.42, 0));
+    g.add(mesh(new THREE.TorusGeometry(0.4, 0.035, 8, 24), M(0x77777f, 0.4, { metalness: 0.6 }), 0, 0.62, 0).rotateX(Math.PI / 2));
+    g.add(mesh(new THREE.CylinderGeometry(0.37, 0.37, 0.02, 20), M(0xd9a441, 0.6), 0, 0.58, 0));   // what is cooking
+    g.add(mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.7, 6), M(0x8a5a2b), 0.12, 0.8, 0).rotateZ(-0.35));   // the spoon
+    return { g, size: 0.9, flames: [g.children[3]] };
+  },
+  // a cricket bat
+  bat() {
+    const g = new THREE.Group();
+    g.add(mesh(new THREE.CylinderGeometry(0.04, 0.045, 0.34, 8), M(0x222222, 0.7), 0, 0.85, 0));   // the grip
+    g.add(mesh(new THREE.BoxGeometry(0.2, 0.68, 0.06), M(0xe2c48a, 0.6), 0, 0.34, 0));            // the blade
+    return { g, size: 1.0 };
+  },
+  // an auto-rickshaw: green below, yellow above, black canopy, open sides, three wheels
+  auto() {
+    const g = new THREE.Group(), wheels = [];
+    g.add(mesh(new THREE.BoxGeometry(1.7, 0.14, 1.0), M(0x2f8a3a, 0.5), -0.05, 0.38, 0));        // the floor
+    g.add(mesh(new THREE.BoxGeometry(0.4, 0.45, 0.6), M(0x2f8a3a, 0.5), 0.72, 0.6, 0));           // the driver's front (low: the driver shows)
+    g.add(mesh(new THREE.BoxGeometry(0.06, 0.5, 0.56), M(0x9fd3ff, 0.1, { transparent: true, opacity: 0.35 }), 0.88, 1.35, 0));   // windscreen
+    g.add(mesh(new THREE.BoxGeometry(0.75, 0.5, 1.0), M(0xf2c12e, 0.5), -0.5, 0.7, 0));          // the back seat's box
+    const roof = mesh(new THREE.BoxGeometry(1.75, 0.08, 1.08), M(0x1f1f1f, 0.6), -0.02, 1.62, 0); g.add(roof);
+    for (const [x, z] of [[0.82, 0.48], [0.82, -0.48], [-0.85, 0.48], [-0.85, -0.48]]) g.add(mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.24, 6), M(0x1f1f1f), x, 1.0, z));
+    for (const [x, z] of [[0.75, 0], [-0.55, 0.52], [-0.55, -0.52]]) { const w = mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.14, 16), M(0x222222, 0.8), x, 0.24, z); w.rotation.x = Math.PI / 2; g.add(w); wheels.push(w); }
+    g.add(mesh(new THREE.SphereGeometry(0.07, 8, 6), B(0xfff2a0), 0.9, 0.85, 0));
+    return { g, size: 1.7, wheels };
+  },
+  // a bus with big windows (see-through: who sits inside shows)
+  bus() {
+    const g = new THREE.Group(), wheels = [];
+    g.add(mesh(new THREE.BoxGeometry(4.4, 0.75, 1.3), M(0xd8343c, 0.5), 0, 0.68, 0));            // below the windows
+    g.add(mesh(new THREE.BoxGeometry(4.36, 0.6, 1.26), M(0x9fd3ff, 0.1, { transparent: true, opacity: 0.3, depthWrite: false }), 0, 1.35, 0));
+    for (let k = 0; k < 6; k++) g.add(mesh(new THREE.BoxGeometry(0.08, 0.6, 1.28), M(0xf2f2f2, 0.5), -2.1 + k * 0.84, 1.35, 0));
+    g.add(mesh(new THREE.BoxGeometry(4.44, 0.18, 1.34), M(0xf2f2f2, 0.5), 0, 1.74, 0));            // the roof
+    g.add(mesh(new THREE.BoxGeometry(4.42, 0.12, 1.32), M(0xf2c12e, 0.5), 0, 0.98, 0));            // the stripe
+    for (const x of [-1.4, 1.4]) for (const z of [0.66, -0.66]) { const w = mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.2, 16), M(0x222222, 0.8), x, 0.3, z); w.rotation.x = Math.PI / 2; g.add(w); wheels.push(w); }
+    for (const z of [0.4, -0.4]) g.add(mesh(new THREE.SphereGeometry(0.08, 8, 6), B(0xfff2a0), 2.21, 0.62, z));
+    return { g, size: 4.4, wheels };
+  },
+  // a scooter (or a motorbike)
+  scooter() {
+    const g = new THREE.Group(), wheels = [];
+    for (const x of [-0.5, 0.5]) { const w = mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.12, 16), M(0x222222, 0.8), x, 0.22, 0); w.rotation.x = Math.PI / 2; g.add(w); wheels.push(w); }
+    g.add(mesh(new THREE.BoxGeometry(0.9, 0.12, 0.34), M(0x2f7fe0, 0.4), -0.05, 0.32, 0));           // the footboard
+    g.add(mesh(new THREE.BoxGeometry(0.5, 0.3, 0.38), M(0x2f7fe0, 0.4), -0.3, 0.5, 0));             // under the seat
+    g.add(mesh(new THREE.BoxGeometry(0.55, 0.08, 0.3), M(0x222222, 0.6), -0.3, 0.68, 0));           // the seat
+    const neck = mesh(new THREE.BoxGeometry(0.12, 0.7, 0.22), M(0x2f7fe0, 0.4), 0.42, 0.65, 0); neck.rotation.z = -0.25; g.add(neck);
+    g.add(mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.6, 6), M(0x333333), 0.5, 1.0, 0).rotateX(Math.PI / 2));   // handlebar
+    g.add(mesh(new THREE.SphereGeometry(0.07, 8, 6), B(0xfff2a0), 0.56, 0.86, 0));
+    return { g, size: 1.2, wheels };
+  },
+  // a tractor: big back wheels, small front ones, an open seat
+  tractor() {
+    const g = new THREE.Group(), wheels = [];
+    g.add(mesh(new THREE.BoxGeometry(1.0, 0.45, 0.55), M(0xd8343c, 0.5), 0.45, 0.62, 0));             // the bonnet
+    g.add(mesh(new THREE.BoxGeometry(0.6, 0.25, 0.7), M(0xd8343c, 0.5), -0.3, 0.55, 0));              // under the seat
+    g.add(mesh(new THREE.BoxGeometry(0.34, 0.08, 0.36), M(0x222222, 0.6), -0.32, 0.78, 0));           // the seat
+    g.add(mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.5, 6), M(0x333333), 0.85, 1.05, 0.12));       // the exhaust
+    for (const z of [0.5, -0.5]) { const w = mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.26, 18), M(0x222222, 0.8), -0.35, 0.42, z); w.rotation.x = Math.PI / 2; g.add(w); wheels.push(w); }
+    for (const z of [0.36, -0.36]) { const w = mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.16, 14), M(0x222222, 0.8), 0.7, 0.22, z); w.rotation.x = Math.PI / 2; g.add(w); wheels.push(w); }
+    return { g, size: 1.6, wheels };
+  },
+  // a bullock cart: two big wooden wheels, a platform, and the bullock in front
+  cart() {
+    const g = new THREE.Group(), wheels = [];
+    g.add(mesh(new THREE.BoxGeometry(1.5, 0.1, 1.05), M(0x9a6a3a, 0.8), -0.3, 0.72, 0));
+    for (const z of [0.52, -0.52]) g.add(mesh(new THREE.BoxGeometry(1.5, 0.22, 0.05), M(0x7a4b28, 0.8), -0.3, 0.86, z));   // its sides
+    for (const z of [0.6, -0.6]) { const w = mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.08, 14), M(0x6e4224, 0.85), -0.3, 0.55, z); w.rotation.x = Math.PI / 2; g.add(w); wheels.push(w); }
+    for (const z of [0.2, -0.2]) g.add(mesh(new THREE.BoxGeometry(1.2, 0.06, 0.06), M(0x7a4b28), 0.9, 0.7, z));   // the shafts
+    const ox = new THREE.Group(); ox.position.set(1.65, 0, 0); g.add(ox);
+    ox.add(mesh(new THREE.CapsuleGeometry(0.28, 0.6, 4, 10), M(0xf0ece2, 0.8), 0, 0.85, 0).rotateZ(Math.PI / 2));
+    ox.add(mesh(new THREE.SphereGeometry(0.2, 12, 10), M(0xf0ece2, 0.8), 0.55, 1.0, 0));
+    for (const z of [0.12, -0.12]) ox.add(mesh(new THREE.ConeGeometry(0.04, 0.22, 6), M(0x3a2a1c), 0.55, 1.25, z));
+    for (const [x, z] of [[0.3, 0.15], [0.3, -0.15], [-0.3, 0.15], [-0.3, -0.15]]) ox.add(mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.6, 6), M(0xf0ece2, 0.8), x, 0.3, z));
+    return { g, size: 2.6, wheels, ox };
   },
   ball() { const g = grp(mesh(new THREE.SphereGeometry(0.35, 24, 16), M(0xffffff, 0.4), 0, 0.35, 0),
       mesh(new THREE.TorusGeometry(0.35, 0.05, 8, 28), M(0xe74c3c, 0.4), 0, 0.35, 0)); return { g, size: 0.7 }; },
@@ -674,6 +758,7 @@ export function buildStory(scene, spec, cast, world = {}) {
     let built = p.recipe ? fromRecipe(p.recipe, p.size || 0.8) : make();
     // a real model from the library when there is one (models.js), at the size the shape had
     const real = p.model && hasModel(p.model) ? modelFit(p.model, built.size) : null;
+    if (real && VEHICLES.has(p.name) && real.children[0]) real.children[0].rotation.y = Math.PI / 2;
     if (real) built = { g: real, size: built.size };
     const g = built.g; g.visible = false;
     if (p.color != null) tintProp(g, p.color);
@@ -750,6 +835,13 @@ export function updateStory(story, t) {
       else if (ev.do === "peel" && e > 0.7 && !b._peeled) {   // peeled: the fruit inside shows
         b._peeled = true; g.traverse(o => { if (o.isMesh && o.material && o.material.color) { o.material = o.material.clone(); o.material.map = null; o.material.color.set(0xfff1c8); } });
       }
+      else if (ev.do === "drive") {
+        const d = e < 1.4 ? 1.6 * e * e : 3.14 + (e - 1.4) * 4.5;
+        if (p.away) z -= d; else x += (p.side || 1) * d;   // down the road, or off to its own side
+        y += Math.abs(Math.sin(t * 9)) * 0.02;
+        (b.wheels || []).forEach(w => { w.rotation[w.geometry.type === "TorusGeometry" ? "z" : "y"] = -d / 0.3 * (p.side || 1); });
+        if (b.ox) b.ox.children.forEach((o, i) => { if (i >= 4) o.rotation.x = Math.sin(t * 8 + i) * 0.4; });   // the bullock walks
+      }
       else if (ev.do === "sail") { x += Math.min(e * 0.9, 10); y += Math.sin(t * 2) * 0.04; g.rotation.z = Math.sin(t * 1.6) * 0.05; }   // off it goes, rocking
       else if (ev.do === "open") {   // a door or gate swings open (once: a second "open" does not shut it first)
         if ((p.events || []).some(o => o.do === "open" && o.t < ev.t)) continue;
@@ -757,10 +849,17 @@ export function updateStory(story, t) {
         if (b.door) b.door.rotation.y = -1.7 * u;
         (b.gate || []).forEach(({ h, s }) => { h.rotation.y = s * 1.5 * u; });
       }
+      else if (ev.do === "close") {   // a door or gate that was opened swings shut again
+        if (!(p.events || []).some(o => o.do === "open" && o.t < ev.t)) continue;
+        const u = 1 - ease(clamp01(e / 0.9));
+        if (b.door) b.door.rotation.y = -1.7 * u;
+        (b.gate || []).forEach(({ h, s }) => { h.rotation.y = s * 1.5 * u; });
+      }
       else if (ev.do === "break") { const u = clamp01(e / 0.35); g.scale.y = 1; s *= 1 - 0.15 * u; g.rotation.z = u * 0.9; if (e > 0.35) { g.scale.set(1.25, 0.25, 1.25); } }
     }
     if (gone) { g.visible = false; continue; }
     g.visible = true; g.position.set(x, y, z);
+    if (p.ridden) g.rotation.y = rideYaw(p);   // a vehicle people get into faces the way it will go
     if ((p.events || []).some(ev => ev.do === "break" && t - ev.t > 0.35)) g.scale.set(1.25 * s * (p.scale || 1), 0.25 * s * (p.scale || 1), 1.25 * s * (p.scale || 1));
     else g.scale.setScalar(Math.max(0.001, s * (p.scale || 1)));
     if (b.light) b.light.intensity = (b.light.userData.base ??= b.light.intensity) * (0.8 + 0.25 * Math.sin(t * 17) * Math.sin(t * 7.3));

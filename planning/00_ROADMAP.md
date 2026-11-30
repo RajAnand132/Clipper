@@ -3,6 +3,13 @@
 > **Status**: the single order of work, agreed on 30 November 2026. Every plan below keeps its details; this page
 > says **what is done, what is left, and in which step each left-over piece is built.**
 > When a step is finished, mark it here and in its plan.
+>
+> **Where we are (30 November 2026): Steps 1–4 are complete and tested; Step 5 is next.** Added while finishing
+> Step 1: moving water, town traffic with headlights and a traffic signal, vehicles the characters ride (car, auto,
+> bus, tractor, bullock cart, scooter, bicycle) with the driver steering, 10 more recorded movements (135 in all) and
+> 13 everyday hand-made actions (close, kick, catch, read, cook, bat, high five, shake hands, fly, namaste, salute,
+> pray, sing). Every action a script asks for is now acted. Tests: story 186, anim3d 45, sets 43, production 77,
+> characters 45, sound 67, progress 37, queue 26, speed 15 — all pass.
 
 The plans grew one by one, so the same work appeared in several of them (the GPU encoder in 02, 08 and 18; voice
 effects in 18 and 19; the live preview in 09, 18 and 19; the shorts flywheel in 06, 08 and 18; wind, eyes and tails
@@ -21,10 +28,11 @@ in 14 and 19). Here each piece has exactly one place.
 | 10 Production progress | Progress per scene, timers, resume after a restart |
 | 12 Sets | 57 set kits, Location Vault, AI place tools |
 | **14 Stages 1–5** | Fixes, the 3D model library, the script writes the acting, things kept and placed, camera goes to who is named, actions with things, doors, boats, time changes |
-| **14 Stage 5b** (= plan 17 Motion Vault) | Any action learned once and kept: 125 recorded movements + AI-designed ones, the 🎬 Movements page, new kinds of places designed and kept |
-| **Step 3: What's on screen** (= 14 Stage 7, the check) | For every scene of a made episode: what the script mentioned, shown or not, and why (`onscreen.py`, 🔎 button on each episode). The full test episode is postponed by the owner. |
+| **14 Stage 5b** (= plan 17 Motion Vault) | Any action learned once and kept: 135 recorded movements (10 added 30 November) + AI-designed ones, the 🎬 Movements page, new kinds of places designed and kept |
+| **Step 3: What's on screen** (= 14 Stage 7, the check) | For every scene of a made episode: what the script mentioned, shown or not, and why (`onscreen.py`, 🔎 button on each episode). The full test episode was made and checked by the owner (30 November): working fine. |
 | **Step 2: Better bodies and journeys** (parts of 19) | Elbows and knees on every character (the 125 recorded movements rebuilt with them), squash and stretch on jumps and hops, journeys: a road to a far place (mountain, temple, castle, village, city, river, forest), the cast walking it together, and the camera travelling beside, ahead and behind them |
-| **Step 1: Living scenes** (= 14 Stage 6, parts of 19) | Grass in the wind, sun rays, lanterns that light as night falls, people strolling, hens, birds, fish, eyelids, eyes that follow the speaker, swaying tails, ears, capes and ponytails, dropped balls that roll (`web/studio3d/life.js`) |
+| **Step 4: Faster making and better control** (= 18 Phases 1, 2, 5; the pending parts of 02, 08, 10) | One video encoder for every step (Quick Sync on this laptop), voices made while the scene before is drawn, frames handed to ffmpeg while the next is drawn, ⏹ Stop that keeps everything finished, time left from speeds remembered per format, look and drawing height, and the 🌙 overnight queue |
+| **Step 1: Living scenes** (= 14 Stage 6, parts of 19) | Grass in the wind, sun rays, lanterns that light as night falls, people strolling, hens, birds, fish, eyelids, eyes that follow the speaker, swaying tails, ears, capes and ponytails, dropped balls that roll (`web/studio3d/life.js`); flowing water and waterfalls, town traffic with headlights and a traffic signal, and characters riding a car, auto, bus, tractor, cart, scooter or bicycle |
 | Setup | `setup.bat` / `start.bat`, `fetch_assets` (every download in one command) |
 
 Partly built (the rest is placed in the steps below): 02 long videos, 03 speaker tracking, 04 publishing, 08
@@ -36,7 +44,7 @@ universal video engine, 09 3D engine, 11 sound and story visuals.
 
 Each step works on its own when it is finished. Downloads, if any, are added to `studio/fetch_assets.py`.
 
-### Step 1 — Living scenes (plan 14 Stage 6) · **built 30 November**
+### Step 1 — Living scenes (plan 14 Stage 6) · **complete 30 November** (extras: water, traffic, rides, everyday actions)
 Scenes stop looking frozen.
 - **Wind:** instanced 3D grass and flowers that sway, leaves and water that move *(from plan 19 Phase 1.5)*.
 - **Light:** golden hour, rays through trees, lanterns and street lamps glowing at night *(19 Phase 1.6)*.
@@ -45,8 +53,33 @@ Scenes stop looking frozen.
 - **Background life:** people and animals going about their day: villagers, shopkeepers, traffic, birds, fish
   *(19 extension 2: instanced crowds)*.
 - **Things that drop bounce and roll** (a ball, a coconut, coins) *(19 Phase 1.6)*.
+- **Completed 30 November (the last pieces, and more real-world movement):**
+  - **Moving water:** rivers flow (glints drift downstream), lakes shimmer, every water surface rises and falls a
+    little, waterfalls pour (streaks falling) with breathing spray.
+  - **Traffic** on a street behind the actors (never through them): cars, taxis, vans, delivery vans and a police car
+    now and then downtown, on the city street (turning in from a side street and driving away down the left lane,
+    coming up the right lane and turning off), at the bus stop and on the highway (with trucks); a tractor and a
+    cart on the village track; flying cars in the future city. Library models (`models.py` `TRAFFIC`), one speed per
+    lane so they never bump.
+  - **Lights:** headlights and red tail-lights at night, a traffic signal (green, amber, red) on town streets.
+  - **Riding vehicles:** "board" and the new "drive" action: a car, an auto-rickshaw, a bus, a tractor, a bullock
+    cart (with its bullock), a scooter or a bicycle. The vehicle stands behind them, big enough for its riders, drawn
+    with clear glass or open sides so whoever sits inside shows; each gets in at their seat (the first one drives),
+    and it drives off once all are in: down the road where the place has one (city street, highway, bus stop,
+    village, a journey), else to its own side. The camera goes wide to show it. A car named in a line now drives in
+    front-first. The driver steers (the recorded steering movement, arms only).
+  - **10 more recorded movements** from the Quaternius files already downloaded (no new download): carrying a load,
+    sprinting, an overarm throw or bowling, climbing onto a wall, squatting, picking from a table, pushing hard, on
+    guard with a sword, a disco dance, a zombie sway (135 in all). The pack's pistols and extra punches are left out
+    for children.
+  - **13 everyday actions made by hand** (those that change the scene or need two characters): close a door or gate,
+    kick a ball (it flies off), catch a thing thrown to you, read (a book in both hands), cook (stirring a pot),
+    bat (a cricket bat swing), high five and shake hands (both step towards each other, face, and the hands meet),
+    fly (up, arms out, and land), namaste, salute, pray (eyes shut), sing. A thing named for them by default (a book,
+    a pot, a bat, a ball). An action with a thing the script asked for is never dropped for a gesture at the same
+    time. Every action asked for is now acted: hand-made, recorded, or designed once by the AI.
 
-### Step 2 — Better bodies and journeys · **built 30 November**
+### Step 2 — Better bodies and journeys · **complete 30 November**
 - **Elbows and knees** (two-part arms and legs, waist twist) *(19 Phase 1.1)*. The Motion Vault's 125 recorded
   movements are rebuilt to use them, so a salute reaches the forehead and a crouch bends the knees.
 - **Squash and stretch** on jumps and hops.
@@ -54,7 +87,7 @@ Scenes stop looking frozen.
   walking along it together, and moving cameras (beside them, ahead of them, behind them looking at the
   destination) *(19 Phases 1.2, 1.3)*.
 
-### Step 3 — The check and a full new episode (plan 14 Stage 7) · **check built 30 November**
+### Step 3 — The check and a full new episode (plan 14 Stage 7) · **complete 30 November** (test episode made and checked)
 - **"What's on screen"** for every scene: **built** (`studio/anim3d/onscreen.py`). While an episode is made, each
   scene's report is worked out from the 3D scene it was really made from and kept in the episode
   (`onscreen.json`, not removed by the clean-up); the **🔎 What's on screen** button on a finished episode shows it
@@ -68,19 +101,39 @@ Scenes stop looking frozen.
   character who does it, at its word, when the studio can do it. "What's on screen" checks every mention against the
   picture ("12 of 14 things the lines mention are shown") and lists the rest with why: no design yet, nothing shows
   it, nobody acts it, set somewhere else, named but not in the scene.
-- **A brand-new test series and episode** made from start to finish: **postponed by the owner (30 November)**. It is
-  the first thing to do before Step 5's new show flow is tried, or whenever the owner makes a new episode (the test
-  prompt "Chiki and Balu's magical journey" covers everything up to Step 2).
+- **A brand-new test series and episode** made from start to finish: **done (30 November)**. The owner made and
+  checked a full new episode with Steps 1–4 in place; it works as it should.
 
-### Step 4 — Faster making and better control · about 4 days · no downloads
-- **One GPU video encoder** for every step (Intel Quick Sync first, then NVIDIA, AMD, else the CPU)
-  *(18 Phase 1.1; also the pending parts of 02 and 08)*.
-- **Overlap:** while one scene is drawn, the next one's voices are made and the last one is finished *(18 Phase 1.2)*.
-- **Faster frame pipe** from the browser to ffmpeg *(18 Phase 2)*.
-- **Cancel cleanly** (finished scenes kept for resume), **accurate time left** per look and size, and an
-  **overnight queue** of several episodes *(18 Phase 5)*.
+### Step 4 — Faster making and better control · **complete 30 November** · no downloads
+- **One video encoder** for every step: **built** (`studio/media.py`: `video_encoder`, `venc`, `encode`). Looked for
+  once: Intel Quick Sync, then NVIDIA, then AMD, else the processor (`PEAKCUT_FFMPEG_ENCODER` chooses one). Every
+  encode uses it (scene finishing, Ken Burns shots, joining, the short, the 3D pieces); one that fails on a real video
+  is done again on the processor, which is then used until PeakCut restarts. On this laptop Quick Sync works
+  (NVIDIA's needs a newer driver, AMD's is not there). Measured: steps that are mostly encoding are **1.9× faster**
+  (7.5 s → 4.0 s); drawing a 3D scene only about **5%** (41.7 s → 39.7 s), because the drawing itself takes the time
+  *(18 Phase 1.1; the pending parts of 02 and 08)*.
+- **Overlap:** **built** for the voices: while a scene is drawn, the next scene's voices are made in the background
+  (`production.voices_ahead`; made once even when both ask). Finishing the last scene while the next is drawn is left
+  out on purpose: one browser already fills the processor and the graphics chip (two browsers drew a 14-second scene
+  in 104 s, one in 90 s), so it would only take turns *(18 Phase 1.2)*.
+- **Faster frame pipe:** **built**: each drawn frame is handed to ffmpeg while the browser draws the next. Measured per
+  frame: about 85 ms drawing, 33 ms finishing effects, 42 ms picture compression in the browser, 50–70 ms transfer.
+  Sending frames in batches and lighter compression were tried and gave nothing, so they were not kept. More
+  browsers per scene can be set (`PEAKCUT_3D_BROWSERS`, default 1) for a stronger computer *(18 Phase 2)*.
+- **Stop cleanly:** **built**: **⏹ Stop** in the production panel (and on the queue page). The scene being drawn ends
+  within a few seconds; its finished 150-frame pieces, the finished scenes and the voices are kept; the episode shows
+  as "Stopped by you" with Resume, Open the saved script and Queue it, also after a restart.
+- **Accurate time left:** **built** (`studio/progress.py`): two speeds remembered for each kind of episode (format,
+  look, drawing height) in `render_speed.json`: seconds per second of scene, and of the last steps per second of
+  episode. Once a scene of the episode is finished its own speed is used; the scene being made counts its own pace;
+  a height never made here is guessed from the nearest one.
+- **Overnight queue:** **built** (`studio/episode_queue.py`, **🌙 Queue** next to 🎬 Movements). Approve with
+  **🌙 Add to the overnight queue**, as many episodes from any series as you like, then Start. One at a time; a
+  failed one is noted and the next is made; Stop pauses the queue; a queue running when PeakCut closed comes back
+  paused, and its episode carries on keeping what it made. Queued episodes keep their numbers (a new episode is
+  numbered after them) *(18 Phase 5)*.
 
-### Step 5 — Ideas and show recipes (plans 15 + 16) · about 8–10 days
+### Step 5 — Ideas and show recipes (plans 15 + 16) · about 8–10 days · **next**
 - **First, refresh plans 15 and 16** (agreed 30 November) with what each recipe option can show now: Steps 1–2 and
   plan 14 Stage 5b came after they were written (journeys for Travel, Sports and the Mixed world; the 125 recorded
   movements for comedy and slapstick; night and lanterns for Spooky; animal impressions and peek-a-boo for Toddlers),
@@ -94,14 +147,12 @@ Scenes stop looking frozen.
   thought bubble, things inside containers ("in the basket", "on the table"); switching an existing series to
   another format or recipe *(plan 08)*.
 
-### Step 6 — Richer look and sound (free downloads) · about 4 days
-- **Real skies and surfaces:** Poly Haven 1K sky pictures (HDRI) and ground, wood and stone textures
-  *(19 Phase 3)*.
-- **Real sound effects:** free CC0 footsteps, doors, thunder, birds, splashes, crowds, used before the made-up
-  ones; a manager for music and effect packs *(19 Phase 4.1, plan 11 P2)*.
+### Step 6 — Richer look and sound (free downloads via `studio/fetch_assets.py`) · about 4 days
+- **Real skies and surfaces:** Poly Haven `1K` sky pictures (HDRI) and Poly Haven / ambientCG `1K` PBR textures (grass, wood, stone, cobble, sand) wired through `fetch_assets.py`, `worker.py`, `post.js`, and `sets.js` *(19 Phase 3)*.
+- **Real sound effects & music:** Kenney Audio + Freesound CC0 foley (`footstep`, `door_creak`, `thunder`, `birds`, `splash`, `crowd`) + FreePD CC0 / Incompetech music packs wired into `fetch_assets.py` and `sfx.py` before numpy synth fallback; a manager for music and effect packs *(19 Phase 4.1, plan 11 P2)*.
 - **Character voice effects:** robot, cave echo, phone, monster, child, megaphone, chosen per character
   *(19 Phase 4.2 = 18 Phase 4.1)*.
-- **Hindi caption look:** the Modak bubble font and a Devanagari / Hinglish / both caption choice per series
+- **Hindi caption & thumbnail fonts + emojis:** `Modak-Regular.ttf`, genre Hindi fonts (`YatraOne`, `RozhaOne`, `Kalam` — OFL), OpenMoji/Twemoji reaction icons, and a Devanagari / Hinglish / both caption choice per series
   *(18 Phase 4.2, plan 07)*.
 - **More culture in places:** UK-style dressing for Western places *(plan 12)*.
 
@@ -119,6 +170,7 @@ Scenes stop looking frozen.
   *(plan 11 P5, plan 08)*; an **AI Studio tab in Settings** *(plan 08)*.
 - **Splitting the two biggest files** (`server.py`, `index.html`) into smaller parts, same addresses and tests
   *(18 Phase 3.3)*.
+- **Series Studio look-only UI polish & local UI assets:** cleaner header, visual scene render grid, sleeker vault/episode cards (keeping all existing functionality and tests intact), plus local Lucide icons and Plus Jakarta Sans / Inter font in `web/vendor/` via `fetch_assets.py` *(18 Phase 3.4)*.
 - *Optional:* a Blender "hero episode" preset for a season premiere *(plan 09 P4, 19 extension 1)*.
 
 ---
@@ -137,7 +189,7 @@ Scenes stop looking frozen.
 | 06 (rest) | Moving series storage from JSON into the database; turning a long video into a series; locking a character's look in AI pictures | Only if needed |
 | 08 (rest) | Image and video AI providers (ComfyUI etc.), one-off videos | Needs a stronger GPU or online services |
 | 09 P3 (rest) | Characters from a picture (image-to-3D on Colab), a set of starter characters | Decide with 19 Phase 2 |
-| 19 Phase 2 | Fully rigged `.glb` characters with their own skeletons | Big change; Step 2's elbows and knees and the Motion Vault cover most of it. Decide after Step 3 |
+| 19 Phase 2 | Fully rigged `.glb` characters with their own skeletons (Quaternius / Mixamo, `AnimationMixer`) | **Decided 30 November: later, when the owner asks.** Big change; Step 2's elbows and knees and the Motion Vault cover most of it. The rigged Quaternius mannequins are already downloaded (motions pack), so a first trial needs no download; the plan is in 19 Phase 2 |
 
 ---
 
@@ -155,22 +207,22 @@ Scenes stop looking frozen.
 | Plan | Done | Left, and where |
 | :--- | :--- | :--- |
 | 01 Design & visuals | ✓ | small caption extras: independent |
-| 02 Long video & performance | chunked speech recognition | GPU encoder: **Step 4**; two-stage AI reading: independent |
+| 02 Long video & performance | chunked speech recognition, GPU encoder (Step 4) | two-stage AI reading: independent |
 | 03 Speaker tracking | shot-based framing | voice + mouth speaker choice, smooth panning, on/off switch: independent |
 | 04 Multi-platform publishing | YouTube, Instagram, TikTok | full episodes + playlist: **Step 7**; X, LinkedIn, Discord: independent |
 | 05 Text to video | ✓ | — |
 | 06 Episodic series | ✓ (JSON) | 3–5 shorts: **Step 7**; database, long-video-to-series, look lock: independent |
 | 07 Hindi | ✓ | Modak font + caption script choice: **Step 6**; Hindi speech recognition: independent |
-| 08 Universal video engine | formats, Phase A | GPU encoder: **Step 4**; format switcher: **Step 5**; Script Editor v2, Settings tab: **Step 8**; shorts: **Step 7**; AI providers, one-off videos: independent |
+| 08 Universal video engine | formats, Phase A, GPU encoder (Step 4) | format switcher: **Step 5**; Script Editor v2, Settings tab: **Step 8**; shorts: **Step 7**; AI providers, one-off videos: independent |
 | 09 Real 3D engine | P0, P1 | live preview, Blender: **Step 8**; image-to-3D, starter characters: independent |
-| 10 Production progress | ✓ | cancel, time-left memory, queue: **Step 4** |
+| 10 Production progress | ✓ (cancel, time-left memory and queue: Step 4) | — |
 | 11 Sound & story visuals | P1, P3, P4 | sound packs: **Step 6**; cue chips, info cards: **Step 8** |
 | 12 Sets | ✓ (57 kits) | all kits in the picker: **Step 5**; UK dressing: **Step 6** |
 | 13 Multiple AI keys | — | independent, waiting for "go" |
-| 14 Show what is said | Stages 1–7, 5b (Stage 7's test episode postponed by the owner) | Stage 4 leftovers: **Step 5** |
+| 14 Show what is said | Stages 1–7, 5b (Stage 7's test episode made and checked); vehicle rides and 13 everyday actions (30 November) | Stage 4 leftovers: **Step 5** |
 | 15 Ideas of every kind | — | **Step 5** |
 | 16 Show recipes | — | **Step 5** |
-| 17 Motion Vault | ✓ (as 14 Stage 5b) | — |
-| 18 Performance, UX & publishing | — | Phases 1, 2, 5: **Step 4**; 3.1: **Step 5**; 4: **Step 6**; 6: **Step 7**; 3.2, 3.3: **Step 8** |
-| 19 Local cinema | hand-held things, motion clips (via 14); wind, light, eyes, tails, crowds, bounce (Step 1); elbows/knees, squash and stretch, roads, journey cameras (Step 2) | skies, textures, sounds, voice effects: **Step 6**; preview, Blender: **Step 8**; rigged characters: decide after Step 3 |
+| 17 Motion Vault | ✓ (as 14 Stage 5b); 135 recorded movements, drivers steer (30 November) | — |
+| 18 Performance, UX & publishing | Phases 1, 2, 5 (Step 4) | 3.1: **Step 5**; 4: **Step 6**; 6: **Step 7**; 3.2, 3.3: **Step 8** |
+| 19 Local cinema | hand-held things, motion clips (via 14); wind, light, eyes, tails, crowds, bounce, moving water, traffic, headlights, a traffic signal (Step 1); elbows/knees, squash and stretch, roads, journey cameras (Step 2) | skies, textures, sounds, voice effects: **Step 6**; preview, Blender: **Step 8**; rigged characters: later, when asked (independent) |
 

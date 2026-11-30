@@ -12,6 +12,77 @@ from . import config
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
+# ---------------------------------------------------------------- the video encoder (roadmap Step 4)
+# Encoding on the graphics chip is about twice as fast as on the processor (Intel Quick Sync on a laptop's built-in
+# graphics, NVIDIA NVENC, AMD AMF), and it leaves the processor free for the browser drawing the 3D frames. Which one
+# works is found once, by encoding a few black frames with each; the processor (libx264) is always the fallback.
+# PEAKCUT_FFMPEG_ENCODER=libx264 (or qsv, nvenc, amf) chooses by hand; "auto" (the default) tries them in order.
+_ENC = {"name": None, "broken": False}
+_HW = {"qsv": "h264_qsv", "nvenc": "h264_nvenc", "amf": "h264_amf"}
+
+
+def _encoder_works(codec: str) -> bool:
+    try:
+        p = subprocess.run(["ffmpeg", "-hide_banner", "-v", "error", "-f", "lavfi", "-i", "color=c=black:s=320x240:d=0.2",
+                            "-frames:v", "4", "-c:v", codec, "-f", "null", "-"],
+                           capture_output=True, creationflags=NO_WINDOW, timeout=30)
+        return p.returncode == 0
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def video_encoder() -> str:
+    """The encoder used for videos: "qsv", "nvenc", "amf" or "libx264" (found once, then remembered)."""
+    if _ENC["broken"]:
+        return "libx264"
+    if _ENC["name"] is None:
+        want = (config.env("PEAKCUT_FFMPEG_ENCODER") or "auto").strip().lower().replace("h264_", "")
+        if want in ("libx264", "x264", "cpu", "software"):
+            _ENC["name"] = "libx264"
+        elif want in _HW:
+            _ENC["name"] = want if _encoder_works(_HW[want]) else "libx264"
+        else:
+            _ENC["name"] = next((k for k in ("qsv", "nvenc", "amf") if _encoder_works(_HW[k])), "libx264")
+    return _ENC["name"]
+
+
+def venc(crf: int = 20, preset: str = "veryfast", maxrate: bool = False, soft: bool = False) -> list:
+    """The ffmpeg video settings for an encode at about this quality (crf: lower is better; 17 near-lossless, 20
+    good, 28 small): the graphics chip's encoder when there is one, else the processor's. The picture format is
+    4:2:0, which plays everywhere."""
+    name = "libx264" if soft else video_encoder()
+    if name == "qsv":
+        return ["-c:v", "h264_qsv", "-global_quality", str(crf + 3), "-preset", "fast" if preset != "veryslow" else "slow",
+                "-pix_fmt", "nv12"]
+    if name == "nvenc":
+        return ["-c:v", "h264_nvenc", "-preset", "p4", "-rc", "vbr", "-cq", str(crf + 2), "-pix_fmt", "yuv420p"]
+    if name == "amf":
+        return ["-c:v", "h264_amf", "-quality", "balanced", "-rc", "cqp", "-qp_i", str(crf + 2), "-qp_p", str(crf + 3),
+                "-pix_fmt", "yuv420p"]
+    return ["-c:v", "libx264", "-preset", preset, "-crf", str(crf), "-pix_fmt", "yuv420p",
+            *(["-maxrate", "8M", "-bufsize", "16M"] if maxrate else [])]
+
+
+def hardware_failed(why: str = "") -> None:
+    """The graphics encoder failed on a real video: the processor is used from now on (until PeakCut restarts)."""
+    if not _ENC["broken"] and video_encoder() != "libx264":
+        import logging
+        logging.getLogger("peakcut.media").warning("the graphics video encoder failed (%s); using the processor from now on", why[-200:])
+    _ENC["broken"] = True
+
+
+def encode(build, run, crf: int = 20, preset: str = "veryfast", maxrate: bool = False):
+    """Run one video encode: build(video settings) -> the ffmpeg command, run(command) -> its CompletedProcess. When
+    the graphics encoder fails, the same encode is done again on the processor (and the processor is used from then
+    on), so a video is never lost to a graphics driver."""
+    hw = video_encoder() != "libx264"
+    p = run(build(venc(crf, preset, maxrate)))
+    if hw and getattr(p, "returncode", 0) != 0:
+        hardware_failed(str(getattr(p, "stderr", "") or ""))
+        p = run(build(venc(crf, preset, maxrate, soft=True)))
+    return p
+
+
 # ---------------------------------------------------------------- when YouTube refuses this server
 # YouTube sometimes refuses a server's downloads altogether ("sign in to confirm you're not a bot"). It is a
 # refusal of one way of asking from one address, not of the video. So YouTube is asked in several ways, in order:

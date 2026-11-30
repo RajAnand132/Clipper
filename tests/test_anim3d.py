@@ -19,8 +19,10 @@ os.environ["PEAKCUT_IMAGE_PROVIDERS"] = "procedural"
 os.environ["PEAKCUT_3D_HEIGHT"] = "360"      # small and quick for the test
 os.environ["PEAKCUT_3D_FPS"] = "12"
 
-from studio import anim3d, concat, formats, production, tts  # noqa: E402
+from studio import ai, anim3d, concat, formats, production, tts  # noqa: E402
 from studio.anim3d import characters as toon, director  # noqa: E402
+
+ai.ready = lambda: False   # offline: no AI calls (a new kind of place, a new movement) from a test, on anyone's key
 
 
 def check(name, condition):

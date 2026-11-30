@@ -1,8 +1,8 @@
 # Engineering Plan 19 — 100% Local Cinema, Real Animation & Offline Assets
 
 > **Plan ID**: `PLAN-19` (first numbered 17; renumbered on 30 November, 17 is the Motion Vault)
-> **Status**: **In Development** (Step 1 parts built 30 November: instanced grass with wind (1.5), light rays and lanterns, bounce and roll (1.6), eyelids, eyes that follow and swaying tails, ears, capes (second half of 1.1), background crowds and animals (extension 2); see plan 14 Stage 6. Step 2 parts built 30 November: two-part arms and legs with elbows and knees (1.1, first half; waist twist was already there as body turn), squash and stretch, continuous roads to the destination with the far landmark (1.2: mountain, temple, castle, village, city, river, forest), journey mode and the `track_side` / `track_lead` / `track_dest` cameras (1.3))
-> **Roadmap**: Phases 1.5, 1.6, the eyes/tails of 1.1 and extension 2 were Step 1 (built); elbows and knees (1.1), roads and journey cameras (1.2, 1.3) were Step 2 (built); Phases 3 and 4 in Step 6; extensions in Steps 1 and 8; Phase 1.4 and the motion clips of Phase 2 are already built (plan 14 Stages 5 and 5b); rigged .glb characters (Phase 2) are decided after Step 3 (see [00_ROADMAP.md](00_ROADMAP.md)).
+> **Status**: **In Development** (Step 1 parts built 30 November: instanced grass with wind (1.5), light rays and lanterns, bounce and roll (1.6), eyelids, eyes that follow and swaying tails, ears, capes (second half of 1.1), background crowds and animals (extension 2); see plan 14 Stage 6. Step 2 parts built 30 November: two-part arms and legs with elbows and knees (1.1, first half; waist twist was already there as body turn), squash and stretch, continuous roads to the destination with the far landmark (1.2: mountain, temple, castle, village, city, river, forest), journey mode and the `track_side` / `track_lead` / `track_dest` cameras (1.3)) Also 30 November: moving water and waterfalls, town traffic with headlights and a traffic signal, and vehicles the characters ride (extension 2); rigged characters (Phase 2): later, when asked.
+> **Roadmap**: Phases 1.5, 1.6, the eyes/tails of 1.1 and extension 2 were Step 1 (built); elbows and knees (1.1), roads and journey cameras (1.2, 1.3) were Step 2 (built); Phases 3 and 4 in Step 6; extensions in Steps 1 and 8; Phase 1.4 and the motion clips of Phase 2 are already built (plan 14 Stages 5 and 5b); rigged .glb characters (Phase 2): **decided 30 November to do later, when the owner asks** (independent; see [00_ROADMAP.md](00_ROADMAP.md)).
 > **Builds on**: 3D Animation Engine (`PLAN-09`), Sets & Environments (`PLAN-12`), Show What Is Said (`PLAN-14`)
 > **Hardware Target**: Runs 100% locally & fast on modest GPUs (tested target: **2 GB VRAM / NVIDIA MX110** + Chrome WebGL2) — **no cloud AI APIs and no heavy 12–24 GB local AI models** (`Hunyuan3D`, `TRELLIS`, `Wan 2.1`).
 > **Modules**: `web/studio3d/runtime.js`, `web/studio3d/sets.js`, `web/studio3d/story.js`, `web/studio3d/post.js`, `web/studio3d/models.js`, `studio/anim3d/director.py`, `studio/anim3d/blocking.py`, `studio/sfx.py`, `studio/tts.py`
@@ -74,7 +74,14 @@ flowchart LR
    - Additive soft cone beams for sunlight shafts, lanterns, and streetlamps at night.
    - Deterministic bounce formula for `drop` props (`ball`, `apple`, `banana`, `coconut`, `coin`): damped parabolic bounces + slight roll, computed directly from `dt = t - p.t0`.
 
-### Phase 2 — Local Rigged `.glb` Characters & Motion Clips *(One-Time Free CC0 Pack)*
+### Phase 2 — Local Rigged `.glb` Characters & Motion Clips *(One-Time Free CC0 Pack)* · **later, when asked**
+> Decided 30 November: kept for later. Checked against the code then: the browser serves only `/models/` (add `/chars/`,
+> `/anims/`); `models.js` copies models with `clone(true)`, which breaks skinned meshes (needs `SkeletonUtils.clone`);
+> `buildCharacter` / `animateCharacter` in `runtime.js` are where the rig plugs in. The rigged Quaternius mannequins
+> (`Mannequin_F.glb`, `UAL2_Standard.glb`) are already in `data/assets/motions/source/quaternius/`. Costs to weigh:
+> the mannequins have no face (lip-sync, eyelids and eyes that follow would be lost on them), they are human-shaped
+> only (animals stay procedural), and the 39 hand-made actions, 125 movements, held things and head tracking must be
+> joined to the new bones. Suggested start: a 1–2 day trial, one rigged human as an opt-in in the Character Vault.
 1. **Asset Folder (`data/assets/anims/` & `data/assets/chars/`):**
    - Store free CC0 rigged `.glb` characters (**Quaternius** stylized humans & animated animals) and **Adobe Mixamo** motion clips converted once to `.glb` via local **Blender**.
 2. **`AnimationMixer` Integration (`runtime.js` + `models.js`):**
@@ -82,15 +89,15 @@ flowchart LR
    - Cross-fade clips (`idle`, `walk`, `run`, `talk`, `wave`, `jump`, `sit`, `scared`, `dance`) deterministically using `mixer.setTime(t)` so `renderAt(t)` remains frame-exact for chunked rendering.
    - Fall back seamlessly to the procedural 2-joint rig when `model_3d` is not set.
 
-### Phase 3 — Poly Haven HDRIs & PBR Textures *(One-Time Free CC0 Pack)*
-1. **Asset Folder (`data/assets/env/`):**
-   - Store 6–8 lightweight `1K` `.hdr` files (`dawn`, `day`, `sunset`, `night`, `indoor`) and tileable PBR maps (`grass`, `wood`, `stone`, `sand`, `cobble`).
-2. **Runtime Integration (`post.js` + `sets.js`):**
-   - Load `.hdr` via Three.js `RGBELoader` + `PMREMGenerator` (falling back to existing procedural `skyLight()` if missing) for crisp eye, water, and metal reflections.
+### Phase 3 — Poly Haven HDRIs & PBR Textures *(One-Time Free CC0 Pack via `studio/fetch_assets.py` — Roadmap Step 6)*
+1. **Asset Folder (`data/assets/env/` & `data/assets/textures/`)**:
+   - Download via `fetch_assets.py`: 6–8 lightweight `1K` `.hdr` files (`dawn`, `day`, `sunset`, `night`, `indoor`) from Poly Haven and tileable `1K` PBR maps (`grass`, `wood`, `stone`, `sand`, `cobble`) from Poly Haven / ambientCG.
+2. **Runtime Integration (`worker.py` + `post.js` + `sets.js`)**:
+   - Serve `/env/` and `/textures/` in `worker.py`, bundle `RGBELoader.js` in `web/studio3d/vendor/`, and load `.hdr` via `RGBELoader` + `PMREMGenerator` (falling back to procedural `skyLight()` if missing) for crisp eye, water, and metal reflections.
 
-### Phase 4 — Real CC0 Foley SFX & Offline Voice Effects
-1. **CC0 Foley Library (`data/assets/sfx/` + `studio/sfx.py`):**
-   - Map `sfx.py` event names (`footstep_grass`, `footstep_wood`, `door_creak`, `thunder`, `birds`, `splash`, `crowd`) to real CC0 `.wav`/`.ogg` files when present, keeping numpy synthesis as automatic fallback.
+### Phase 4 — Real CC0 Foley SFX, Music Packs & Offline Voice Effects *(Roadmap Step 6)*
+1. **CC0 Foley & Music Library (`data/music/sfx/`, `data/music/<mood>/`, `studio/sfx.py`)**:
+   - Wire `fetch_assets.py` to download Kenney Audio + Freesound CC0 foley (`footstep_grass`, `footstep_wood`, `door_creak`, `thunder`, `birds`, `splash`, `crowd`, `bat_hit`) and FreePD CC0 / Incompetech music tracks into `data/music/`, keeping numpy synthesis as automatic fallback.
 2. **Offline Voice Character Effects (`studio/tts.py`):**
    - Support optional `voice_fx` tags (`cave_echo`, `robot`, `phone`, `monster`) via lightweight FFmpeg audio filters on Kokoro / Edge-TTS output.
 
@@ -110,5 +117,5 @@ flowchart LR
 ## Local Enhancement Scope (Full Animated Series — Next Extensions)
 
 1. **Blender Headless `Eevee` Hero-Episode Preset**: Add an optional local `tools/blender/render_scene.py` preset for flagship season premieres/finales using Blender's fast Eevee rasterizer while keeping WebGL Three.js as the everyday default.
-2. **Procedural `InstancedMesh` Crowds & Ambient Wildlife**: Spawn background pedestrians, spectators, birds, or fish via a single GPU `InstancedMesh` draw call so busy cities, stadiums, and forests feel alive within the 2 GB VRAM budget.
+2. **Procedural `InstancedMesh` Crowds & Ambient Wildlife** (**built**: Step 1; traffic, moving water, headlights, a traffic signal and vehicle rides added 30 November): Spawn background pedestrians, spectators, birds, or fish via a single GPU `InstancedMesh` draw call so busy cities, stadiums, and forests feel alive within the 2 GB VRAM budget.
 3. **Local WebGL Live Preview Player in Script Review**: Embed `render.html` in the Script Review tab so creators can scrub blocking, path-walking, and camera cuts locally at 30–60 fps before starting headless frame capture.

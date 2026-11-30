@@ -2,7 +2,7 @@
 // renders any moment of it exactly: renderAt(t). Used by the render worker (headless Chrome) and, later, by the
 // live preview in the app. Everything is a function of t and the spec's seed, so a frame always looks the same.
 import * as THREE from "three";
-import { buildStory, updateStory, storyLook, storyCamera, fromRecipe } from "./story.js";
+import { buildStory, updateStory, storyLook, storyCamera, fromRecipe, rideYaw } from "./story.js";
 import { applyParts, animateParts } from "./parts.js";
 import { KITS, buildSky, TIMES, weatherize } from "./sets.js";
 import { makePost, skyLight, contactShadow, weave } from "./post.js";
@@ -662,6 +662,17 @@ function resetPose(c) {
   c.root.position.y = 0; c.body.scale.set(1, 1, 1); c.root.rotation.x = 0; c.root.rotation.z = 0;
 }
 // sitting (and sleeping, crouching, riding): the legs come forward and the body goes down
+// where people sit in each vehicle (story.js draws them, front towards +x): their seats (x along it, z across,
+// in its own units, the first one is the driver's) and how high the seats are
+const SEATS = {
+  car: { y: 0.42, at: [[0.25, -0.22], [-0.55, -0.22], [-0.55, 0.24], [0.25, 0.24]] },
+  auto: { y: 0.45, at: [[0.5, 0], [-0.45, -0.22], [-0.45, 0.24]] },
+  bus: { y: 0.42, at: [[1.75, 0], [0.9, 0.25], [0.05, 0.25], [-0.8, 0.25], [-1.65, 0.25]] },
+  tractor: { y: 0.8, at: [[-0.32, 0], [0.1, 0.42]] },
+  cart: { y: 0.77, at: [[-0.05, -0.22], [-0.05, 0.24], [-0.7, 0]] },
+  scooter: { y: 0.66, at: [[-0.2, 0], [-0.55, 0]] },
+  bicycle: { y: 0.95, at: [[-0.25, 0]] },
+};
 function sitPose(c, k) {
   if (k <= 0) return;
   c.legs.forEach(l => { l.rotation.x = -1.4 * k; bend(l, 1.25 * k); });
@@ -685,7 +696,7 @@ function faceFor(c, t, emo) {
   const s = sur ? 1.22 : sad ? 0.9 : 1, b = blinkAmt(t, c.seed);
   const lids = (c.lids || []).length > 0;   // with eyelids, a blink is the lids closing, not the eye squashing
   c.eyes.forEach(e => e.scale.set(s, s * (angry && !lids ? 0.75 : 1) * (lids ? 1 : b), s));
-  if (lids || (c.eyes[0] && c.eyes[0].userData.iris)) eyesLife(c, t, emo, b, !!active(t, c.id, "sleep"), gazeOf(c, t));
+  if (lids || (c.eyes[0] && c.eyes[0].userData.iris)) eyesLife(c, t, emo, b, !!(active(t, c.id, "sleep") || active(t, c.id, "pray")), gazeOf(c, t));
   c.brows.forEach(br => {
     const side = br.userData.side || 1;
     br.position.y = c.browY + (sur ? 0.07 : happy ? 0.03 : sad ? 0.01 : angry ? -0.03 : 0);
@@ -762,8 +773,17 @@ function animateCharacter(c, t) {
   const boat = ride && S.story && S.story.props.find(p => p.id === ride.prop);
   if (boat) {   // into the boat: walk from where they stood to the bank beside it, hop in, sit, and go where it goes
     const bp = boat.g.position, P0 = whereAt(c, ride.t0);
-    const sx = bp.x + (ride.seat - 0.5) * 1.2, sy = bp.y + 0.12, sz = bp.z;
-    const ex = sx, ez = sz + 1.4, dist = Math.hypot(ex - P0.x, ez - P0.z), dw = dist / 1.7;
+    let sx = bp.x + (ride.seat - 0.5) * 1.2, sy = bp.y + 0.12, sz = bp.z, face = 0.5;
+    const seat = SEATS[boat.name];
+    if (seat) {   // a vehicle: its seats (front first), turned the way it faces and as big as it is drawn
+      const k = seat.at[Math.min(ride.seat, seat.at.length - 1)], sc = boat.scale || 1, yw = rideYaw(boat);
+      const cs = Math.cos(yw), sn = Math.sin(yw);   // its seats turned the way it faces
+      sx = bp.x + (k[0] * cs + k[1] * sn) * sc; sz = bp.z + (-k[0] * sn + k[1] * cs) * sc; sy = bp.y + seat.y * sc;
+      face = Math.atan2(cs, -sn);   // facing the way it goes
+      if (!boat.away) face *= 0.75;   // driving across: turned a little to the camera
+    }
+    // how long the walk to it takes: measured to where it stood (once it drives or sails off, the riders go with it)
+    const ex = sx, ez = sz + 1.4, dist = Math.hypot(ex - (bp.x - (boat.x ?? bp.x)) - P0.x, ez - (bp.z - (boat.z ?? bp.z)) - P0.z), dw = dist / 1.7;
     const tw = t - ride.t0;
     if (tw < dw) {   // walking to the water's edge
       const u = tw / dw;
@@ -772,7 +792,7 @@ function animateCharacter(c, t) {
     } else {   // the hop in, then sitting in it
       const u = clamp01((tw - dw) / 0.8);
       c.root.position.x = lerp(ex, sx, ease(u)); c.root.position.z = lerp(ez, sz, ease(u));
-      c.riding = { y: sy * ease(u) + Math.sin(Math.PI * u) * 0.6, seated: u >= 1, yaw: u < 1 ? Math.PI : 0.5 };
+      c.riding = { y: sy * ease(u) + Math.sin(Math.PI * u) * 0.6, seated: u >= 1, yaw: u < 1 ? Math.PI : face };
     }
     c.frameX = c.root.position.x;
   } else c.riding = null;
@@ -844,6 +864,77 @@ function animateCharacter(c, t) {
   if ((a = active(t, c.id, "peel"))) { const u = t - a.t0, k = kin(a); c.arms[0].rotation.x = -1.25 * k; c.arms[1].rotation.x = (-1.3 + Math.sin(u * 7) * 0.2) * k; c.arms[0].rotation.z = -0.35 * k; c.arms[1].rotation.z = 0.35 * k; c.head.rotation.x = 0.25 * k; }
   if ((a = active(t, c.id, "push"))) { const k = kin(a); c.arms[0].rotation.x = -1.5 * k; c.arms[1].rotation.x = -1.5 * k; c.body.rotation.x = 0.22 * k; }
   if ((a = active(t, c.id, "clap"))) { const u = t - a.t0, g = 0.3 + 0.3 * Math.abs(Math.sin(u * 11)); c.arms[0].rotation.x = -1.0; c.arms[1].rotation.x = -1.0; bend(c.arms[0], -0.7); bend(c.arms[1], -0.7); c.arms[0].rotation.z = -g; c.arms[1].rotation.z = g; }
+  // everyday actions (added 30 November)
+  if ((a = active(t, c.id, "kick"))) {   // back-swing, then the foot swings through (the thing flies: story.js)
+    const u = clamp01((t - a.t0) / Math.max(0.3, a.t1 - a.t0));
+    c.legs[0].rotation.x = u < 0.35 ? 0.55 * ease(u / 0.35) : 0.55 - 1.9 * ease((u - 0.35) / 0.3) * (u < 0.8 ? 1 : 1 - (u - 0.8) / 0.2);
+    c.body.rotation.x = -0.12 * kin(a); c.arms[0].rotation.z = -0.5 * kin(a); c.arms[1].rotation.z = 0.5 * kin(a);
+  }
+  if ((a = active(t, c.id, "read"))) {   // both hands holding it in front, looking down at it
+    const k = kin(a); c.arms[0].rotation.x = -1.05 * k; c.arms[1].rotation.x = -1.05 * k;
+    c.arms[0].rotation.z = 0.3 * k; c.arms[1].rotation.z = -0.3 * k; bend(c.arms[0], -0.9 * k); bend(c.arms[1], -0.9 * k);
+    c.head.rotation.x = 0.3 * k + Math.sin(t * 0.9) * 0.03;
+  }
+  if ((a = active(t, c.id, "stir"))) {   // stirring the pot round and round
+    const k = kin(a), u = t - a.t0;
+    c.arms[0].rotation.x = (-0.85 + Math.sin(u * 6) * 0.15) * k; c.arms[0].rotation.z = (0.2 + Math.cos(u * 6) * 0.2) * k;
+    bend(c.arms[0], -0.6 * k); c.body.rotation.x = 0.12 * k; c.head.rotation.x = 0.28 * k;
+  }
+  if ((a = active(t, c.id, "bat"))) {   // the bat up behind, then the swing through
+    const u = clamp01((t - a.t0) / Math.max(0.4, a.t1 - a.t0)), k = kin(a);
+    const sw = u < 0.45 ? 0 : ease((u - 0.45) / 0.25);
+    c.arms[0].rotation.x = (-1.6 + sw * 0.9) * k; c.arms[1].rotation.x = (-1.6 + sw * 0.9) * k;
+    c.arms[0].rotation.z = 0.5 * k; c.arms[1].rotation.z = -0.5 * k;
+    c.body.rotation.y = (0.7 - sw * 1.5) * k;
+  }
+  for (const kind of ["high_five", "shake_hands", "hug"]) {   // two characters meet: each steps half the gap, they face, hands meet
+    if (!(a = active(t, c.id, kind))) continue;
+    const o = S.cast[a.at_who];
+    if (!o) continue;
+    const k = ease(clamp01((t - a.t0) / 0.8)) * ease(clamp01((a.t1 - t) / 0.6));
+    if (k <= 0) continue;
+    const Pc = whereAt(c, t), Po = whereAt(o, t);   // where both stand without this step (the same for both of them)
+    const dx = Po.x - Pc.x, dz = Po.z - Pc.z, d = Math.max(0.01, Math.hypot(dx, dz));
+    const want = (kind === "hug" ? 0.72 : 1.05) * Math.max(c.scale || 1, o.scale || 1), step = Math.max(0, (d - want) / 2) * k;
+    c.root.position.x += dx / d * step; c.root.position.z += dz / d * step;
+    let dy = Math.atan2(dx, dz) - c.root.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+    c.root.rotation.y += dy * k;   // turned to face each other
+    if (step > 0.02 && k < 1) walkPose(c, (t - a.t0) * 9, 0.6);
+    // the hand on the side of the other one: facing them, that is the right hand (arms[0]) for both
+    const arm = c.arms[0];
+    if (kind === "hug") {   // both arms round each other
+      for (const [ar, sd] of [[c.arms[0], 1], [c.arms[1], -1]]) { ar.rotation.x = -1.35 * k; ar.rotation.z = sd * 0.55 * k; bend(ar, -0.9 * k); }
+      c.body.rotation.x = 0.08 * k; c.head.rotation.z = 0.15 * k;
+      continue;
+    }
+    if (kind === "high_five") { const u = t - a.t0; arm.rotation.x = -2.6 * k; arm.rotation.z = 0.15 * k; bend(arm, -0.2 * k); c.root.position.y += Math.max(0, Math.sin(u * 9)) * 0.03 * k; }
+    else { arm.rotation.x = (-1.3 + Math.sin(t * 14) * 0.14) * k; arm.rotation.z = 0.25 * k; bend(arm, -0.35 * k); }
+  }
+  if ((a = active(t, c.id, "fly"))) {   // up, arms out like wings, a slow glide, and down again
+    const u = clamp01((t - a.t0) / Math.max(0.5, a.t1 - a.t0));
+    const h = ease(clamp01(u / 0.25)) * ease(clamp01((1 - u) / 0.22));
+    c.root.position.y += 2.1 * h * (c.scale || 1) + Math.sin(t * 2.2) * 0.12 * h;
+    c.root.position.x += Math.sin((t - a.t0) * 0.9) * 0.5 * h;
+    c.arms[0].rotation.z = (-1.35 + Math.sin(t * 6) * 0.18) * h; c.arms[1].rotation.z = (1.35 - Math.sin(t * 6) * 0.18) * h;
+    c.legs[0].rotation.x = 0.35 * h; c.legs[1].rotation.x = 0.25 * h; c.body.rotation.x = 0.15 * h;
+  }
+  for (const kind of ["namaste", "pray"]) {   // folded hands at the chest (a small bow; praying: head bowed, eyes shut)
+    if (!(a = active(t, c.id, kind))) continue;
+    const k = kin(a);
+    c.arms[0].rotation.x = -0.75 * k; c.arms[1].rotation.x = -0.75 * k;
+    c.arms[0].rotation.z = 0.55 * k; c.arms[1].rotation.z = -0.55 * k; bend(c.arms[0], -1.7 * k); bend(c.arms[1], -1.7 * k);
+    c.body.rotation.x = (kind === "pray" ? 0.08 : 0.16 * Math.sin(Math.PI * clamp01((t - a.t0) / 1.2))) * k;
+    c.head.rotation.x = (kind === "pray" ? 0.32 : 0.12) * k;
+  }
+  if ((a = active(t, c.id, "salute"))) {   // right hand up to the forehead
+    const k = kin(a); c.arms[0].rotation.x = -2.25 * k; c.arms[0].rotation.z = 0.75 * k; bend(c.arms[0], -1.9 * k);
+  }
+  if ((a = active(t, c.id, "sing"))) {   // arms open, swaying to the tune
+    const k = kin(a), u = t - a.t0;
+    c.arms[0].rotation.x = -0.7 * k; c.arms[1].rotation.x = -0.7 * k;
+    c.arms[0].rotation.z = (-0.75 + Math.sin(u * 2.4) * 0.12) * k; c.arms[1].rotation.z = (0.75 + Math.sin(u * 2.4) * 0.12) * k;
+    c.body.rotation.z = Math.sin(u * 2.4) * 0.07 * k; c.head.rotation.z = Math.sin(u * 2.4 + 0.4) * 0.08 * k; c.head.rotation.x = -0.1 * k;
+  }
   if ((a = active(t, c.id, "sit"))) sitPose(c, kin(a));
   if ((a = active(t, c.id, "sleep"))) { const k = kin(a); sitPose(c, k); c.head.rotation.x = 0.5 * k; c.head.rotation.z = 0.25 * k; c.body.rotation.x = 0.2 * k; }
   if ((a = active(t, c.id, "hide"))) { const k = kin(a); sitPose(c, 0.8 * k); c.head.rotation.x = 0.35 * k; c.arms[0].rotation.x = -1.6 * k; c.arms[1].rotation.x = -1.6 * k; }
@@ -853,7 +944,7 @@ function animateCharacter(c, t) {
   // learned movements (the Motion Vault): any action the script named that is not hand-made
   for (const m of S.spec.actions || []) {
     if (m.type === "motion" && m.who === c.id && t >= m.t0 && t <= m.t1 && S.spec.motions && S.spec.motions[m.name])
-      playMotion(c, S.spec.motions[m.name], m.t0, m.t1, t);
+      playMotion(c, S.spec.motions[m.name], m.t0, m.t1, t, m.only);
   }
   if ((a = active(t, c.id, "shrug"))) { c.arms[0].rotation.z = -0.9; c.arms[1].rotation.z = 0.9; c.body.position.y += 0.03; }
   if (emo === "sad") { c.head.rotation.x = 0.28; c.body.rotation.x = 0.08; }

@@ -111,6 +111,20 @@ CLIPS = {
     "Idle_Talking_Loop": ("explain", True, ["explain", "gesture", "talk_with_hands", "समझाना", "समझाता", "समझाती"]),
     "Sitting_Talking_Loop": ("sit_and_talk", True, ["sit_and_talk"]),
     "Chest_Open": ("lift_lid", False, ["lift_lid", "open_chest", "open_box", "संदूक खोलना"]),
+    # added 30 November (the rest of the pack's new movements; the pistols and the punches are left out for children)
+    "Walk_Carry_Loop": ("carry_load", True, ["carry_load", "carry_box", "carry_basket", "lug", "ढोना", "ढोता", "ढोती",
+                                              "उठाकर ले जाना"]),   # ("carry" alone means hold: acting.py)
+    "Sprint_Loop": ("sprint", True, ["sprint", "race", "dash", "run_fast", "सरपट", "तेज़ दौड़ना"]),
+    "OverhandThrow": ("throw_far", False, ["throw_far", "overarm_throw", "bowl", "bowling", "fling", "दूर फेंकना",
+                                           "गेंदबाज़ी"]),
+    "ClimbUp_1m_RM": ("climb_up", False, ["climb_up", "climb_wall", "climb_onto", "scramble_up", "दीवार पर चढ़ना"]),
+    "Crouch_Idle_Loop": ("squat", True, ["squat", "squat_down", "wait_crouched", "उकड़ूँ", "उकड़ूँ बैठना"]),
+    "PickUp_Table": ("pick_from_table", False, ["pick_from_table", "pick_up_from_table", "take_from_table",
+                                                "मेज़ से उठाना"]),
+    "Push_Loop": ("push_hard", True, ["push_hard", "push_cart", "shove", "push_heavy", "धक्का देना", "धकेलना"]),
+    "Sword_Idle": ("sword_ready", True, ["sword_ready", "on_guard", "draw_sword", "तलवार निकालना"]),
+    "Dance_Loop": ("disco", True, ["disco", "disco_dance", "groove", "party_dance", "डिस्को"]),
+    "Zombie_Idle_Loop": ("zombie_idle", True, ["zombie_idle", "zombie_stand", "zombie_sway"]),
     "Hit_Knockback_RM": None, "Idle_Loop": None, "A_TPose": None,
 }
 

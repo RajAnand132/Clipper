@@ -112,6 +112,8 @@ data/
 ├── music/sfx/                    your own sound files win over the built-in ones
 ├── fonts/                        caption fonts, copied from studio/fonts on start
 ├── series/                       AI Studio: series, episodes, characters, places, things
+├── production_queue.json         the 🌙 overnight queue (episodes waiting, made, failed)
+├── render_speed.json             how fast this computer makes each kind of episode (for the time left)
 ├── users/                        clipping: videos and clips per user
 ├── peakcut.db                    the database
 └── ai.json                       the AI settings saved in the dashboard (your key)

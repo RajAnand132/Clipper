@@ -19393,6 +19393,7 @@
     const ROUTES = { overview: "", library: "videos", series: "series", settings: "settings", usage: "ai", styles: "styles", discover: "live", campaigns: "campaigns", schedule: "schedule", updates: "updates" };
     function pathFor(v, tab) {
       if (v.startsWith("c:")) return `/app/creators/${encodeURIComponent(v.slice(2))}${tab && tab !== "clips" ? "/" + tab : ""}`;
+      if (v === "series") return "/app/series" + (S.serHub === false && S.activeSeriesId ? "/" + encodeURIComponent(S.activeSeriesId) : "");
       if (v === "settings") return "/app/settings" + (tab ? "/" + tab : "");
       if (v === "campaigns") return "/app/campaigns" + (tab && tab !== "find" ? "/" + encodeURIComponent(tab) : "");
       if (v === "styles") return "/app/styles" + (tab ? "/" + encodeURIComponent(tab) : "");
@@ -19400,6 +19401,12 @@
       return "/app" + (ROUTES[v] ? "/" + ROUTES[v] : "");
     }
     function fromPath(path) {
+      const serM = path.match(/^\/app\/series(?:\/([^/]+))?\/?$/);
+      if (serM) {
+        if (serM[1]) { S.serHub = false; S.activeSeriesId = decodeURIComponent(serM[1]); }
+        else { S.serHub = true; }
+        return ["series", "clips"];
+      }
       const m = path.match(/^\/app\/creators\/([^/]+)(?:\/(setup|campaign|activity|clips))?\/?$/);
       if (m) return ["c:" + decodeURIComponent(m[1]), m[2] && m[2] !== "activity" ? m[2] : "clips"];
       if (/^\/app\/settings\/templates\/?$/.test(path)) return ["styles"];        // where Styles used to be
@@ -19430,6 +19437,7 @@
       if (v === "styles" && !tab) S.tplEdit = null;
       if (v === "campaigns") S.cpv = tab && tab !== "clips" ? tab : S.cpv && !fromHistory ? S.cpv : "find";
       if (v === "discover") S.dzv = tab === "mine" ? "mine" : "find";
+      if (v === "series" && !fromHistory && tab !== "keep") { S.serHub = true; S.queueOpen = false; S.movesOpen = false; }
       if (!fromHistory) remember(v, v.startsWith("c:") ? S.ctab : v === "settings" ? S.stab : v === "campaigns" ? S.cpv : v === "discover" ? S.dzv : v === "styles" ? S.styv : null);
       localStorage.setItem("view", v);
       $("#app").classList.remove("open");
@@ -19575,7 +19583,8 @@
           loadSeriesData(true).then(drawSeriesStudio);
         });
       }
-      if (e.target.id === "ser_switcher") { S.activeSeriesId = e.target.value; S.activeSeries = null; S.draftScript = null; S.serPitches = null; S.serProdStatus = null; S.epCast = null; S.epNewcomer = false; loadSeriesData(true).then(drawSeriesStudio); }
+      if (e.target.id === "ser_switcher") { S.serHub = false; S.activeSeriesId = e.target.value; S.activeSeries = null; S.draftScript = null; S.serPitches = null; S.serProdStatus = null; S.epCast = null; S.epNewcomer = false; remember("series", "clips"); loadSeriesData(true).then(drawSeriesStudio); }
+      if (e.target.id === "ser_hub_fmt") { S.serHubFmt = e.target.value; drawSeriesStudio(); }
       if (e.target.id === "o_creator") setLang(S.creators.find(x => x.id === e.target.value)?.lang || "en");
       if (e.target.id === "loc_ai_lang") S.locLang = e.target.value;   // kept when the Locations tab is drawn again
     });
@@ -22318,9 +22327,10 @@
         ${live ? `<div class="pp-now">
           <div class="pp-now-top"><span>Now: ${esc(step.label || st.message || "Working")}</span><small>${step.since ? `for ${serTick(step.since)}` : ""}${step.frac ? ` · ${Math.round(step.frac * 100)}%` : ""}</small></div>
           <div class="pp-bar sm"><i style="width:${Math.round((step.frac || 0) * 100)}%"></i></div>
+          <div style="display:flex;justify-content:flex-end"><button type="button" class="btn sm ghost" data-act="ser-prod-stop" data-sid="${esc(sid)}" data-ep="${st.ep_num}" ${st.stopping ? "disabled" : ""} title="Stop making this episode. Everything finished is kept (scenes, voices, the drawn part of this scene): Resume carries on from there.">${st.stopping ? "Stopping…" : "⏹ Stop"}</button></div>
         </div>` : ""}
         ${st.status === "interrupted" ? `<div class="pp-now" style="border-color:var(--line-2)"><div class="pp-now-top"><span>${esc(st.message || "Stopped part-way")}</span></div>
-          ${st.can_resume ? `<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn sm primary" data-act="ser-prod-resume" data-sid="${esc(sid)}" data-ep="${st.ep_num}">${ic("play")} Resume production</button><button type="button" class="btn sm ghost" data-act="ser-prod-script" data-sid="${esc(sid)}" data-ep="${st.ep_num}" title="Open the script this episode is made from in Script Review (no AI calls)">📝 Open the saved script</button></div>` : ""}</div>` : ""}
+          ${st.can_resume ? `<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn sm primary" data-act="ser-prod-resume" data-sid="${esc(sid)}" data-ep="${st.ep_num}">${ic("play")} Resume production</button><button type="button" class="btn sm ghost" data-act="ser-prod-queue" data-sid="${esc(sid)}" data-ep="${st.ep_num}" title="Carry it on later, with the other episodes in the overnight queue">🌙 Queue it</button><button type="button" class="btn sm ghost" data-act="ser-prod-script" data-sid="${esc(sid)}" data-ep="${st.ep_num}" title="Open the script this episode is made from in Script Review (no AI calls)">📝 Open the saved script</button></div>` : ""}</div>` : ""}
         ${st.status === "failed" ? `<div class="pp-now" style="border-color:var(--bad)"><div class="pp-now-top"><span style="color:var(--bad)">${esc(st.error || st.message || "Production failed")}</span></div>
           ${st.can_resume ? `<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn sm primary" data-act="ser-prod-resume" data-sid="${esc(sid)}" data-ep="${st.ep_num}">${ic("play")} Resume production</button><button type="button" class="btn sm ghost" data-act="ser-prod-script" data-sid="${esc(sid)}" data-ep="${st.ep_num}" title="Open the script this episode is made from in Script Review (no AI calls)">📝 Open the saved script</button></div>` : ""}</div>` : ""}
         ${scenes.length ? `<div class="pp-list">${sceneRows}${finRows}</div>` : ""}`;
@@ -22363,6 +22373,7 @@
           drawShell();
           if (st.status === "completed") toast(`Episode ${epNum} is ready! Made in ${serDur(st.render_seconds || st.elapsed)}`, "ok");
           else if (st.status === "failed") toast(`Episode ${epNum}: ${st.error || "production failed"}`, "bad");
+          else if (st.status === "interrupted") toast(`Episode ${epNum} stopped. Everything finished is kept: Resume carries on.`, "ok");
           if (S.view === "series") drawSeriesStudio();
         } catch { }
       };
@@ -22851,10 +22862,10 @@
           <textarea id="loc_ai_hint" rows="2" oninput="S.locHint=this.value" placeholder="Describe the set or scene location..." style="width:100%;font-size:13px;padding:8px 11px;border-radius:8px;border:1px solid var(--line);background:#fff;line-height:1.4;resize:vertical">${esc(S.locHint || "")}</textarea>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
             ${searchPicker("loc_ai_lang", "", "Language for AI location suggestions", [
-              { v: "en", label: "English (3D)", sub: "Place names and descriptions in English", badge: "🇬🇧" },
-              { v: "hi", label: "Hindi", sub: "Place names and descriptions in Hindi", badge: "🇮🇳" },
-              { v: "", label: `Series (${(s.default_language || "en").toUpperCase()})`, sub: "The series' own language", badge: "🎬" }
-            ], S.locLang ?? "en", "Search...", { btnStyle: "height:36px;padding:0 12px;font-size:12.5px;border-radius:9px", width: "130px" })}
+        { v: "en", label: "English (3D)", sub: "Place names and descriptions in English", badge: "🇬🇧" },
+        { v: "hi", label: "Hindi", sub: "Place names and descriptions in Hindi", badge: "🇮🇳" },
+        { v: "", label: `Series (${(s.default_language || "en").toUpperCase()})`, sub: "The series' own language", badge: "🎬" }
+      ], S.locLang ?? "en", "Search...", { btnStyle: "height:36px;padding:0 12px;font-size:12.5px;border-radius:9px", width: "130px" })}
             <button type="button" class="btn sm primary" data-act="ser-loc-suggest" style="height:36px;white-space:nowrap">${ic("sparkle")} Suggest with AI</button>
             <button type="button" class="btn sm ghost" data-act="ser-loc-add" style="height:36px;white-space:nowrap">${ic("plus")} Add Directly</button>
           </div>
@@ -22906,10 +22917,101 @@
       const q = (S.moveSearch || "").trim().toLowerCase();
       return !q || x.name.includes(q.replace(/\s+/g, "_")) || (x.words || []).some(w => String(w).toLowerCase().includes(q));
     };
+    // ---- the overnight queue (roadmap Step 4): approved episodes made one after the other
+    let _queueTimer = null;
+    async function serQueueLoad() {
+      S.queueLoading = true;
+      try {
+        const [q, pr] = await Promise.all([api("/api/studio/queue"), api("/api/studio/productions").catch(() => ({ productions: [] }))]);
+        S.queue = q; S.queueCount = q.waiting || 0;
+        S.prodAll = pr.productions || [];   // every episode being made now, from any series
+        if (S.prodAll[0]?.now) S.serClockOff = Date.now() / 1000 - S.prodAll[0].now;
+      } catch (e) { S.queueError = e.message || "Could not load the queue"; }
+      S.queueLoading = false;
+      if (S.queueOpen && S.view === "series") { const box = $("#seriesStudio") || $("#view"); if (box) box.innerHTML = serQueuePage(); }
+      clearTimeout(_queueTimer);   // while the page is open and the queue runs, it is looked at again every 5 s
+      if (S.queueOpen && (S.queue?.state === "running" || (S.prodAll || []).length)) _queueTimer = setTimeout(serQueueLoad, 5000);
+    }
+    function serQueuePage() {
+      const head = `<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap;margin-bottom:16px">
+        <div style="flex:1;min-width:240px"><h2 style="font-size:20px;margin:0">🌙 Overnight queue</h2><p class="sub" style="font-size:12.5px;margin:4px 0 0">Approved episodes, from any series, made one after the other while you are away. Approve an episode with <b>Add to the overnight queue</b>, then press Start. If one fails, the queue writes down why and goes on to the next; Stop on the one being made pauses the queue.</p></div>
+        <button type="button" class="btn sm" data-act="q-close" style="flex-shrink:0;margin-left:auto;height:36px;padding:0 14px;background:var(--accent-soft,#fff7ed);border:1.5px solid var(--accent,#f97316);color:var(--accent,#ea580c);font-weight:700;white-space:nowrap;border-radius:10px">← Back to the studio</button></div>`;
+      const q = S.queue;
+      if (!q && S.queueError) return head + `<div class="card" style="padding:32px;text-align:center;background:var(--muted)"><p class="sub">The queue could not be loaded: ${esc(S.queueError)}.${S.queueError === "Not Found" ? " The server is older than this page: restart PeakCut (start.bat dev) and try again." : ""}</p>
+        <button type="button" class="btn sm primary" data-act="q-retry" style="margin-top:10px">↻ Retry</button></div>`;
+      if (!q) return head + `<div class="card" style="padding:32px;text-align:center;background:var(--muted)"><p class="sub">Loading the queue…</p></div>`;
+      const words = { idle: "Not running", running: "Running", paused: "Paused" };
+      const left = q.eta_sec ? `about ${serDur(q.eta_sec)} for the ${q.waiting} waiting` : q.waiting ? `${q.waiting} waiting (time not known yet: no episode of this kind made here before)` : "nothing waiting";
+      const bar = `<div class="card" style="padding:14px 16px;border-radius:14px;border:1px solid var(--line);background:var(--muted);margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+        <div><b style="font-size:14px">${q.state === "running" ? `<span class="btn-spin" style="border-color:var(--brand-line);border-top-color:var(--brand)"></span> ` : ""}${words[q.state] || q.state}</b>
+          <span class="sub" style="font-size:12.5px"> · ${esc(left)}</span>${q.note ? `<div class="sub" style="font-size:12px;margin-top:4px">${esc(q.note)}</div>` : ""}</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          ${q.state === "running" ? `<button type="button" class="btn sm" data-act="q-do" data-do="pause" title="Nothing new starts; the episode being made is finished first">⏸ Pause after this episode</button>`
+          : `<button type="button" class="btn sm primary" data-act="q-do" data-do="start" ${q.waiting ? "" : "disabled"}>${ic("play")} Start</button>`}
+          ${(q.items || []).some(x => ["done", "failed"].includes(x.state)) ? `<button type="button" class="btn sm ghost" data-act="q-do" data-do="clear">Clear finished</button>` : ""}
+        </div></div>`;
+      const items = q.items || [], prod = S.prodAll || [];
+      const waitingList = items.filter(x => x.state === "waiting");
+      const doneList = items.filter(x => x.state === "done");
+      const failedList = items.filter(x => x.state === "failed");
+      const curTab = S.qTab || (prod.length ? "now" : "waiting");
+      const qTabs = [
+        { k: "waiting", label: `⏳ Waiting (${waitingList.length})` },
+        { k: "now", label: `🎬 Being made now (${prod.length})` },
+        { k: "done", label: `✓ Completed (${doneList.length})` },
+        { k: "failed", label: `⚠️ Failed (${failedList.length})` }
+      ];
+      const tabBar = `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;border-bottom:1px solid var(--line);padding-bottom:10px">` +
+        qTabs.map(tb => {
+          const on = curTab === tb.k;
+          return `<button type="button" class="btn sm" data-act="q-tab" data-t="${tb.k}" style="height:32px;padding:0 12px;border-radius:999px;font-weight:${on ? "700" : "600"};background:${on ? "var(--accent-soft,#fff7ed)" : "var(--muted)"};border:1px solid ${on ? "var(--accent,#f97316)" : "var(--line)"};color:${on ? "var(--accent,#ea580c)" : "var(--text)"}">${tb.label}</button>`;
+        }).join("") + `</div>`;
+      const pill = { waiting: "Waiting", making: "Being made", done: "Made", failed: "Failed" };
+      const renderRows = list => list.map((x, k) => {
+        const est = x.length && x.state === "waiting" ? ` · about ${Math.round(x.length)}s of video` : "";
+        return `<div class="pp-row ${x.state === "done" ? "done" : x.state === "failed" ? "failed" : "waiting"}" style="grid-template-columns:28px 1fr auto auto">
+          <span class="pp-ic">${x.state === "done" ? "✓" : x.state === "failed" ? "✕" : k + 1}</span>
+          <span class="pp-name" style="white-space:normal">${esc(x.series_title || "")} · Episode ${x.ep_num}${x.title ? ` · ${esc(x.title)}` : ""}
+            <small class="sub" style="display:block;font-size:11.5px">${x.scenes || 0} scenes${est}${x.took ? ` · made in ${serDur(x.took)}` : ""}</small>
+            ${x.error ? `<small style="display:block;font-size:11.5px;color:${x.state === "failed" ? "var(--bad)" : "var(--faint)"}">${esc(x.error)}</small>` : ""}</span>
+          <span class="pill sm">${pill[x.state] || esc(x.state)}</span>
+          <span style="display:flex;gap:4px">
+            ${x.state === "waiting" ? `<button type="button" class="btn sm icon ghost" data-act="q-do" data-do="move" data-id="${x.id}" data-step="-1" title="Earlier" aria-label="Earlier">↑</button><button type="button" class="btn sm icon ghost" data-act="q-do" data-do="move" data-id="${x.id}" data-step="1" title="Later" aria-label="Later">↓</button>` : ""}
+            <button type="button" class="btn sm ghost" data-act="ser-prod-script" data-sid="${esc(x.sid)}" data-ep="${x.ep_num}" title="Open its saved script in Script Review (no AI calls)">📝</button>
+            <button type="button" class="btn sm icon ghost" data-act="q-do" data-do="remove" data-id="${x.id}" title="Take it out of the queue (its saved script stays)" aria-label="Take it out of the queue">✕</button></span>
+        </div>`;
+      }).join("");
+      const now = prod.map(p => {
+        const pct = Math.round(p.percent || 0), lv = { ...p, status: "rendering" };
+        return `<div class="pp-row on" style="grid-template-columns:28px 1fr auto auto">
+          <span class="pp-ic">●</span>
+          <span class="pp-name" style="white-space:normal">${esc(p.series_title || "")} · Episode ${p.ep_num}${p.title ? ` · ${esc(p.title)}` : ""}
+            <small class="sub" style="display:block;font-size:11.5px">${esc(p.label || "Working")} · ${pct}% · ${serEtaHtml(lv)} left${p.started_at ? ` · ${serTick(p.started_at)} elapsed` : ""}</small>
+            <div class="pp-bar sm"><i style="width:${pct}%"></i></div></span>
+          <span class="pill sm">${p.from_queue ? "From the queue" : "Started by hand"}</span>
+          <span style="display:flex;gap:4px"><button type="button" class="btn sm primary" data-act="q-open-prod" data-sid="${esc(p.sid)}" data-ep="${p.ep_num}" title="Open its series at the production panel">Open</button><button type="button" class="btn sm ghost" data-act="ser-prod-stop" data-sid="${esc(p.sid)}" data-ep="${p.ep_num}" ${p.stopping ? "disabled" : ""}>${p.stopping ? "Stopping…" : "⏹ Stop"}</button></span>
+        </div>`;
+      }).join("");
+      let body = "";
+      if (curTab === "now") {
+        body = now ? `<div class="pp-list" style="max-height:56vh;overflow-y:auto">${now}</div>`
+          : `<div class="card" style="padding:28px;text-align:center;background:var(--muted)"><p class="sub">Nothing is being made right now.</p></div>`;
+      } else if (curTab === "done") {
+        body = doneList.length ? `<div class="pp-list" style="max-height:56vh;overflow-y:auto">${renderRows(doneList)}</div>`
+          : `<div class="card" style="padding:28px;text-align:center;background:var(--muted)"><p class="sub">No completed episodes in the queue yet.</p></div>`;
+      } else if (curTab === "failed") {
+        body = failedList.length ? `<div class="pp-list" style="max-height:56vh;overflow-y:auto">${renderRows(failedList)}</div>`
+          : `<div class="card" style="padding:28px;text-align:center;background:var(--muted)"><p class="sub">No failed episodes.</p></div>`;
+      } else {
+        body = waitingList.length ? `<div class="pp-list" style="max-height:56vh;overflow-y:auto">${renderRows(waitingList)}</div>`
+          : `<div class="card" style="padding:28px;text-align:center;background:var(--muted)"><p class="sub">No episodes waiting. In Script Review, approve an episode with <b>🌙 Add to the overnight queue</b>.</p></div>`;
+      }
+      return head + bar + tabBar + body;
+    }
     function serMovesPage() {
-      const head = `<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:16px">
-        <div><h2 style="font-size:20px;margin:0">🎬 Movements</h2><p class="sub" style="font-size:12.5px;margin:4px 0 0">Everything the characters can do besides the hand-made actions, for every series. A new action a script needs is designed by the AI once and kept here.</p></div>
-        <button type="button" class="btn sm ghost" data-act="mv-close" style="height:36px">← Back to the studio</button></div>`;
+      const head = `<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap;margin-bottom:16px">
+        <div style="flex:1;min-width:240px"><h2 style="font-size:20px;margin:0">🎬 Movements</h2><p class="sub" style="font-size:12.5px;margin:4px 0 0">Everything the characters can do besides the hand-made actions, for every series. A new action a script needs is designed by the AI once and kept here.</p></div>
+        <button type="button" class="btn sm" data-act="mv-close" style="flex-shrink:0;margin-left:auto;height:36px;padding:0 14px;background:var(--accent-soft,#fff7ed);border:1.5px solid var(--accent,#f97316);color:var(--accent,#ea580c);font-weight:700;white-space:nowrap;border-radius:10px">← Back to the studio</button></div>`;
       const m = S.moves;
       if (!m && S.movesError) return head + `<div class="card" style="padding:32px;text-align:center;background:var(--muted)"><p class="sub">The movements could not be loaded: ${esc(S.movesError)}.${S.movesError === "Not Found" ? " The server is older than this page: restart PeakCut (start.bat dev) and try again." : ""}</p>
         <button type="button" class="btn sm primary" data-act="mv-retry" style="margin-top:10px">↻ Retry</button></div>`;
@@ -22924,24 +23026,71 @@
           <button type="button" class="btn sm primary" data-act="mv-teach" style="height:36px;white-space:nowrap">${ic("sparkle")} Generate</button>
         </div></div>`;
       const search = `<input id="mv_search" value="${esc(S.moveSearch || "")}" oninput="S.moveSearch=this.value;serMovesLists()" placeholder="Search, e.g. monkey, रोना, drums…" style="height:34px;width:100%;max-width:420px;font-size:13px;margin-bottom:14px" />`;
-      const handmade = `<details style="margin-top:14px"><summary class="sub" style="cursor:pointer;font-size:12.5px">The ${m.builtin.length} hand-made actions (always used first)</summary>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">${m.builtin.map(b => `<span class="pill sm" style="background:#fff;border:1px solid var(--line)">${esc(serMoveWords(b))}</span>`).join("")}</div></details>`;
-      return head + teach + search + `<div id="mv_lists">${serMovesListsHtml(ai, rec)}</div>` + handmade;
+      return head + teach + search + `<div id="mv_lists">${serMovesListsHtml(ai, rec, m.builtin || [])}</div>`;
     }
-    function serMovesListsHtml(ai, rec) {
+    function serMovesListsHtml(ai, rec, builtin = (S.moves?.builtin || [])) {
       const a = ai.filter(serMoveMatch), r = rec.filter(serMoveMatch);
-      return `<h3 style="font-size:15px;margin:4px 0 10px">✨ Designed by the AI (${ai.length})</h3>
-        ${a.length ? serMovesCards(a) : `<div class="card" style="padding:20px;text-align:center;background:var(--muted);margin-bottom:8px"><p class="sub">${ai.length ? "None matches the search." : "None yet. When a script needs an action the studio does not have, the AI designs it and it appears here; or generate one above."}</p></div>`}
-        <details ${S.moveRecOpen || S.moveSearch ? "open" : ""} ontoggle="S.moveRecOpen=this.open" style="margin-top:18px"><summary style="cursor:pointer;font-size:15px;font-weight:600">🎥 Recorded from real people (${rec.length})</summary>
-          <div style="margin-top:10px">${r.length ? serMovesCards(r) : `<p class="sub">None matches the search.</p>`}</div></details>`;
+      const q = (S.moveSearch || "").trim().toLowerCase();
+      const hinfo = Object.fromEntries((S.moves?.handmade || []).map(h => [h.name, h]));   // what each does and its other words
+      const b = q ? builtin.filter(x => String(x).toLowerCase().includes(q) || serMoveWords(x).toLowerCase().includes(q)
+        || String(hinfo[x]?.what || "").toLowerCase().includes(q) || (hinfo[x]?.words || []).some(w => String(w).toLowerCase().includes(q))) : builtin;
+      if (q) {
+        const parts = [];
+        if (a.length) parts.push(`<h3 style="font-size:14.5px;margin:6px 0 10px">✨ Designed by the AI (${a.length})</h3>${serMovesCards(a)}`);
+        if (r.length) parts.push(`<h3 style="font-size:14.5px;margin:14px 0 10px">🎥 Recorded from real people (${r.length})</h3>${serMovesCards(r)}`);
+        if (b.length) parts.push(`<h3 style="font-size:14.5px;margin:14px 0 10px">✋ Hand-made actions (${b.length})</h3>${serHandCards(b)}`);
+        return parts.length
+          ? `<div style="max-height:60vh;overflow-y:auto;padding-right:4px">${parts.join("")}</div>`
+          : `<div class="card" style="padding:24px;text-align:center;background:var(--muted)"><p class="sub">No movements match "${esc(S.moveSearch)}" across AI, Recorded, or Hand-made actions.</p></div>`;
+      }
+      const curTab = S.mvTab || (a.length || !r.length ? "ai" : "rec");
+      const tabs = [
+        { k: "ai", label: `✨ Designed by the AI (${ai.length})` },
+        { k: "rec", label: `🎥 Recorded from real people (${rec.length})` },
+        { k: "builtin", label: `✋ Hand-made actions (${builtin.length})` }
+      ];
+      const tabBar = `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;border-bottom:1px solid var(--line);padding-bottom:10px">` +
+        tabs.map(tb => {
+          const on = curTab === tb.k;
+          return `<button type="button" class="btn sm" data-act="mv-tab" data-t="${tb.k}" style="height:32px;padding:0 12px;border-radius:999px;font-weight:${on ? "700" : "600"};background:${on ? "var(--accent-soft,#fff7ed)" : "var(--muted)"};border:1px solid ${on ? "var(--accent,#f97316)" : "var(--line)"};color:${on ? "var(--accent,#ea580c)" : "var(--text)"}">${tb.label}</button>`;
+        }).join("") + `</div>`;
+      let body = "";
+      if (curTab === "rec") {
+        body = r.length ? `<div style="max-height:56vh;overflow-y:auto;padding-right:4px">${serMovesCards(r)}</div>`
+          : `<div class="card" style="padding:24px;text-align:center;background:var(--muted)"><p class="sub">No recorded movements loaded.</p></div>`;
+      } else if (curTab === "builtin") {
+        body = b.length ? `<div style="max-height:56vh;overflow-y:auto;padding-right:4px">${serHandCards(b)}</div>`
+          : `<div class="card" style="padding:24px;text-align:center;background:var(--muted)"><p class="sub">No hand-made actions.</p></div>`;
+      } else {
+        body = a.length ? `<div style="max-height:56vh;overflow-y:auto;padding-right:4px">${serMovesCards(a)}</div>`
+          : `<div class="card" style="padding:24px;text-align:center;background:var(--muted)"><p class="sub">None yet. When a script needs an action the studio does not have, the AI designs it and it appears here; or generate one above.</p></div>`;
+      }
+      return tabBar + body;
     }
     function serMovesLists() {   // typing in the search box redraws the lists only (the box keeps its focus)
       const box = document.getElementById("mv_lists"), m = S.moves;
       if (!box || !m) return;
       box.innerHTML = serMovesListsHtml(m.motions.filter(x => x.from === "ai").sort((a, b) => String(b.made).localeCompare(String(a.made))),
-        m.motions.filter(x => x.from !== "ai"));
+        m.motions.filter(x => x.from !== "ai"), m.builtin || []);
     }
     window.serMovesLists = serMovesLists;
+    // hand-made actions as cards: what each does, its other words, and a preview of it in a one-line scene
+    function serHandCards(list) {
+      S.movePrev = S.movePrev || {};
+      if (!S.moves?.handmade) return `<div class="card" style="padding:18px;text-align:center;background:var(--muted)"><p class="sub">The server is older than this page: restart PeakCut (start.bat) to see what each hand-made action does and its preview.</p></div>`;
+      const info = Object.fromEntries(S.moves.handmade.map(h => [h.name, h]));
+      return `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px">${list.map(name => {
+        const h = info[name] || { name, what: "", words: [] }, n = encodeURIComponent(name), shown = S.movePrev[name];
+        return `<div class="card" style="padding:10px;border-radius:14px;border:1px solid var(--line);background:var(--muted);display:flex;flex-direction:column;gap:6px">
+          ${shown ? `<img src="/api/studio/motions/${n}/preview.gif?v=1" alt="" onload="serPicRetry(this)" onerror="serPicRetry(this, true)" style="width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:10px;background:#eef3f8" />` : ""}
+          <b style="font-size:13px">${esc(serMoveWords(name))}</b>
+          <small class="sub" style="font-size:11px;line-height:1.35">✋ Hand-made${h.what ? " · " + esc(h.what) : ""}</small>
+          ${(h.words || []).length ? `<small style="font-size:11px;color:var(--dim)">Also: ${esc(h.words.slice(0, 5).map(serMoveWords).join(", "))}</small>` : ""}
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto">
+            <button type="button" class="btn sm ${shown ? "primary" : "ghost"}" data-act="mv-preview" data-n="${esc(name)}" title="A short scene of it (made the first time, a few seconds)">${shown ? "Hide preview" : "▶ Preview"}</button>
+          </div></div>`;
+      }).join("")}</div>`;
+    }
     function serMovesCards(list) {
       S.movePrev = S.movePrev || {};
       return `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px">${list.map(x => {
@@ -23374,7 +23523,7 @@
         </div>
       ` : ''}
 
-      ${S.libView === 'series' ? `<button type="button" class="btn sm ghost" data-act="mv-open" style="height:38px;flex-shrink:0;display:flex;align-items:center;gap:6px;white-space:nowrap" title="Every movement the characters can do, for all series">🎬 Movements</button><button class="btn sm primary" data-act="ser-new-show-btn" style="white-space:nowrap;flex-shrink:0">${ic("plus")} New 3D Series</button>` : ''}
+      ${S.libView === 'series' ? `<button type="button" class="btn sm ghost" data-act="q-open" style="height:38px;flex-shrink:0;display:flex;align-items:center;gap:6px;white-space:nowrap" title="Approved episodes made one after the other, e.g. overnight">🌙 Queue${S.queueCount ? ` (${S.queueCount})` : ""}</button><button type="button" class="btn sm ghost" data-act="mv-open" style="height:38px;flex-shrink:0;display:flex;align-items:center;gap:6px;white-space:nowrap" title="Every movement the characters can do, for all series">🎬 Movements</button><button class="btn sm primary" data-act="ser-new-show-btn" style="white-space:nowrap;flex-shrink:0">${ic("plus")} New 3D Series</button>` : ''}
     </div>
     ${S.libView === 'series' ? `
       <div class="ser-organizer" style="display:grid;gap:16px;margin-bottom:24px">
@@ -23479,10 +23628,120 @@
       if ($("#add")) $("#add").style.display = S.libView === "series" ? "none" : "";
     }
 
+    function serDashboardHtml() {
+      const list = S.seriesList || [];
+      const totalEps = list.reduce((a, x) => a + (x.episodes_count ?? (x.episodes || []).length ?? 0), 0);
+      const totalChars = list.reduce((a, x) => a + (x.characters_count ?? (x.characters || []).length ?? 0), 0);
+      const prod = S.prodAll || [], qItems = (S.queue?.items || []).filter(x => x.state === "waiting" || x.state === "making");
+      const activeIds = new Set([...prod.map(p => p.sid), ...qItems.map(x => x.sid)]);
+      const curTab = S.serHubTab || "recent";
+      const q = (S.serHubSearch || "").trim().toLowerCase();
+      const sorted = [...list].sort((a, b) => String(b.updated_at || b.created_at || "").localeCompare(String(a.updated_at || a.created_at || "")) || ((b.episodes_count || 0) - (a.episodes_count || 0)));
+      const fmtMap = new Map((S.videoFormats || []).map(f => [f.id, f]));
+      const fmtVal = (S.serHubFmt || "").trim();
+      const fmtOpts = [{ v: "", label: "All Formats & Genres", sub: "Show every category & format", badge: "🎭" }];
+      const seenFmt = new Set();
+      for (const x of sorted) {
+        const fid = x.format || "";
+        const fo = fmtMap.get(fid);
+        const cat = fo?.category || "";
+        if (cat && !seenFmt.has("cat:" + cat)) { seenFmt.add("cat:" + cat); fmtOpts.push({ v: "cat:" + cat, label: cat, sub: "Category", badge: "📂" }); }
+        const lbl = fo?.name || x.genre || fid;
+        if (fid && !seenFmt.has("fmt:" + fid)) { seenFmt.add("fmt:" + fid); fmtOpts.push({ v: "fmt:" + fid, label: lbl, sub: cat || "Format", badge: "🎬" }); }
+      }
+      const filtered = sorted.filter(x => {
+        if (fmtVal.startsWith("cat:")) {
+          const cat = fmtVal.slice(4), fo = fmtMap.get(x.format || "");
+          if ((fo?.category || "") !== cat) return false;
+        } else if (fmtVal.startsWith("fmt:")) {
+          if ((x.format || "") !== fmtVal.slice(4)) return false;
+        }
+        if (q && !`${x.title || ""} ${x.genre || ""} ${x.format || ""} ${x.default_language || ""}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+      const shown = (curTab === "recent" && !q && !fmtVal) ? filtered.slice(0, 6) : filtered;
+      const kpis = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:18px">
+        <div class="card" style="padding:14px 16px;border-radius:14px;border:1px solid var(--line);background:var(--muted)"><div class="sub" style="font-size:11.5px">🎬 Total Shows</div><b style="font-size:22px;display:block;margin-top:2px">${list.length}</b></div>
+        <div class="card" style="padding:14px 16px;border-radius:14px;border:1px solid var(--line);background:var(--muted)"><div class="sub" style="font-size:11.5px">🎞️ Episodes Made</div><b style="font-size:22px;display:block;margin-top:2px">${totalEps}</b></div>
+        <div class="card" data-act="q-open" style="cursor:pointer;padding:14px 16px;border-radius:14px;border:1px solid var(--line);background:var(--muted)" title="Open Overnight Queue"><div class="sub" style="font-size:11.5px">🌙 In Queue / Live</div><b style="font-size:22px;display:block;margin-top:2px;color:var(--brand-ink)">${prod.length + (S.queueCount || 0)}</b></div>
+        <div class="card" style="padding:14px 16px;border-radius:14px;border:1px solid var(--line);background:var(--muted)"><div class="sub" style="font-size:11.5px">👥 Characters</div><b style="font-size:22px;display:block;margin-top:2px">${totalChars}</b></div>
+      </div>`;
+      const topBar = `<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px">
+        <div><h2 style="font-size:20px;margin:0">Your Animated Shows</h2><p class="sub" style="font-size:12.5px;margin:2px 0 0">Pick a show card to open its studio, or create a new 3D series.</p></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <button type="button" class="btn sm" data-act="q-open" style="height:36px;padding:0 12px;background:var(--muted);border:1px solid var(--line-2,#d5cec6);color:var(--text);font-weight:600;border-radius:10px">🌙 Queue${S.queueCount ? ` (${S.queueCount})` : ""}</button>
+          <button type="button" class="btn sm" data-act="mv-open" style="height:36px;padding:0 12px;background:var(--muted);border:1px solid var(--line-2,#d5cec6);color:var(--text);font-weight:600;border-radius:10px">🎬 Movements</button>
+          <button type="button" class="btn sm primary" data-act="ser-new-show-btn" style="height:36px">${ic("plus")} New 3D Series</button>
+        </div>
+      </div>`;
+      const tabs = [
+        { k: "recent", label: `🕒 Recently Worked On (${Math.min(6, sorted.length)})` },
+        { k: "all", label: `📁 All Shows (${list.length})` }
+      ];
+      const fmtSelect = `<div style="flex-shrink:0">${searchPicker("ser_hub_fmt", "🎭", "Filter by format or genre", fmtOpts, fmtVal, "Search formats or genres...")}</div>`;
+      const filterBar = `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:nowrap;margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid var(--line)">
+        <div style="display:flex;gap:6px;flex-wrap:nowrap;align-items:center;flex-shrink:0">${tabs.map(tb => {
+        const on = curTab === tb.k && !fmtVal;
+        return `<button type="button" class="btn sm" data-act="ser-hub-tab" data-t="${tb.k}" style="height:34px;padding:0 12px;border-radius:999px;white-space:nowrap;font-weight:${on ? "700" : "600"};background:${on ? "var(--brand-soft)" : "var(--muted)"};border:1px solid ${on ? "var(--brand-line)" : "var(--line)"};color:${on ? "var(--brand-ink)" : "var(--text)"}">${tb.label}</button>`;
+      }).join("")}${fmtSelect}</div>
+        <input id="ser_hub_search" value="${esc(S.serHubSearch || "")}" oninput="S.serHubSearch=this.value;serHubCards()" placeholder="Search shows, genre, language…" style="height:34px;flex:1;min-width:170px;max-width:260px;font-size:13px" />
+      </div>`;
+      const cards = shown.length ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:14px">${shown.map(x => {
+        const eps = x.episodes_count ?? (x.episodes || []).length ?? 0;
+        const chars = x.characters_count ?? (x.characters || []).length ?? 0;
+        const locs = x.locations_count ?? (x.locations || []).length ?? 0;
+        const lang = (x.default_language || "en").toUpperCase();
+        const isLive = activeIds.has(x.id);
+        const avs = (x.cast_avatars || []).map(cid => `<img src="/api/series/${encodeURIComponent(x.id)}/characters/${encodeURIComponent(cid)}/avatar.jpg" alt="" onerror="this.style.display='none'" style="width:${x.cover_location ? 28 : 42}px;height:${x.cover_location ? 28 : 42}px;border-radius:50%;object-fit:cover;border:2px solid #fff;background:#eef3f8;margin-left:${x.cover_location ? -6 : -4}px;box-shadow:0 2px 6px rgba(0,0,0,0.12)" />`).join("");
+        const cover = x.cover_location ? `<img src="/api/series/${encodeURIComponent(x.id)}/locations/${encodeURIComponent(x.cover_location)}/image.jpg" alt="" onload="serPicRetry(this)" onerror="serPicRetry(this, true)" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover" />` : "";
+        return `<div class="card" style="padding:0;overflow:hidden;border-radius:16px;border:1px solid ${isLive ? "var(--brand-line)" : "var(--line)"};background:#fff;display:flex;flex-direction:column;box-shadow:0 1px 3px rgba(0,0,0,0.04)">
+          <div style="position:relative;height:112px;background:linear-gradient(135deg,#fff3e6 0%,#e8f4ff 100%);border-bottom:1px solid var(--line)">
+            ${cover}
+            <div style="position:relative;z-index:1;height:100%;display:flex;flex-direction:column;justify-content:space-between;padding:10px 12px;background:${x.cover_location ? "linear-gradient(180deg,rgba(0,0,0,0.08) 0%,rgba(0,0,0,0.34) 100%)" : "transparent"}">
+              <div style="display:flex;justify-content:flex-end">
+                ${isLive ? `<span class="pill sm" style="background:var(--brand);color:#1f130a;font-weight:700">● Live</span>` : `<span class="pill sm" style="background:rgba(255,255,255,0.92);color:var(--text);font-weight:600">Ep ${eps + 1} next</span>`}
+              </div>
+              <div style="display:flex;align-items:center;${x.cover_location ? "padding-left:6px" : "justify-content:center;padding-bottom:4px"}">${avs}</div>
+            </div>
+          </div>
+          <div style="padding:14px 16px;display:flex;flex-direction:column;gap:8px;flex:1">
+            <div>
+              <b style="font-size:15.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(x.title || "Untitled Show")}</b>
+              <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:5px">
+                <span class="pill sm">${esc(x.aspect_ratio || "16:9")}</span>
+                <span class="pill sm">${esc(x.genre || x.format || "3D Animation")}</span>
+                <span class="pill sm" style="background:var(--brand-soft);color:var(--brand-ink)">${lang}</span>
+              </div>
+            </div>
+            <p class="sub" style="font-size:12px;margin:0;line-height:1.45">${eps} Episode${eps === 1 ? "" : "s"} · ${chars} Character${chars === 1 ? "" : "s"} · ${locs} Location${locs === 1 ? "" : "s"}</p>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:auto;padding-top:8px;border-top:1px solid var(--line)">
+              <button type="button" class="btn sm" data-act="ser-hub-open" data-sid="${esc(x.id)}" data-t="episodes" style="height:32px;padding:0 10px;background:var(--muted);border:1px solid var(--line)">${ic("film")} Episodes</button>
+              <button type="button" class="btn sm primary" data-act="ser-hub-open" data-sid="${esc(x.id)}" style="height:32px;padding:0 14px">Open Studio →</button>
+            </div>
+          </div>
+        </div>`;
+      }).join("")}</div>`
+        : `<div class="card" style="padding:36px;text-align:center;background:var(--muted)"><p class="sub">No shows match your filter.</p></div>`;
+      return topBar + kpis + filterBar + `<div id="ser_hub_cards">${cards}</div>`;
+    }
+    function serHubCards() {
+      const el = document.getElementById("ser_hub_cards");
+      if (!el) return;
+      const tmp = document.createElement("div");
+      tmp.innerHTML = serDashboardHtml();
+      const next = tmp.querySelector("#ser_hub_cards");
+      if (next) el.innerHTML = next.innerHTML;
+    }
+    window.serHubCards = serHubCards;
     async function drawSeriesStudio() {
       if (S.view !== "series") return;
       const box = $("#seriesStudio") || $("#view"); if (!box) return;
       if (!S.serTab || S.serTab === "moves") S.serTab = "pitches";
+      if (S.queueOpen) {   // the overnight queue: one for the whole studio
+        box.innerHTML = serQueuePage();
+        if (!S.queue && !S.queueLoading) serQueueLoad();
+        return;
+      }
       if (S.movesOpen) {   // the Movements page: one for the whole studio, not for this series
         box.innerHTML = serMovesPage();
         if (!S.moves && !S.movesLoading && !S.movesError) serMovesLoad();
@@ -23490,18 +23749,37 @@
       }
       if (S.serTab === "script") setTimeout(serActingKick, 0);   // a new script: its acting is added scene by scene
 
-      if (!S.seriesList || !S.activeSeries || S.activeSeries.id !== S.activeSeriesId) {
-        box.innerHTML = `<div style="padding:60px 20px;text-align:center"><div class="spin" style="margin:0 auto 16px;width:32px;height:32px"></div><p class="sub">Loading AI Series Studio...</p></div>`;
-        await loadSeriesData(true);
+      const needSeries = S.serHub === false && (!S.activeSeries || S.activeSeries.id !== S.activeSeriesId);
+      if (!S.seriesList || needSeries) {
+        box.innerHTML = `<div style="padding:60px 20px;text-align:center"><div class="spin" style="margin:0 auto 16px;width:32px;height:32px"></div><p class="sub">Loading Series Studio...</p></div>`;
+        await loadSeriesData(needSeries);
       }
 
       // If no series exists yet, show quick series creator card
       if (!S.seriesList || !S.seriesList.length) {
         box.innerHTML = `<div style="max-width:680px;margin:40px auto;padding:36px;background:var(--muted);border-radius:16px;border:1px solid var(--line);text-align:center">
-      <h2 style="font-size:22px;margin-bottom:8px">🎬 AI 3D Episodic Series Studio</h2>
+      <h2 style="font-size:22px;margin-bottom:8px">🎬 3D Episodic Series Studio</h2>
       <p class="sub" style="margin-bottom:24px">Create ongoing animated shows with persistent 3D characters, memory continuity across episodes, and autonomous storytelling.</p>
       <button class="btn primary" data-act="ser-new-show-btn" style="padding:12px 24px;font-size:15px">${ic("sparkle")} Create Your First 3D Series</button>
     </div>`;
+        return;
+      }
+
+      if (S.serHub !== false) {
+        if (!S._hubLoaded) {
+          S._hubLoaded = true;
+          Promise.all([
+            api("/api/studio/productions").catch(() => ({ productions: [] })),
+            api("/api/studio/queue").catch(() => null)
+          ]).then(([pr, q]) => {
+            S.prodAll = pr.productions || [];
+            if (q) { S.queue = q; S.queueCount = q.waiting || 0; }
+            if (S.view === "series" && S.serHub !== false && !S.queueOpen && !S.movesOpen) {
+              const b = $("#seriesStudio") || $("#view"); if (b) b.innerHTML = serDashboardHtml();
+            }
+          });
+        }
+        box.innerHTML = serDashboardHtml();
         return;
       }
 
@@ -23665,9 +23943,12 @@
             <h3 style="font-size:18px;font-weight:700">${esc(sc.title || 'Draft Script')}</h3>
             <p class="sub">${esc(sc.synopsis || '')} (${sc.scenes.length} Scenes)</p>
           </div>
-          <button class="btn primary" data-act="ser-approve-prod" style="font-size:14px;padding:10px 18px">
-            ${ic("play")} 🚀 Approve & Start Full Production
-          </button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn" data-act="ser-approve-queue" style="font-size:14px;padding:10px 18px" title="Approve it and make it later, one after the other with the others in the queue (e.g. overnight)">🌙 Add to the overnight queue</button>
+            <button class="btn primary" data-act="ser-approve-prod" style="font-size:14px;padding:10px 18px">
+              ${ic("play")} 🚀 Approve & Start Full Production
+            </button>
+          </div>
         </div>
 
         <!-- Director's Episode Narrative & Walkthrough Card with Audio Playback -->
@@ -23918,19 +24199,19 @@
 
                   <p class="sub" style="font-size:13px;line-height:1.45;margin-bottom:6px">${esc(e.summary || 'Full 3D continuity episode.')}</p>
                   ${(() => {
-                    // stopped part-way (no internet for the voices, the app closed...): carry on from where it stopped
-                    if (e.status !== 'failed' || e.video_file) return '';
-                    const busyNow = S.serProdStatus && S.serProdSid === s.id && S.serProdStatus.ep_num === e.episode_num && S.serProdStatus.status === 'rendering';
-                    if (busyNow) return '';
-                    const steps = (e.render_steps && e.render_steps.scenes) || [];
-                    const doneN = steps.filter(x => x.stage === 'done' || x.stage === 'cached').length;
-                    const total = steps.length || (e.script || []).length;
-                    return `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--panel, #fff);border:1px solid var(--line-2);border-radius:10px;padding:10px 12px;margin:4px 0 8px">
+              // stopped part-way (no internet for the voices, the app closed...): carry on from where it stopped
+              if (e.status !== 'failed' || e.video_file) return '';
+              const busyNow = S.serProdStatus && S.serProdSid === s.id && S.serProdStatus.ep_num === e.episode_num && S.serProdStatus.status === 'rendering';
+              if (busyNow) return '';
+              const steps = (e.render_steps && e.render_steps.scenes) || [];
+              const doneN = steps.filter(x => x.stage === 'done' || x.stage === 'cached').length;
+              const total = steps.length || (e.script || []).length;
+              return `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--panel, #fff);border:1px solid var(--line-2);border-radius:10px;padding:10px 12px;margin:4px 0 8px">
                       <span style="font-size:12.5px">Stopped part-way${total ? `: <b>${doneN} of ${total}</b> scenes finished` : ''}. Resume carries on from there; finished scenes are kept.</span>
                       <button type="button" class="btn sm primary" data-act="ser-prod-resume" data-sid="${esc(s.id)}" data-ep="${e.episode_num}" style="display:flex;align-items:center;gap:5px">${ic("play")} Resume production</button>
                       <button type="button" class="btn sm ghost" data-act="ser-prod-script" data-sid="${esc(s.id)}" data-ep="${e.episode_num}" title="Open the script this episode is made from in Script Review (no AI calls)">📝 Open the saved script</button>
                     </div>`;
-                  })()}
+            })()}
 
                   ${e.unresolved_hook ? `
                     <div style="font-size:12px;color:var(--brand-deep);margin-bottom:8px">
@@ -24030,6 +24311,7 @@
       <!-- Show Header with PeakCut Design Tokens -->
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px;margin-bottom:24px;padding-bottom:20px;border-bottom:1px solid var(--line)">
         <div>
+          <div style="margin-bottom:8px"><button type="button" class="btn sm" data-act="ser-hub-back" style="height:30px;padding:0 12px;background:var(--brand-soft);border:1px solid var(--brand-line);color:var(--brand-ink);font-weight:700;border-radius:999px">← All Shows</button></div>
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:4px">
             <h2 style="font-size:22px;font-weight:700">${esc(s.title)}</h2>
             <span class="pill primary">${esc(s.aspect_ratio || '16:9')}</span>
@@ -24053,7 +24335,8 @@
       })), s.id, "Search series shows...")}
 
           <button type="button" class="btn sm ghost" data-act="ser-delete-show" data-sid="${esc(s.id)}" data-title="${esc(s.title)}" style="color:#ef4444;border-color:rgba(239,68,68,0.25);height:36px;display:flex;align-items:center;gap:6px" title="Delete this show">${ic("trash")} Delete</button>
-          <button type="button" class="btn sm ghost" data-act="mv-open" style="height:36px;display:flex;align-items:center;gap:6px;white-space:nowrap" title="Every movement the characters can do, for all series">🎬 Movements</button>
+          <button type="button" class="btn sm" data-act="q-open" style="height:36px;padding:0 12px;background:var(--muted);border:1px solid var(--line-2,#d5cec6);color:var(--text);font-weight:600;border-radius:10px;flex-shrink:0;display:flex;align-items:center;gap:6px;white-space:nowrap" title="Approved episodes made one after the other, e.g. overnight">🌙 Queue${S.queueCount ? ` (${S.queueCount})` : ""}</button>
+          <button type="button" class="btn sm" data-act="mv-open" style="height:36px;padding:0 12px;background:var(--muted);border:1px solid var(--line-2,#d5cec6);color:var(--text);font-weight:600;border-radius:10px;display:flex;align-items:center;gap:6px;white-space:nowrap" title="Every movement the characters can do, for all series">🎬 Movements</button>
           <button class="btn sm primary" data-act="ser-new-show-btn" style="height:36px;display:flex;align-items:center;gap:6px">${ic("plus")} New 3D Series</button>
         </div>
       </div>
@@ -24852,12 +25135,29 @@
           try {
             const sc = await api(`/api/series/${encodeURIComponent(d.sid)}/episodes/${encodeURIComponent(d.ep)}/script`);
             (sc.scenes || []).forEach(sn => { sn._acting = "done"; });   // its acting is kept as it is
+            sc._ep_num = +d.ep;   // approved again, it stays this episode (not a new number)
+            if (d.sid !== S.activeSeriesId) {   // opened from the queue: a script of another series
+              S.activeSeriesId = d.sid; S.activeSeries = null; S.serPitches = null; S.serProdStatus = null; S.epCast = null;
+              await loadSeriesData(true);
+            }
+            S.serHub = false; S.queueOpen = false; S.movesOpen = false;
             S.draftScript = sc; S.serTab = "script";
+            remember("series", "clips");
             if (S.serProdStatus && S.serProdStatus.status !== "rendering") S.serProdStatus = null;   // the editor, not the old panel
             toast("The saved script is open: change it if you like, then approve it again or press Resume", "ok");
             window.scrollTo({ top: 0, behavior: "smooth" });
             return drawSeriesStudio();
           } catch (e) { return toast(e.message || "Could not open the saved script", "bad"); }
+        }
+        if (a === "ser-prod-stop") {   // stop: everything finished is kept, and Resume carries on
+          if (!await ask("Stop making this episode?", "It stops within a few seconds. Finished scenes, their voices and the part of this scene already drawn are all kept: press Resume later to carry on from there.", "Stop")) return;
+          const done = busy(b, "Stopping…");
+          try {
+            await send(`/api/series/${encodeURIComponent(d.sid)}/episodes/${encodeURIComponent(d.ep)}/stop`, {});
+            if (S.serProdStatus) { S.serProdStatus.stopping = true; serProdPaint(); }
+            if (S.queueOpen) serQueueLoad();   // pressed on the queue page: show it stopping there
+          } catch (e) { toast(e.message || "Could not stop", "bad"); done(); }
+          return;
         }
         if (a === "ser-prod-resume") {
           const done = busy(b, "Resuming…");
@@ -25021,7 +25321,9 @@
           S.serSeedIdea = fe ? [fe.title, fe.premise].filter(Boolean).join(": ") : "";
           S.epCast = S.serBriefResult ? (chars || []).map(c => c.name) : null;
           S.serBrief = ""; S.serBriefResult = null;
+          S.serHub = false;
           S.activeSeriesId = res.id;
+          remember("series", "clips");
           S.activeSeries = res;
           S.seriesOrganizer = null;
           S.serTab = "pitches";
@@ -25692,9 +25994,69 @@
           finally { done(); }
           return drawSeriesStudio();
         }
+        if (a === "ser-approve-queue") {
+          syncDomToDraftScript();
+          const done = busy(b, "Adding…");
+          try {
+            const { _ep_num, ...script } = S.draftScript;
+            const r = await send("/api/studio/queue", { sid: S.activeSeriesId, script, ep_num: _ep_num || null });
+            S.queue = null; S.queueCount = (S.queueCount || 0) + 1;
+            toast(`Episode ${r.item.ep_num} is in the overnight queue. Open 🌙 Queue and press Start when you are ready.`, "ok");
+            done();
+            drawSeriesStudio();
+          } catch (err) { toast(err.message, "bad"); done(); }
+          return;
+        }
+        if (a === "q-open-prod") {   // an episode being made: its series, at the production panel
+          S.queueOpen = false; S.movesOpen = false; clearTimeout(_queueTimer);
+          if (d.sid !== S.activeSeriesId) {
+            S.activeSeriesId = d.sid; S.activeSeries = null; S.draftScript = null; S.serPitches = null; S.epCast = null;
+            await loadSeriesData(true);
+          }
+          S.serHub = false;
+          S.serProdStatus = { status: "rendering", ep_num: +d.ep, message: "Loading…" };
+          S.serTab = "script";
+          remember("series", "clips");
+          window.scrollTo({ top: 0, behavior: "smooth" });
+          serWatchProduction(d.sid, +d.ep);
+          return drawSeriesStudio();
+        }
+        if (a === "q-open") { S.queueOpen = true; S.movesOpen = false; S.queue = null; S.queueError = ""; if (S.view !== "series") return go("series", "keep"); return drawSeriesStudio(); }
+        if (a === "q-close") { S.queueOpen = false; clearTimeout(_queueTimer); return drawSeriesStudio(); }
+        if (a === "q-tab") { S.qTab = d.t; return drawSeriesStudio(); }
+        if (a === "mv-tab") { S.mvTab = d.t; serMovesLists(); return; }
+        if (a === "ser-hub-tab") { S.serHubTab = d.t; S.serHubFmt = ""; return drawSeriesStudio(); }
+        if (a === "ser-hub-back") { S.serHub = true; remember("series", "clips"); return drawSeriesStudio(); }
+        if (a === "ser-hub-open") {
+          S.serHub = false; S.activeSeriesId = d.sid; S.serTab = d.t || "pitches";
+          S.draftScript = null; S.serPitches = null; S.activeSeries = null;
+          remember("series", "clips");
+          return drawSeriesStudio();
+        }
+        if (a === "q-retry") { S.queueError = ""; S.queue = null; return drawSeriesStudio(); }
+        if (a === "q-do") {
+          if (d.do === "remove" && !await ask("Take it out of the queue?", "Its saved script stays: you can open it again, or queue it again later.", "Take out")) return;
+          b.disabled = true;
+          try {
+            const r = await send(`/api/studio/queue/${d.do}`, { id: d.id, step: +d.step || 1 });
+            S.queue = r.queue; S.queueCount = r.queue.waiting || 0;
+            if (d.do === "start") toast("The queue is running. Episodes are made one after the other.", "ok");
+          } catch (err) { toast(err.message, "bad"); }
+          return serQueueLoad();
+        }
+        if (a === "ser-prod-queue") {   // a stopped episode: carried on later, in the queue
+          b.disabled = true;
+          try {
+            await send("/api/studio/queue", { sid: d.sid, ep_num: +d.ep });
+            S.queueCount = (S.queueCount || 0) + 1;
+            toast(`Episode ${d.ep} is in the overnight queue: it carries on from where it stopped.`, "ok");
+          } catch (err) { toast(err.message, "bad"); b.disabled = false; }
+          return;
+        }
         if (a === "ser-approve-prod") {
           syncDomToDraftScript();
-          const epNum = (S.activeSeries?.episodes || []).length + 1;
+          let epNum = S.draftScript?._ep_num || (S.activeSeries?.episodes || []).length + 1;
+          if (!S.draftScript?._ep_num) try { epNum = (await api(`/api/series/${encodeURIComponent(S.activeSeriesId)}/next-episode`)).ep_num || epNum; } catch { }
           const done = busy(b, "Launching production…");
           try {
             await send(`/api/series/${encodeURIComponent(S.activeSeriesId)}/episodes/${epNum}/approve`, { script: S.draftScript });

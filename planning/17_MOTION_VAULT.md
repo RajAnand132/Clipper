@@ -1,7 +1,7 @@
 # Engineering Plan 17 — Motion Vault: any action, learned once and kept
 
 > **Plan ID**: `PLAN-17`
-> **Status**: **Merged into plan 14 as Stage 5b** (29 November); this page keeps the details. Libraries downloaded.
+> **Status**: **Merged into plan 14 as Stage 5b** (29 November); this page keeps the details. Libraries downloaded. 30 November: 10 more Quaternius movements added (135 in all) and the steering movement used by drivers.
 > **Works with**: plan 14 (show what is said), the Prop Vault (`studio/anim3d/props.py`)
 > **Modules**: `studio/anim3d/acting.py`, new `studio/anim3d/motions.py`, `studio/anim3d/director.py`,
 > `studio/storyteller.py`, `studio/memory.py`, `web/studio3d/runtime.js`, new `web/studio3d/motion.js`,

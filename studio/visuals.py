@@ -1079,8 +1079,9 @@ def render_parallax_motion(
             "-map", "[v]", "-map", "1:a:0"
         ]
 
+    from studio import media
     cmd += [
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "22",
+        *media.venc(22),
         "-c:a", "aac", "-b:a", "160k", "-ar", "48000",
         "-t", f"{duration:.2f}",
         str(out_mp4)
@@ -1190,10 +1191,10 @@ def render_3d_animated_scene(
             "-map", "0:v", "-map", "1:a:0"
         ]
 
+    from studio import media
     cmd += [
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "21",
+        *media.venc(21),
         "-c:a", "aac", "-b:a", "160k", "-ar", "48000",
-        "-pix_fmt", "yuv420p",
         "-shortest",
         str(out_mp4)
     ]

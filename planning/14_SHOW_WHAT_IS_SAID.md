@@ -1,8 +1,8 @@
 # Engineering Plan 14 — Show What Is Said, and Make Scenes Feel Real
 
 > **Plan ID**: `PLAN-14`
-> **Status**: **In Development (Stages 1–7 and 5b built; Stage 7's full test episode postponed by the owner; the Stage 4 leftovers are roadmap Step 5)**
-> **Roadmap**: Stage 6 was Step 1 and Stage 7 was Step 3 (built; its test episode postponed); the Stage 4 leftovers are in Step 5 (see [00_ROADMAP.md](00_ROADMAP.md)).
+> **Status**: **In Development (Stages 1–7 and 5b built; Stage 7's full test episode made and checked by the owner; vehicle rides and 13 everyday hand-made actions added 30 November; the Stage 4 leftovers are roadmap Step 5)**
+> **Roadmap**: Stage 6 was Step 1 and Stage 7 was Step 3 (built; its test episode made and checked, 30 November); the Stage 4 leftovers are in Step 5 (see [00_ROADMAP.md](00_ROADMAP.md)).
 > **Builds on**: story visuals (plan 11), sets (plan 12), the 3D engine (plan 09), the blocking planner
 > (`studio/anim3d/blocking.py`)
 > **Modules**: `studio/anim3d/story.py`, `studio/anim3d/director.py`, `studio/anim3d/blocking.py`,
@@ -427,7 +427,8 @@ The plan as written before the build:
 ### Stage 5b — Any action, learned once and kept: the Motion Vault (about 6–7 days) — **built**
 Merged in from plan 17 (29 November); the details are in [17_MOTION_VAULT.md](17_MOTION_VAULT.md).
 - **Look first, make only what is new, keep it.** An action the script asks for is looked for in this order: the
-  ~40 hand-made actions, the Motion Vault (learned before), the motion library (recorded movements), and only then
+  ~40 hand-made actions (52 since 30 November: close, kick, catch, read, cook, bat, high five, shake hands, fly,
+  namaste, salute, pray, sing), the Motion Vault (learned before), the motion library (recorded movements), and only then
   designed by the AI. Whatever is made is saved and reused in every later episode, with no second AI call.
 - **AI-designed movements:** key poses over time for the joints the characters already have, played smoothly.
 - **The motion library:** downloaded (29 November, all free for any use): Quaternius libraries 1 and 2, 89 named
@@ -492,7 +493,7 @@ What Part 1 does, checked by `tests/test_story.py` (Stage 5b part) with renders 
   character who does it, at its word, when the studio can do it. "What's on screen" checks every mention against the
   picture ("12 of 14 things the lines mention are shown") and lists the rest with why: no design yet, nothing shows
   it, nobody acts it, set somewhere else, named but not in the scene.
-- **A brand-new test series and episode**: postponed by the owner (30 November); see the roadmap, Step 3.
+- **A brand-new test series and episode**: **done** (30 November): made and checked by the owner, working fine.
 
 **Total: about 4 weeks.** Each stage works on its own as soon as it is finished.
 
@@ -528,7 +529,9 @@ leaves out.
 ## 10. Audit vs. Codebase Reality
 
 - **Implemented Ahead of Doc**: Stages 1–5 core engine (`studio/anim3d/story.py`, `acting.py`, `director.py` action/camera/reaction passes, `web/studio3d/story.js`, `sets.js` living details) are built.
-- **Pending**: Stage 4/5 UI polish (Prop Vault UI tab / `"What's on screen"` one-click design) and Stages 6–7.
+- **Built since**: Stage 6 (living scenes, roadmap Step 1) and Stage 7 (the "What's on screen" check, roadmap Step 3), 30 November.
+- **Done**: Stage 7's full test episode (made and checked by the owner, 30 November).
+- **Pending**: the Stage 4 leftovers (a Prop Vault page per series, a character named but absent in a thought bubble, things in containers) are roadmap Step 5.
 
 ## Local Enhancement Scope (Full Animated Series)
 

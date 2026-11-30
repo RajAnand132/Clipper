@@ -2,7 +2,7 @@
 
 > **Plan ID**: `PLAN-02`  
 > **Status**: **In Development (Partially Implemented)**  
-> **Roadmap**: the GPU encoder in Step 4; two-stage reading for long videos is independent (section 3) (see [00_ROADMAP.md](00_ROADMAP.md)).
+> **Roadmap**: the GPU encoder was built in Step 4 (30 November); two-stage reading for long videos is independent (section 3) (see [00_ROADMAP.md](00_ROADMAP.md)).
 > **Target Modules**: [`studio/transcribe.py`](file:///E:/YouTube/Automation/Clipper/studio/transcribe.py), [`studio/jobs.py`](file:///E:/YouTube/Automation/Clipper/studio/jobs.py), [`studio/brain.py`](file:///E:/YouTube/Automation/Clipper/studio/brain.py), [`studio/render.py`](file:///E:/YouTube/Automation/Clipper/studio/render.py), [`.env`](file:///E:/YouTube/Automation/Clipper/.env)  
 > **Estimated Effort**: 4 Days  
 
@@ -144,9 +144,11 @@ def _get_video_encoder():
 
 ## 4. Implementation Steps & Verification
 
-- [ ] **Step 1**: Implement `_get_video_encoder()` and hardware flags in `studio/render.py`.
-- [ ] **Step 2**: Add `PEAKCUT_FFMPEG_ENCODER` environment configuration to `.env`.
-- [ ] **Step 3**: Benchmark NVENC encoding speed vs CPU encoding on a 60-second clip.
+- [x] **Step 1**: one encoder helper, built in `studio/media.py` instead (`video_encoder`, `venc`, `encode`), used by the
+  studio's encodes (roadmap Step 4). The clipping side's `render.py` keeps its own Quick-Sync-first choice.
+- [x] **Step 2**: `PEAKCUT_FFMPEG_ENCODER` (auto, qsv, nvenc, amf, libx264); auto by default, nothing to set.
+- [x] **Step 3**: measured on this laptop: Quick Sync works (NVENC needs a newer NVIDIA driver; no AMD). Mostly-encode
+  steps 1.9× faster (7.5 s → 4.0 s); a 3D scene about 5% faster, since drawing takes the time.
 - [ ] **Step 4**: Implement 2-stage hierarchical slicing in `studio/brain.py`.
 - [ ] **Step 5**: Implement chunked audio splitter in `studio/transcribe.py`.
 - [ ] **Step 6**: Test with a 2-hour YouTube video and verify memory stability.
@@ -156,10 +158,11 @@ def _get_video_encoder():
 ## 5. Audit vs. Codebase Reality
 
 - **Implemented**: Parallel chunked RMS ASR in `studio/transcribe.py` + remote GPU ASR (`studio/asr_worker.py`), `jobs.py` 10-min block streaming & lookahead, and `h264_qsv` try-first in `render.py`.
-- **Pending**: Unified `_get_video_encoder()` (`h264_nvenc` / `h264_amf`) across `production.py` / `concat.py` / `anim3d/worker.py`, and 2-stage hierarchical LLM slicing in `brain.py`.
+- **Implemented (Step 4, 30 November)**: one encoder helper in `studio/media.py` (Quick Sync, NVENC, AMF, else libx264; a failed hardware encode is redone on the processor) used by `production.py`, `concat.py`, `visuals.py` and `anim3d/worker.py`.
+- **Pending**: 2-stage hierarchical LLM slicing in `brain.py` (independent).
 
 ## Local Enhancement Scope (Full Animated Series)
 
-1. **Unified Local Hardware Encoder Helper**: Extract `_get_video_encoder()` into `studio/media.py` (trying `h264_qsv` / `h264_nvenc` / `h264_amf` with safe `libx264` fallback on 2 GB VRAM laptops) and wire it into `production.py`, `concat.py`, and `anim3d/worker.py`.
-2. **Throttled Multi-Scene Render Pool**: Run parallel `render_scene` / FFmpeg composite workers gated by `studio/load.py` CPU/GPU telemetry so multi-scene episodes render faster without exhausting 2 GB VRAM.
+1. **Unified Local Hardware Encoder Helper** (**built in Step 4**): Extract `_get_video_encoder()` into `studio/media.py` (trying `h264_qsv` / `h264_nvenc` / `h264_amf` with safe `libx264` fallback on 2 GB VRAM laptops) and wire it into `production.py`, `concat.py`, and `anim3d/worker.py`.
+2. **Throttled Multi-Scene Render Pool** (**tried in Step 4, not kept**: on this laptop two browsers drew a scene in 104 s, one in 90 s; `PEAKCUT_3D_BROWSERS` sets more for a stronger computer): Run parallel `render_scene` / FFmpeg composite workers gated by `studio/load.py` CPU/GPU telemetry so multi-scene episodes render faster without exhausting 2 GB VRAM.
 3. **2-Stage Local Continuity Compaction**: Add a 2-stage hierarchical summary/compaction pass in `memory.get_continuity_context()` so 50+ episode series stay within fast LLM context windows.

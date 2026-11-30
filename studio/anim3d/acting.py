@@ -47,20 +47,40 @@ ACTS = {
     "sleep": "lies down asleep",
     "clap": "claps", "fall": "trips and falls, then gets up", "hide": "crouches down to hide",
     "climb": "climbs up a tree (target: tree)", "run": "runs over to someone or something (target)",
-    "board": "gets into a boat (target: boat)", "row": "rows the boat, which then moves",
+    "board": "gets into a boat or a vehicle (target: boat, car, auto, bus, tractor, cart, scooter or bicycle)",
+    "row": "rows the boat, which then moves",
+    "drive": "drives or rides off in a vehicle; gets in first if not in it yet (target: car, auto, bus, tractor, cart, scooter or bicycle)",
+    # everyday actions (added 30 November): with things, with each other, and greetings
+    "close": "closes a door or gate (target: the door or gate)",
+    "kick": "kicks a ball or a thing on the ground, which flies off (target: the thing)",
+    "read": "reads a book, letter, map or newspaper held in both hands (target: the thing; a book if none)",
+    "cook": "cooks, stirring a pot (target: pot)",
+    "bat": "swings a cricket bat (target: bat)",
+    "high_five": "goes up to someone and gives them a high five (target: a character)",
+    "shake_hands": "goes up to someone and shakes hands (target: a character)",
+    "fly": "flies up into the air, arms out, and lands again (a fairy, a superhero, a bird)",
+    "namaste": "greets with folded hands and a small bow (namaste)",
+    "salute": "salutes, hand to the forehead",
+    "pray": "prays, hands folded, head bowed, eyes closed",
+    "sing": "sings, arms open, swaying gently",
     "enter_through": "walks in through a door or gate (target: the door)",
     "exit_through": "walks out through a door or gate (target: the door)",
     "travel": "everyone sets off together down a road to a far place (target: the place: mountain, temple, castle, village, city, forest)",
 }
 # actions with a thing: the Director (director._with_things) gives the thing its moves and the character its pose
 WITH_THINGS = {"pick", "hold", "put", "give", "eat", "peel", "throw", "open", "push", "sit", "sleep", "clap", "fall",
-               "hide", "climb", "run", "board", "row", "enter_through", "exit_through", "travel"}
-LONG_OK = {"think", "look_around", "point", "nod", "shrug", "wave"}   # may go on while talking (at most 3.5 s)
-SHORT = {"jump": 1.25, "bounce": 0.9, "dance": 2.4, "wave": 1.4, "nod": 1.0, "shrug": 1.0}
+               "hide", "climb", "run", "board", "row", "drive", "enter_through", "exit_through", "travel",
+               "close", "kick", "read", "cook", "bat"}
+LONG_OK = {"think", "look_around", "point", "nod", "shrug", "wave", "sing", "pray"}   # may go on while talking (at most 3.5 s)
+SHORT = {"jump": 1.25, "bounce": 0.9, "dance": 2.4, "wave": 1.4, "nod": 1.0, "shrug": 1.0, "fly": 4.0, "namaste": 1.8,
+         "salute": 1.8, "pray": 3.0, "sing": 3.5}
 TARGETED = {"walk_to", "come_closer", "hug", "touch", "point", "look_at", "pick", "hold", "put", "give", "eat", "peel",
-            "throw", "open", "push", "sit", "climb", "run", "board", "enter_through", "exit_through", "travel"}   # the actions that are towards someone
-MOVES = {"walk_in", "walk_to", "come_closer", "hug", "touch", "step_back", "pace", "walk_out"}
-GESTURES = {"wave", "point", "nod", "shrug", "think", "look_around", "jump", "bounce", "dance"}
+            "throw", "open", "push", "sit", "climb", "run", "board", "drive", "enter_through", "exit_through", "travel",
+            "close", "kick", "read", "cook", "bat", "high_five", "shake_hands"}   # the actions that are towards someone
+MOVES = {"walk_in", "walk_to", "come_closer", "hug", "touch", "step_back", "pace", "walk_out", "high_five", "shake_hands"}
+GESTURES = {"wave", "point", "nod", "shrug", "think", "look_around", "jump", "bounce", "dance", "fly", "namaste", "salute",
+            "pray", "sing"}
+TOGETHER = {"high_five", "shake_hands", "hug"}   # two characters meet: both step towards each other and take the pose
 FACES = ["happy", "excited", "sad", "angry", "surprised", "scared", "calm"]
 SHOTS = {
     "close": "a close-up on one character (on: who)",
@@ -90,11 +110,20 @@ ALIAS = {
     "lie_down": "sleep", "claps": "clap", "falls": "fall", "trip": "fall", "hides": "hide", "crouch": "hide",
     "climbs": "climb", "runs": "run", "run_to": "run", "runs_to": "run", "get_in": "board", "gets_in": "board",
     "rows": "row", "paddle": "row", "sail": "row", "enter_door": "enter_through", "exit_door": "exit_through",
+    "drives": "drive", "drive_off": "drive", "drives_off": "drive", "ride": "drive", "rides": "drive",
+    "ride_off": "drive", "drive_away": "drive", "rides_off": "drive",
+    "closes": "close", "shut": "close", "shuts": "close", "shut_door": "close", "close_door": "close",
+    "kicks": "kick", "kick_ball": "kick", "reads": "read", "read_book": "read", "reading": "read",
+    "stir": "cook", "stirs": "cook", "cooks": "cook", "cooking": "cook", "batting": "bat", "bats": "bat",
+    "swing_bat": "bat", "high5": "high_five", "highfive": "high_five", "high_fives": "high_five",
+    "handshake": "shake_hands", "shakes_hands": "shake_hands", "shake_hand": "shake_hands",
+    "flies": "fly", "fly_up": "fly", "flying": "fly", "fly_away": "fly", "namaskar": "namaste", "pranam": "namaste",
+    "fold_hands": "namaste", "salutes": "salute", "prays": "pray", "praying": "pray", "sings": "sing", "singing": "sing",
     "set_off": "travel", "sets_off": "travel", "journey": "travel", "head_to": "travel", "heads_to": "travel",
     "walk_together": "travel", "go_on_a_journey": "travel", "travels": "travel",
 }
 # asked for, and coming in a later stage: noted, not acted yet
-LATER = {"close", "pour", "cry", "laugh", "fly", "swim", "drive", "fight", "kick", "dig", "write", "read", "cook"}
+LATER: set = set()   # (every action asked for is now acted: hand-made, recorded, or designed once by the AI)
 SHOT_ALIAS = {"close_up": "close", "closeup": "close", "ots": "over_shoulder", "two_shot": "two", "group": "wide",
               "establishing": "wide", "aerial": "high", "top": "high", "insert": "thing", "object": "thing"}
 FACE_ALIAS = {"joy": "happy", "glad": "happy", "laughing": "happy", "thrilled": "excited", "shocked": "surprised",
@@ -170,7 +199,7 @@ def plan(sc: dict, cast: list, lines: list, words: list, total: float) -> dict:
             if act == "touch" and tid is None and target:   # touching a thing: going up to it and pushing gently
                 act = "push"
             if act in MOVES:
-                if act in ("walk_to", "come_closer", "hug", "touch") and tid is None and act != "walk_to":
+                if act in ("walk_to", "come_closer", "hug", "touch", *TOGETHER) and tid is None and act != "walk_to":
                     out["dropped"].append(f"{plain} (needs someone to go to)")
                     continue
                 if act == "walk_to" and tid is None:   # to a thing: the Director walks them to where it stands
@@ -179,6 +208,10 @@ def plan(sc: dict, cast: list, lines: list, words: list, total: float) -> dict:
                     out["done"].append(plain)
                     continue
                 out["moves"].setdefault(i, []).append({"who": who, "act": act, "near": tid, "t": round(t, 2)})
+                if act in TOGETHER:   # both raise a hand (the runtime waits until they are close enough)
+                    for a_, b_ in ((who, tid), (tid, who)):
+                        out["gestures"].append({"who": a_, "type": act, "at_who": b_, "t0": round(t, 2),
+                                                "t1": round(min(total, l["e"] + 1.2), 2)})
             elif act in GESTURES:
                 # only calm gestures last a whole line; a hop, a jump or a dance is a moment, never a long dance
                 hold = d.get("while_talking") and act in LONG_OK

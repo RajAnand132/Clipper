@@ -2874,7 +2874,11 @@ def _motion_name(name: str) -> str:
 def _studio_motions():
     """Every movement the studio has learned or recorded (besides the hand-made ones), and the hand-made ones."""
     from studio.anim3d import acting, motions
-    return {"motions": motions.listing(), "builtin": sorted(acting.ACTS)}
+    other = {}
+    for w, a in acting.ALIAS.items():   # the other words for each hand-made action ("namaskar" -> namaste)
+        other.setdefault(a, []).append(w)
+    hand = [{"name": a, "what": acting.ACTS[a], "words": sorted(other.get(a, []))[:8]} for a in sorted(acting.ACTS)]
+    return {"motions": motions.listing(), "builtin": sorted(acting.ACTS), "handmade": hand}
 
 
 @app.get("/api/studio/motions/{name}/preview.gif")
@@ -2882,18 +2886,25 @@ def _studio_motion_preview(name: str):
     """A small looping picture of a plain character doing the movement: made when first asked for, then kept."""
     from studio import anim3d
     from studio.anim3d import motions, worker
+    from studio.anim3d import acting
     n = _motion_name(name)
     rec = motions.all_motions().get(n) or motions.library().get(n)
-    if not rec:
+    hand = not rec and n in acting.ACTS   # a hand-made action: shown in a one-line scene (anim3d.handmade_preview)
+    if not rec and not hand:
         raise HTTPException(404, "Movement not found")
-    tag = hashlib.sha1(json.dumps(rec.get("keys"), sort_keys=True).encode()).hexdigest()[:10]
+    if hand:   # made again when the 3D engine or the Director changes
+        parts = [config.ROOT / "web" / "studio3d" / f for f in ("runtime.js", "story.js", "life.js")] +                 [config.ROOT / "studio" / "anim3d" / f for f in ("director.py", "acting.py")]
+        tag = "hand_" + hashlib.sha1("".join(str(p.stat().st_mtime_ns) for p in parts if p.is_file()).encode()).hexdigest()[:10]
+    else:
+        tag = hashlib.sha1(json.dumps(rec.get("keys"), sort_keys=True).encode()).hexdigest()[:10]
     out = config.DATA_DIR / "assets" / "motions" / "previews" / f"{n}_{tag}.gif"
     if not out.is_file():
         if not worker.available():
             return FileResponse(WEB / "brand" / "favicon.svg", media_type="image/svg+xml")
 
         def work(b):
-            if anim3d.motion_preview(n, video_formats.get("kids_3d"), out, browser=b):
+            made = anim3d.handmade_preview(n, video_formats.get("kids_3d"), out, browser=b) if hand else                 anim3d.motion_preview(n, video_formats.get("kids_3d"), out, browser=b)
+            if made:
                 for old in out.parent.glob(f"{n}_*.gif"):   # an older look of this movement goes
                     if old != out:
                         old.unlink(missing_ok=True)
@@ -3401,7 +3412,59 @@ def _approve_series_episode(sid: str, ep_num: int, body: dict = Body(...)):
     script = body.get("script")
     if not script:
         raise HTTPException(400, "Script data is required for approval")
+    # a queued episode can be started by hand too: the queue shows it as being made and does not make it again
     return series_engine.start_episode_production(sid, ep_num, script)
+
+
+@app.get("/api/series/{sid}/next-episode")
+def _series_next_episode(sid: str):
+    """The number a new episode gets: after the made ones and the ones waiting in the overnight queue."""
+    from studio import episode_queue
+    return {"ep_num": episode_queue.next_episode_number(sid)}
+
+
+# ---- the overnight queue (roadmap Step 4): approved episodes made one after the other (studio/episode_queue.py)
+@app.get("/api/studio/queue")
+def _queue_get():
+    from studio import episode_queue
+    return episode_queue.get()
+
+
+@app.get("/api/studio/productions")
+def _all_productions():
+    """Every episode being made right now, from any series."""
+    from studio import episode_queue
+    return {"productions": episode_queue.being_made()}
+
+
+@app.post("/api/studio/queue")
+def _queue_add(body: dict = Body(...)):
+    """{sid, script} queues a newly approved episode; {sid, ep_num} queues one stopped part-way."""
+    from studio import episode_queue
+    res = episode_queue.add(str(body.get("sid") or ""), body.get("script"), body.get("ep_num"))
+    if not res.get("ok"):
+        raise HTTPException(409, res.get("message") or "Could not add it to the queue")
+    return res
+
+
+@app.post("/api/studio/queue/{action}")
+def _queue_action(action: str, body: dict = Body(default={})):
+    from studio import episode_queue
+    if action == "start":
+        res = episode_queue.start()
+    elif action == "pause":
+        res = episode_queue.pause()
+    elif action == "clear":
+        res = episode_queue.clear_finished()
+    elif action == "remove":
+        res = episode_queue.remove(str(body.get("id") or ""))
+    elif action == "move":
+        res = episode_queue.move(str(body.get("id") or ""), int(body.get("step") or 1))
+    else:
+        raise HTTPException(404, "Unknown queue action")
+    if not res.get("ok"):
+        raise HTTPException(409, res.get("message") or "Could not do that")
+    return {**res, "queue": episode_queue.get()}
 
 
 @app.post("/api/series/{sid}/episodes/{ep_num}/title-ideas")
@@ -3425,6 +3488,15 @@ def _get_episode_status(sid: str, ep_num: int):
 def _series_productions(sid: str):
     """Episodes being made right now or stopped part-way, so the page can show their progress after a reload."""
     return {"productions": series_engine.list_productions(sid)}
+
+
+@app.post("/api/series/{sid}/episodes/{ep_num}/stop")
+def _stop_series_episode(sid: str, ep_num: int):
+    """Stop making an episode; everything finished is kept and it can be resumed."""
+    res = series_engine.stop_episode_production(sid, ep_num)
+    if not res.get("ok"):
+        raise HTTPException(409, res.get("message") or "Could not stop")
+    return res
 
 
 @app.post("/api/series/{sid}/episodes/{ep_num}/resume")

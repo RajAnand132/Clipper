@@ -120,17 +120,21 @@ def stitch_scenes(
             
     fc = ";".join(filter_parts)
     
+    from studio import media
+    venc_args = media.venc(20, "fast", maxrate=True)   # the graphics chip's encoder when there is one (plays everywhere)
     cmd = ["ffmpeg", "-y", "-v", "error", *inputs, "-filter_complex", fc,
            "-map", f"[{last_v}]", "-map", f"[{last_a}]",
-           "-c:v", "libx264", "-preset", "fast", "-crf", "20", "-pix_fmt", "yuv420p",  # plays everywhere
-           "-maxrate", "8M", "-bufsize", "16M",
+           *venc_args,
            "-c:a", "aac", "-b:a", "192k",
            "-movflags", "+faststart",
            str(out_mp4)]
 
     try:
         from studio import progress as prog
-        p = prog.ffmpeg(cmd, max(1.0, sum(durations) - transition_dur * (len(durations) - 1)), on_frac, timeout=600)
+        span = max(1.0, sum(durations) - transition_dur * (len(durations) - 1))
+        at = cmd.index(venc_args[0])   # the video settings in the command, swapped for the processor's if needed
+        p = media.encode(lambda v: cmd[:at] + v + cmd[at + len(venc_args):],
+                         lambda c: prog.ffmpeg(c, span, on_frac, timeout=600), 20, "fast", maxrate=True)
         if p.returncode == 0 and out_mp4.is_file() and out_mp4.stat().st_size > 1000:
             return True
     except Exception as e:
@@ -157,12 +161,14 @@ def cut_teaser_short(long_video_path: Path, out_short_path: Path, max_dur: float
         "-ss", "0", "-t", f"{dur:.2f}",
         "-i", str(long_video_path),
         "-vf", vf,
-        "-c:v", "libx264", "-preset", "fast", "-crf", "21", "-pix_fmt", "yuv420p",
+        "{VENC}",
         "-c:a", "aac", "-b:a", "160k",
         str(out_short_path)
     ]
     try:
-        p = subprocess.run(cmd, capture_output=True, text=True, creationflags=NO_WINDOW, timeout=120)
+        from studio import media
+        build = lambda v: [y for x in cmd for y in (v if x == "{VENC}" else [x])]  # noqa: E731
+        p = media.encode(build, lambda c: subprocess.run(c, capture_output=True, text=True, creationflags=NO_WINDOW, timeout=120), 21, "fast")
         return p.returncode == 0 and out_short_path.is_file() and out_short_path.stat().st_size > 1000
     except Exception as e:
         log.error("Cut teaser short error: %s", e)

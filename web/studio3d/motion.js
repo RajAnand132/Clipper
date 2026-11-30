@@ -32,7 +32,8 @@ export function poseAt(rec, u) {
 // put a character into the movement's pose at time t, mixed in by w (0: their own pose, 1: the movement's)
 // The characters face the viewer, so their own left arm is arms[1] (on the right of the picture; it is also the one
 // that holds things) and their right arm is arms[0]; legs the same way. Out to the side is +z for arms[1], -z for arms[0].
-export function playMotion(c, rec, t0, t1, t) {
+// only: "arms" plays just the arms, hands and head (a driver steering while sitting: the legs stay as they are)
+export function playMotion(c, rec, t0, t1, t, only) {
   const fade = Math.min(0.25, (t1 - t0) / 3);
   const w = ease((t - t0) / fade) * ease((t1 - t) / fade);
   if (w <= 0) return;
@@ -43,6 +44,12 @@ export function playMotion(c, rec, t0, t1, t) {
   };
   arm(c.arms[1], p.arm_l_raise, p.arm_l_out, 1);
   arm(c.arms[0], p.arm_r_raise, p.arm_r_out, -1);
+  if (only === "arms") {
+    const jj = (l, v) => { const jt = l && l.userData.joint; if (jt && v !== undefined) jt.rotation.x = lerp(jt.rotation.x, -v, w); };
+    jj(c.arms[1], p.elbow_l); jj(c.arms[0], p.elbow_r);
+    if (p.head_turn !== undefined) c.head.rotation.y = lerp(c.head.rotation.y, p.head_turn, w);
+    return;
+  }
   if (p.leg_l !== undefined) c.legs[1].rotation.x = lerp(c.legs[1].rotation.x, -p.leg_l, w);
   if (p.leg_r !== undefined) c.legs[0].rotation.x = lerp(c.legs[0].rotation.x, -p.leg_r, w);
   // elbows bend forward, knees bend back (runtime.js limb)

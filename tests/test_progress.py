@@ -56,6 +56,7 @@ st = tr.status()
 check("the status says which scene, of how many, and what it is doing",
       st["current_scene"] == 1 and st["scene_count"] == 2 and "Scene 1 of 2" in st["message"] and "120 / 240" in st["message"])
 tr.scene(1, "finish", 0.5)
+tr.scenes[0]["started"] -= 40   # as if the scene took 40 s
 tr.scene(1, "done", 1.0)
 tr.scene(2, "cached")
 for k in ("stitch", "music", "short"):
@@ -70,6 +71,37 @@ check("it ends at 100% with times for each scene and step",
 check("a reused scene is marked as reused", fin["scenes"][1]["stage"] == "cached" and fin["scenes"][1]["took"] == 0)
 check("the status is written for reloads", progress.read_file(data / "unit")["status"] == "completed")
 check("the machine's speed is remembered for the next estimate", progress.remembered_speed("anim3d") is not None)
+
+# ---------------------------------------------------------------- time left, per kind of episode (roadmap Step 4)
+k1080 = progress.speed_key("anim3d", "kids_3d", "cinematic", 1080)
+check("each kind of episode has its own speeds", k1080 == "anim3d|kids_3d|cinematic|1080"
+      and progress.speed_key("pictures", "horror") != k1080)
+progress.remember_speed(k1080, 6.0, "scene")
+progress.remember_speed(k1080, 1.2, "finish")
+check("a kind's scene and last-step speeds are remembered",
+      progress.remembered_speed(k1080, "scene") == 6.0 and progress.remembered_speed(k1080, "finish") == 1.2)
+s720 = progress.remembered_speed(progress.speed_key("anim3d", "kids_3d", "cinematic", 720), "scene")
+check("a smaller drawing height, never measured, is guessed faster from the nearest one", s720 and 2.0 < s720 < 6.0)
+progress.remember_speed(k1080, 9.0, "scene")
+check("newer measurements count more", 7.0 < progress.remembered_speed(k1080, "scene") < 9.0)
+sp = progress.remembered_speed(k1080, "scene")
+scenes3 = [{"setting": "a", "lines": [{"text": "z" * 130}]}, {"setting": "b", "lines": [{"text": "z" * 130}]}]
+t3 = progress.Tracker(scenes3, data / "eta", kind=k1080)
+lens = sum(s["length"] for s in t3.scenes)
+e0 = t3.eta()
+check("before anything is made, the time left comes from the remembered speeds",
+      abs(e0 - (sp * lens + 1.2 * lens)) < 1.0)
+t3.scene(1, "voice")
+t3.scene(1, "animate", 0.5, 50, 100)
+t3.scenes[0]["started"] -= 200    # this scene is going much slower than usual
+check("a scene slower than usual pushes the time left up as it goes", t3.eta() > e0)
+t3.scene(1, "done", 1.0)
+check("a finished scene of this episode sets the speed for the rest",
+      abs(t3._scene_speed() - (0.7 * 200 / t3.scenes[0]["length"] + 0.3 * progress.remembered_speed(k1080, "scene"))) < 0.5
+      and t3._scene_speed() > sp)
+t3.end(False, stopped=True)
+check("a stopped episode is shown as stopped, the scene it was on back to waiting",
+      t3.status()["status"] == "stopped" and t3.scenes[1]["stage"] == "waiting" and t3.status()["eta_sec"] == 0)
 
 # ---------------------------------------------------------------- ffmpeg reports how far it is
 fr = []
@@ -151,4 +183,47 @@ with patch.object(tts, "synthesize_lines", side_effect=no_internet):
 check("without the voice service the episode stops at once, says why and offers resume",
       not r["ok"] and "internet" in r["error"] and r.get("can_resume")
       and r["progress"]["scenes"][0]["stage"] == "failed" and r["progress"]["scenes"][1]["stage"] == "waiting")
+
+# ---------------------------------------------------------------- Stop pressed part-way (roadmap Step 4: clean cancel)
+check("Stop for an episode not being made says so", not series_engine.stop_episode_production(sid, 4)["ok"])
+real_scene = production.render_scene
+
+
+def stop_after_first(sc, idx, ep_dir, *a, **k):
+    res = real_scene(sc, idx, ep_dir, *a, **k)
+    if idx == 1:   # pressed while scene 1 was being made
+        check("Stop is accepted while the episode is made", series_engine.stop_episode_production(sid, 4)["ok"])
+        check("it says it is stopping", "Stopping" in series_engine.get_production_status(sid, 4)["message"])
+    return res
+
+
+d4 = data / "series" / sid / "episodes" / "ep_004"
+with patch.object(tts, "synthesize_lines", side_effect=fake_lines), \
+        patch.object(series_engine.visuals, "generate_character_avatar", return_value=None), \
+        patch.object(production, "render_scene", side_effect=stop_after_first):
+    series_engine.start_episode_production(sid, 4, script)
+    for _ in range(600):
+        st4 = series_engine.get_production_status(sid, 4)
+        if st4.get("status") in ("completed", "failed", "interrupted"):
+            break
+        time.sleep(0.5)
+check("a stopped episode is shown as stopped by you, with Resume", st4["status"] == "interrupted"
+      and st4["can_resume"] and "Stopped by you" in st4["message"])
+check("no episode record is made for it", memory.get_episode(sid, 4) is None)
+check("the scene finished before Stop is kept", (d4 / "scene_01_final.mp4").is_file()
+      and not (d4 / "scene_02_final.mp4").is_file())
+series_engine._active_tasks.pop(f"{sid}:4", None)   # as after a restart
+st4b = series_engine.get_production_status(sid, 4)
+check("after a restart it is still shown as stopped by you", st4b["status"] == "interrupted"
+      and "Stopped by you" in st4b["message"] and st4b["can_resume"])
+with patch.object(tts, "synthesize_lines", side_effect=fake_lines), \
+        patch.object(series_engine.visuals, "generate_character_avatar", return_value=None):
+    check("Resume starts it again", series_engine.resume_episode_production(sid, 4)["ok"])
+    for _ in range(600):
+        st4 = series_engine.get_production_status(sid, 4)
+        if st4.get("status") in ("completed", "failed"):
+            break
+        time.sleep(0.5)
+check("resumed, it is finished, reusing the scene made before Stop", st4["status"] == "completed"
+      and st4["scenes"][0]["stage"] == "cached" and st4["scenes"][1]["stage"] == "done")
 print("ALL PASS")

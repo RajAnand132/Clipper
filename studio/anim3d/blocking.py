@@ -43,7 +43,7 @@ DIR_IN = re.compile(r"अंदर आ|आते हुए|आती हुई|�
                     r"\benters?\b|walks? in|runs? in|rushes? in|arrives?|comes? in|steps? in", re.I)
 DIR_NEAR = re.compile(r"पास आ|पास जा|करीब आ|करीब जा|आगे बढ़|आगे आ|नज़दीक|नजदीक|"
                       r"comes? (?:closer|near|over)|walks? (?:over|up)|approach|steps? forward|moves? closer|goes? to", re.I)
-DIR_TOUCH = re.compile(r"सहला|गले लग|कंधे पर हाथ|हाथ पकड़|थपथपा|\bpats?\b|\bhugs?\b|\bpets?\b|strok|holds? (?:his|her|their) hand", re.I)
+DIR_TOUCH = re.compile(r"सहला|गले लग|कंधे पर हाथ|हाथ पकड़|हाथ मिला|ताली मार|थपथपा|high.?fives?|shakes? hands|\bpats?\b|\bhugs?\b|\bpets?\b|strok|holds? (?:his|her|their) hand", re.I)
 DIR_BACK = re.compile(r"पीछे हट|डरकर पीछे|पीछे की ओर|steps? back|backs? away|recoils?|jumps? back", re.I)
 DIR_PACE = re.compile(r"टहल|इधर-उधर|इधर उधर|चक्कर लगा|pacing|paces|walks? around|walking around|walks? up and down", re.I)
 DIR_OUT = re.compile(r"चला जाता|चली जाती|चले जाते|जाते हुए|बाहर (?:चला|चली|निकल|जा)|भाग जाता|भाग जाती|"
@@ -52,7 +52,8 @@ DIR_OUT = re.compile(r"चला जाता|चली जाती|चले �
 
 # the script's acting moves (studio/anim3d/acting.py), as the stage-direction words they stand for
 ACT_WORDS = {"come_closer": "पास आकर", "walk_to": "पास आकर", "hug": "गले लगते हुए", "touch": "कंधे पर हाथ रखते हुए",
-             "step_back": "पीछे हटते हुए", "pace": "टहलते हुए", "walk_out": "चला जाता है", "walk_in": "अंदर आते हुए"}
+             "step_back": "पीछे हटते हुए", "pace": "टहलते हुए", "walk_out": "चला जाता है", "walk_in": "अंदर आते हुए",
+             "high_five": "ताली मारते हुए", "shake_hands": "हाथ मिलाते हुए"}
 
 
 def directions(text: str) -> str:
