@@ -207,8 +207,9 @@ flowchart LR
 | :--- | :--- | :--- |
 | **Plan 14, Stages 1–5** | Fixes; the 3D model library; the script writes the acting; things kept and placed, camera goes to who is named; actions with things (pick, give, eat, open), doors, boats, night falling | **Built** |
 | **Stage 5b: Motion Vault** (plan 17, merged into 14) | Any action the script names: built-in first, then learned ones, then 125 recorded movements (Quaternius, CMU), then designed by the AI; each new one is kept and reused (automatic, no page); new kinds of places designed once and kept | **Built** |
-| **Stage 6: Living scenes** | Wind in grass, leaves and water; background people and animals; golden hour, rays, lanterns; tails, ears and clothes moving | Planned |
-| **Stage 7: The check** | "What's on screen" per scene (everything mentioned, shown or not, with why); a full new test episode | Planned |
+| **Stage 6: Living scenes** (roadmap Step 1) | Wind in the grass; people, hens, birds and fish in the background; sun rays, lanterns at night; eyelids, eyes that follow, swaying tails, ears and capes; balls that roll | **Built** |
+| **Roadmap Step 2: Better bodies and journeys** | Elbows and knees (the 125 recorded movements rebuilt with them), squash and stretch, journeys down a road to a far place with travelling cameras | **Built** |
+| **Stage 7: The check** (roadmap Step 3) | "What's on screen" per scene (everything mentioned, shown or not, with why) | **Built** (the full test episode postponed) |
 | **Plan 15: Ideas of every kind** | Ideas across genres, worlds (futuristic, historical, modern), styles and comedy types | Proposed |
 | **Plan 16: Show Recipes** | One clear way to make a show: 6 choices (genre, world, flavour, audience, look, telling) driving everything | Proposed |
 | **Later** | A page for the Prop Vault; characters named but absent shown in a thought bubble; things in containers; elbows and knees for the characters | Ideas |

@@ -8,6 +8,7 @@ import { KITS, buildSky, TIMES, weatherize } from "./sets.js";
 import { makePost, skyLight, contactShadow, weave } from "./post.js";
 import { loadModels, model, modelFit, fromGroup, paint, hasModel } from "./models.js";
 import { playMotion } from "./motion.js";
+import { buildLife, updateLife, characterLife, eyesLife, swayLife } from "./life.js";
 
 // ====================================================================== small helpers
 const clamp01 = x => Math.max(0, Math.min(1, x));
@@ -29,16 +30,25 @@ function sph(r, m, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1) {
 }
 function cap(r, len, m) { const o = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 6, 14), m); o.castShadow = true; return o; }
 function limb(r, len, m, end = null) {
-  const g = new THREE.Group();
-  const c = cap(r, len, m); c.position.y = -(len / 2 + r * 0.6); g.add(c);
-  if (end) { end.position.y = -(len + r * 1.1); g.add(end); }
+  const g = new THREE.Group(), half = len / 2;
+  const upper = cap(r, half, m); upper.position.y = -(half / 2 + r * 0.6); g.add(upper);
+  const joint = new THREE.Group(); joint.position.y = -(half + r * 0.6); g.add(joint);   // the elbow or the knee
+  const lower = cap(r, half, m); lower.position.y = -(half / 2); joint.add(lower);
+  joint.add(sph(r * 0.98, m));   // a round joint, so a bend has no gap
+  const tip = new THREE.Group(); tip.position.y = -(half + r * 0.5); joint.add(tip);   // where the hand (or foot) is
+  if (end) { end.position.y = -(half + r * 0.5); joint.add(end); }
+  g.userData.joint = joint; g.userData.tip = tip; g.userData.jointY = joint.position.y;
   return g;
 }
+// bend an elbow (forward, negative) or a knee (back, positive); radians
+const bend = (l, v) => { if (l && l.userData.joint) l.userData.joint.rotation.x = v; };
 function eye(x, y, z, r, iris = 0x1c120c) {
   const g = new THREE.Group(); g.position.set(x, y, z);
   g.add(sph(r, mat(0xffffff, 0.25)));
   g.add(sph(r * 0.6, mat(iris, 0.2), 0, -r * 0.05, r * 0.52));
   g.add(sph(r * 0.2, new THREE.MeshBasicMaterial({ color: 0xffffff }), r * 0.2, r * 0.2, r * 0.92));
+  const lid = new THREE.Mesh(new THREE.SphereGeometry(r * 1.07, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), mat(0xe9b48a, 0.6));
+  lid.userData.lid = true; lid.rotation.x = -1.75; g.add(lid);   // (open)
   return g;
 }
 function brow(x, y, z, len, m, side) {
@@ -110,7 +120,7 @@ function buildAnimal(d) {
   body.add(sph(0.56, light, 0, 1.02, 0.38, 1, 1.12, 0.6));
   const head = new THREE.Group(); head.position.set(0, 2.15, 0.06); body.add(head);
   head.add(sph(0.58, fur, 0, 0, 0, 1.06, 0.95, 1));
-  const ears = d.ears || "round";
+  const ears = d.ears || "round", earsFrom = head.children.length;
   for (const s of [-1, 1]) {
     if (ears === "round") { head.add(sph(0.18, fur, s * 0.42, 0.44, -0.02)); head.add(sph(0.1, light, s * 0.42, 0.44, 0.08, 1, 1, 0.5)); }
     if (ears === "big_round") { head.add(sph(0.3, fur, s * 0.5, 0.45, -0.05, 1, 1, 0.45)); head.add(sph(0.2, mat(0xf3a7b5, 0.7), s * 0.5, 0.45, 0.04, 1, 1, 0.3)); }
@@ -121,6 +131,7 @@ function buildAnimal(d) {
     if (ears === "small") head.add(sph(0.1, fur, s * 0.36, 0.48, 0));
     if (ears === "horns") { head.add(sph(0.13, fur, s * 0.5, 0.28, 0)); const h = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.25, 8), mat(0xf3ead6, 0.5)); h.position.set(s * 0.28, 0.58, 0); h.rotation.z = -s * 0.3; head.add(h); }
   }
+  if (!["horns"].includes(ears)) head.children.slice(earsFrom).forEach(o => { o.userData.sway = "ear"; });
   const sn = d.snout || "bear";
   let mouthZ = 0.53, mouthY = -0.29;
   if (sn === "bear" || sn === "dog") {
@@ -167,7 +178,7 @@ function buildAnimal(d) {
   if (d.pattern === "stripes") for (let k = 0; k < 4; k++) { const b = new THREE.Mesh(new THREE.TorusGeometry(0.78 - Math.abs(k - 1.5) * 0.06, 0.05, 6, 24), mat(d.patternColor || 0x2a1a10, 0.8)); b.rotation.x = Math.PI / 2; b.position.y = 0.72 + k * 0.28; b.scale.set(1, 0.92, 1); body.add(b); }
   if (d.pattern === "spots") { const R2 = rng(7); for (let k = 0; k < 12; k++) { const a = R2() * Math.PI * 2, y = 0.7 + R2() * 0.9; const sp = sph(0.1 + R2() * 0.06, mat(d.patternColor || 0x5a3a1a, 0.8), Math.sin(a) * 0.78, y, Math.cos(a) * 0.72, 1, 1, 0.3); sp.lookAt(0, y, 0); body.add(sp); } }
   if (d.pattern === "scales") { const R2 = rng(9); for (let k = 0; k < 18; k++) { const a = Math.PI * (0.6 + R2() * 0.8), y = 0.7 + R2() * 0.9; body.add(sph(0.07, mat(d.patternColor || 0x2f6a2a, 0.5), Math.sin(a) * 0.8, y, Math.cos(a) * 0.74)); } }
-  const tail = d.tail || "short";
+  const tail = d.tail || "short", tailFrom = body.children.length;
   if (tail === "short") body.add(sph(0.16, fur, 0, 0.75, -0.82));
   if (tail === "bushy") { const t = sph(0.32, fur, 0, 1.15, -0.95, 0.8, 1.4, 0.8); t.rotation.x = 0.4; body.add(t); body.add(sph(0.16, light, 0, 1.6, -1.05)); }
   if (tail === "long") { const t = cap(0.07, 0.9, fur); t.position.set(0, 0.9, -0.95); t.rotation.x = -0.9; body.add(t); }
@@ -175,6 +186,7 @@ function buildAnimal(d) {
   if (tail === "dragon") { for (let k = 0; k < 5; k++) { body.add(sph(0.26 - k * 0.045, fur, 0, 0.7 - k * 0.1, -0.85 - k * 0.3)); const sp = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.16, 4), mat(d.patternColor || 0xd8343c, 0.5)); sp.position.set(0, 0.95 - k * 0.12, -0.85 - k * 0.3); body.add(sp); } }
   if (tail === "fish") { const t = sph(0.3, fur, 0, 0.9, -0.95, 0.25, 1, 0.8); body.add(t); }
   if (tail === "flat") { const t = sph(0.32, mat(d.patternColor || 0x5a3a22, 0.7), 0, 0.5, -0.95, 0.9, 0.18, 1.3); t.rotation.x = 0.3; body.add(t); }
+  body.children.slice(tailFrom).forEach(o => { o.userData.sway = "tail"; });
   const armM = bird ? fur : fur;
   const arms = [-1, 1].map(s => {
     const a = bird ? (() => { const g = new THREE.Group(); const w = sph(0.42, armM, 0, -0.38, 0, 0.35, 1, 0.85); g.add(w); return g; })()
@@ -286,7 +298,7 @@ function buildWorld(scene, w, seed) {
     const ground = new THREE.Mesh(new THREE.CircleGeometry(95, 64), mat(groundColor, 0.95));
     ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
   }
-  const keepClear = (x, z) => Math.abs(x) < 7 && z > -4.5 && z < 6;
+  const keepClear = (x, z) => (Math.abs(x) < 7 && z > -4.5 && z < 6) || (!!w.road && z < 8 && Math.abs(x - roadX(z)) < 3.4);
   // real models from the library when the scene has them (models.js): the same places, real-shaped nature
   const lib = w.lib || {};
   const libTree = (s, palette, pine) => {
@@ -336,7 +348,9 @@ function buildWorld(scene, w, seed) {
     for (let i = 0; i < n; i++) {
       const o = libThing(group, height(), rules);
       if (!o) return false;
-      o.position.set(...spread()); o.rotation.y = R() * Math.PI * 2; scene.add(o);
+      o.position.set(...spread()); o.rotation.y = R() * Math.PI * 2;
+      if (w.road && Math.abs(o.position.x - roadX(o.position.z)) < 2.0) continue;   // never on a journey's road
+      scene.add(o);
     }
     return true;
   };
@@ -484,6 +498,7 @@ function buildWorld(scene, w, seed) {
     const lamp = new THREE.PointLight(0xffd8a0, 1.2, 14); lamp.position.set(-4.5, 3.2, -2); scene.add(lamp);
     for (let i = 0; i < 3; i++) { const pic = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.8), mat([0xf2a23a, 0x6cb648, 0xb57bff][i], 0.6)); pic.position.set(1.5 + i * 1.6, 3.6, -4.97); scene.add(pic); }
   }
+  if (w.road) journeyRoad(scene, w, R);   // setting off somewhere: the road there and the place far away (roadmap Step 2)
   // a new kind of place, designed once (studio/anim3d/places.py): the things that dress it, around the stage
   for (const it of w.design || []) {
     const o = it.model && hasModel(it.model) ? placeFit(it.model, it.x, it.z, it.size, it.rot) : null;
@@ -491,6 +506,55 @@ function buildWorld(scene, w, seed) {
   }
   if (!indoor && preset !== "space") buildSky(K, mood);   // clouds, sun or moon, stars (sets.js)
   return { particles, trees, sea, foam, sun, preset, exp: mood.exp, sky: mood.sky, ground: indoor ? 0x8a7a6a : groundColor, indoor };
+}
+
+// ---------------------------------------------------------------- journeys: a road to a far place (roadmap Step 2)
+const roadX = z => 2.4 * Math.sin(z * 0.055);   // the road's middle at depth z (the same in director.py road_x)
+function journeyRoad(scene, w, R) {
+  const look = { desert: [0xd9b27a, 0xc49a5e], snow: [0xdfe6ee, 0xb9c3cf], mountain: [0x9a8f80, 0x7a7064],
+    village: [0xc9a46f, 0xa8844f] }[w.preset] || [0xb08a5a, 0x8a6a40];
+  const pts = [];
+  for (let z = 14; z >= -90; z -= 2) pts.push(new THREE.Vector3(roadX(z), 0.025, z));
+  const curve = new THREE.CatmullRomCurve3(pts), n = 160, half = 1.35;
+  const pos = [], idx = [];
+  for (let i = 0; i <= n; i++) {
+    const p = curve.getPoint(i / n), tg = curve.getTangent(i / n), side = new THREE.Vector3(-tg.z, 0, tg.x).normalize();
+    pos.push(p.x + side.x * half, 0.025, p.z + side.z * half, p.x - side.x * half, 0.025, p.z - side.z * half);
+    if (i < n) idx.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 1, 2 * i + 3, 2 * i + 2);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  const rm = mat(look[0], 0.95).clone(); rm.side = THREE.DoubleSide;   // (seen whichever way its triangles face)
+  const road = new THREE.Mesh(g, rm); road.receiveShadow = true; road.position.y = 0.02; scene.add(road);
+  for (let z = 10; z > -80; z -= 1.7) for (const s of [-1, 1]) {   // stones along both edges
+    if (R() < 0.35) continue;
+    const st = new THREE.Mesh(new THREE.DodecahedronGeometry(0.12 + R() * 0.12, 0), mat(look[1], 0.9));
+    st.position.set(roadX(z) + s * (half + 0.2 + R() * 0.3), 0.06, z + R()); st.rotation.set(R(), R(), R()); scene.add(st);
+  }
+  // the place at the road's end, far away and big (seen through the haze)
+  const far = new THREE.Group(), m = c => { const x = mat(c, 0.85); x.fog = false; return x; };
+  const dest = (w.road && w.road.dest) || "mountain";
+  if (dest === "mountain" || dest === "forest") {
+    far.add(Object.assign(new THREE.Mesh(new THREE.ConeGeometry(26, 30, 7), m(dest === "forest" ? 0x3f7a3a : 0x7f8a98))));
+    far.children[0].position.y = 15;
+    if (dest === "mountain") { const cap = new THREE.Mesh(new THREE.ConeGeometry(9.5, 11, 7), m(0xf4f7fb)); cap.position.y = 25; far.add(cap); }
+    for (const s of [-1, 1]) { const hill = new THREE.Mesh(new THREE.ConeGeometry(17, 18, 7), m(dest === "forest" ? 0x4f8a3f : 0x8f98a4)); hill.position.set(s * 24, 9, 8); far.add(hill); }
+  } else if (dest === "river") {   // the road ends at the water, hills on the far side
+    const wtr = new THREE.Mesh(new THREE.PlaneGeometry(140, 26), m(0x3f9fd8)); wtr.rotation.x = -Math.PI / 2; wtr.position.set(0, 0.05, -4); far.add(wtr);
+    for (const s of [-1, 0, 1]) { const hill = new THREE.Mesh(new THREE.ConeGeometry(16, 12, 7), m(0x5f9a4a)); hill.position.set(s * 26, 6, -24); far.add(hill); }
+  } else if (dest === "temple") {
+    for (let k = 0; k < 3; k++) { const b = new THREE.Mesh(new THREE.BoxGeometry(18 - k * 5, 4, 14 - k * 4), m(0xe8c08a)); b.position.y = 2 + k * 4; far.add(b); }
+    const sp = new THREE.Mesh(new THREE.ConeGeometry(4, 14, 8), m(0xd9a35a)); sp.position.y = 19; far.add(sp);
+  } else if (dest === "castle") {
+    const keep = new THREE.Mesh(new THREE.BoxGeometry(20, 12, 10), m(0xb8b0a4)); keep.position.y = 6; far.add(keep);
+    for (const [x, z] of [[-11, 5], [11, 5], [-11, -5], [11, -5]]) { const tw = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.6, 18, 12), m(0xa8a094)); tw.position.set(x, 9, z); far.add(tw);
+      const rf = new THREE.Mesh(new THREE.ConeGeometry(3, 5, 12), m(0x8a3a3a)); rf.position.set(x, 20.5, z); far.add(rf); }
+  } else {   // a village or a city: rooftops at the end of the road
+    const city = dest === "city";
+    for (let k = 0; k < 9; k++) { const h = city ? 8 + R() * 16 : 4 + R() * 2, b = new THREE.Mesh(new THREE.BoxGeometry(5 + R() * 3, h, 5), m(city ? 0x9aa6b8 : 0xe8d2b0));
+      b.position.set((k - 4) * 6.5, h / 2, R() * 6); far.add(b);
+      if (!city) { const r = new THREE.Mesh(new THREE.ConeGeometry(4.4, 3, 4), m(0xb5563a)); r.position.set((k - 4) * 6.5, h + 1.5, b.position.z); r.rotation.y = Math.PI / 4; far.add(r); } }
+  }
+  far.position.set(roadX(-95), 0, -105); scene.add(far);
 }
 
 function updateWorld(world, t) {
@@ -527,6 +591,7 @@ window.setup = async (spec) => {
   await loadModels(spec.models);   // the real models this place uses (models.js), before it is built
   const world = buildWorld(scene, spec.world || {}, (spec.world && spec.world.seed) || spec.seed || 1);   // a named place keeps its layout
   for (const path of (spec.world || {}).paths || []) footpath(scene, path, (spec.world || {}).preset);
+  const life = buildLife(scene, spec.world || {}, world, spec);   // grass in the wind, rays, lanterns, passers-by (life.js)
   renderer.toneMappingExposure = world.exp || (MOODS[(spec.world || {}).mood] || MOODS.day).exp;
   const cast = {};
   (spec.cast || []).forEach((c, i) => {
@@ -539,6 +604,7 @@ window.setup = async (spec) => {
       o.material = clones.get(o.material);
     });
     contactShadow(ch.root, 0.95);
+    characterLife(ch);   // eyelids, eyes that follow, parts that sway (life.js)
     ch.id = c.id; ch.x = c.x; ch.z = c.z || 0; ch.restYaw = c.yaw || 0; ch.seed = 0.2 + i * 0.7;
     // how they move: walk segments {t0, t1, pts: [[x, z], ...], kind: in|move|out} (studio/anim3d/blocking.py)
     ch.walk = (c.walk || []).map(w => routeOf(w));
@@ -558,7 +624,7 @@ window.setup = async (spec) => {
   const sky = world.sky || ["#9fd3ff", "#cfe8ff", "#e8f4ff"];
   skyLight(renderer, scene, sky[0], sky[1] || sky[0], world.ground || 0x6fae4a);   // light and reflections from the sky
   const post = makePost(renderer, W, H, spec.render_style || "cinematic");
-  S = { spec, renderer, scene, world, cast, camera, W, H, story, post, look: { focus: 8, aperture: 0 } };
+  S = { spec, renderer, scene, world, cast, camera, W, H, story, post, life, look: { focus: 8, aperture: 0 } };
   renderer.render(scene, camera);
   return { ok: true, gpu: (() => { const gl = renderer.getContext(); const x = gl.getExtension("WEBGL_debug_renderer_info"); return x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : ""; })() };
 };
@@ -592,24 +658,34 @@ const speakerAt = t => { const l = (S.spec.lines || []).find(l => t >= l.s - 0.0
 function resetPose(c) {
   c.body.position.set(0, 0, 0); c.body.rotation.set(c.robot ? 0 : c.body.rotation.x * 0, 0, 0); c.head.rotation.set(0, 0, 0);
   c.arms.forEach(a => a.rotation.set(0, 0, a.userData.rest)); c.legs.forEach(l => l.rotation.set(0, 0, 0));
+  [...c.arms, ...c.legs].forEach(l => { if (l.userData.joint) l.userData.joint.rotation.set(0, 0, 0); });
   c.root.position.y = 0; c.body.scale.set(1, 1, 1); c.root.rotation.x = 0; c.root.rotation.z = 0;
 }
 // sitting (and sleeping, crouching, riding): the legs come forward and the body goes down
 function sitPose(c, k) {
   if (k <= 0) return;
-  c.legs.forEach(l => { l.rotation.x = -1.4 * k; });
+  c.legs.forEach(l => { l.rotation.x = -1.4 * k; bend(l, 1.25 * k); });
   c.root.position.y -= 0.32 * (c.scale || 1) * k;
+}
+// squash and stretch (k > 0 stretched tall and thin, k < 0 squashed low and wide; knees bend when squashed)
+function squash(c, k) {
+  c.body.scale.y *= 1 + k; c.body.scale.x *= 1 - k * 0.5; c.body.scale.z *= 1 - k * 0.5;
+  if (k < 0) c.legs.forEach(l => bend(l, -k * 5));
 }
 function walkPose(c, ph, amt) {
   c.legs[0].rotation.x = Math.sin(ph) * 0.75 * amt; c.legs[1].rotation.x = -Math.sin(ph) * 0.75 * amt;
+  bend(c.legs[0], Math.max(0, Math.sin(ph + 1.2)) * 0.75 * amt); bend(c.legs[1], Math.max(0, -Math.sin(ph + 1.2)) * 0.75 * amt);
   c.arms[0].rotation.x = -Math.sin(ph) * 0.7 * amt; c.arms[1].rotation.x = Math.sin(ph) * 0.7 * amt;
+  bend(c.arms[0], -0.35 * amt); bend(c.arms[1], -0.35 * amt);
   c.body.position.y = Math.abs(Math.sin(ph)) * 0.07 * amt; c.body.rotation.z = Math.sin(ph) * 0.05 * amt;
 }
 function faceFor(c, t, emo) {
   const open = speaking(t, c.id);
   const sur = emo === "surprised" || emo === "scared", happy = emo === "happy" || emo === "excited", sad = emo === "sad", angry = emo === "angry";
   const s = sur ? 1.22 : sad ? 0.9 : 1, b = blinkAmt(t, c.seed);
-  c.eyes.forEach(e => e.scale.set(s, s * (angry ? 0.75 : 1) * b, s));
+  const lids = (c.lids || []).length > 0;   // with eyelids, a blink is the lids closing, not the eye squashing
+  c.eyes.forEach(e => e.scale.set(s, s * (angry && !lids ? 0.75 : 1) * (lids ? 1 : b), s));
+  if (lids || (c.eyes[0] && c.eyes[0].userData.iris)) eyesLife(c, t, emo, b, !!active(t, c.id, "sleep"), gazeOf(c, t));
   c.brows.forEach(br => {
     const side = br.userData.side || 1;
     br.position.y = c.browY + (sur ? 0.07 : happy ? 0.03 : sad ? 0.01 : angry ? -0.03 : 0);
@@ -619,6 +695,19 @@ function faceFor(c, t, emo) {
   if (c.robot) c.mouth.scale.set(happy ? 1.2 : 1, c.mouthBase + o * 1.6, 1);
   else c.mouth.scale.set(sur ? 0.9 : happy && !open ? 1.8 : 1.5 - o * 0.4, c.mouthBase + o * 0.95, 0.6);
   return open;
+}
+// where a character's eyes look: whoever is talking (when it is not them), else at whoever they talk to
+const _gaze = new THREE.Vector3();
+function gazeOf(c, t) {
+  const spk = speakerAt(t);
+  let o = spk && spk !== c.id ? S.cast[spk] : null;
+  if (!o) {   // talking, or nobody is: the nearest other character who is on the set
+    let best = Infinity;
+    for (const id in S.cast) { const x = S.cast[id]; if (x === c || !x.root.visible) continue;
+      const d = Math.hypot(x.root.position.x - c.root.position.x, x.root.position.z - c.root.position.z); if (d < best) { best = d; o = x; } }
+  }
+  if (!o) return null;
+  return o.head.getWorldPosition(_gaze);
 }
 function yawTo(c, x, z) { return Math.atan2(x - c.root.position.x, z - c.root.position.z); }
 
@@ -712,6 +801,7 @@ function animateCharacter(c, t) {
   c.root.rotation.y = yaw;
   c.body.scale.y = 1 + Math.sin(t * 2.2 + c.seed) * 0.012;   // breathing
   if (c.riding) { c.root.position.y = c.riding.y; if (c.riding.seated) sitPose(c, 1); }
+  swayLife(c, t, !!(P.moving || (c.riding && c.riding.walk != null)));
   const open = faceFor(c, t, emo);
   // listening: look at the speaker
   if (spk && spk !== c.id && S.cast[spk]) {
@@ -723,17 +813,25 @@ function animateCharacter(c, t) {
     c.head.rotation.x = Math.sin(t * 7) * 0.05 * (open > 0 ? 1 : 0.3);
     c.arms[0].rotation.x = -0.35 + Math.sin(t * 4.5 + c.seed) * 0.25;
     c.arms[1].rotation.x = -0.15 + Math.sin(t * 3.7 + 1) * 0.12;
+    bend(c.arms[0], -0.55 - Math.sin(t * 4.5 + c.seed) * 0.2); bend(c.arms[1], -0.3);   // talking hands
     c.body.rotation.x = 0.04;
   }
   let a;
   if ((a = active(t, c.id, "wave"))) { const u = t - a.t0; c.arms[1].rotation.z = 2.5 + Math.sin(u * 11) * 0.35; c.arms[1].rotation.x = 0; }
-  if ((a = active(t, c.id, "jump"))) { const jt = (t - a.t0) % 0.62; c.root.position.y = Math.max(0, Math.sin(Math.PI * jt / 0.5)) * 0.45; c.arms[0].rotation.z = -2.4; c.arms[1].rotation.z = 2.4; }
-  if ((a = active(t, c.id, "bounce"))) { c.root.position.y = Math.abs(Math.sin((t - a.t0) * 7)) * 0.12; }
+  if ((a = active(t, c.id, "jump"))) {
+    const jt = (t - a.t0) % 0.62, up = Math.max(0, Math.sin(Math.PI * jt / 0.5));
+    c.root.position.y = up * 0.45; c.arms[0].rotation.z = -2.4; c.arms[1].rotation.z = 2.4;
+    squash(c, jt < 0.5 ? 0.13 * Math.sin(Math.PI * jt / 0.5) : -0.16 * Math.sin(Math.PI * (jt - 0.5) / 0.12));
+  }
+  if ((a = active(t, c.id, "bounce"))) {
+    const ph = (t - a.t0) * 7, h = Math.abs(Math.sin(ph));
+    c.root.position.y = h * 0.12; squash(c, h > 0.25 ? 0.06 * h : -0.08 * (1 - h / 0.25));
+  }
   if ((a = active(t, c.id, "nod"))) { c.head.rotation.x = Math.sin((t - a.t0) * 9) * 0.16; }
   if ((a = active(t, c.id, "point"))) { c.arms[1].rotation.x = -1.45; c.arms[1].rotation.z = 0.15; }
   if ((a = active(t, c.id, "look_around"))) { c.head.rotation.y = Math.sin((t - a.t0) * 1.8) * 0.6; }
   if ((a = active(t, c.id, "dance"))) { const u = t - a.t0; c.body.rotation.z = Math.sin(u * 6) * 0.15; c.arms[0].rotation.z = -1.6 + Math.sin(u * 6) * 0.6; c.arms[1].rotation.z = 1.6 + Math.sin(u * 6) * 0.6; c.root.position.y = Math.abs(Math.sin(u * 6)) * 0.1; }
-  if ((a = active(t, c.id, "think"))) { c.arms[1].rotation.x = -2.2; c.arms[1].rotation.z = 0.6; c.head.rotation.z = 0.12; }
+  if ((a = active(t, c.id, "think"))) { c.arms[1].rotation.x = -0.9; c.arms[1].rotation.z = 0.35; bend(c.arms[1], -2.1); c.head.rotation.z = 0.12; }
   // holding something (story.js "hand"): the arm comes forward, so the thing is shown in front of them
   if ((S.story?.props || []).some(p => p.how === "hand" && p.who === c.id && t >= p.t0 && t <= p.t1)) { c.arms[1].rotation.x = -1.15; c.arms[1].rotation.z = c.arms[1].userData.rest * 0.4; }
   // with things and the body (plan 14, Stage 5; director._with_things_after decides when)
@@ -742,10 +840,10 @@ function animateCharacter(c, t) {
   if ((a = active(t, c.id, "reach_down"))) { const k = kin(a); c.body.rotation.x = 0.55 * k; c.arms[1].rotation.x = -0.9 * k; c.head.rotation.x = 0.3 * k; }
   if ((a = active(t, c.id, "give"))) { const k = kin(a); c.arms[1].rotation.x = -1.45 * k; }
   if ((a = active(t, c.id, "throw"))) { const u = clamp01((t - a.t0) / Math.max(0.2, a.t1 - a.t0)); c.arms[1].rotation.x = u < 0.45 ? -3.0 * (u / 0.45) : -3.0 + (u - 0.45) / 0.55 * 2.6; c.body.rotation.x = u > 0.45 ? 0.15 : -0.1; }
-  if ((a = active(t, c.id, "eat"))) { const u = t - a.t0, k = kin(a); c.arms[1].rotation.x = (-2.25 + Math.sin(u * 5) * 0.25) * k; c.arms[1].rotation.z = 0.4 * k; c.head.rotation.x = Math.sin(u * 9) * 0.05; }
+  if ((a = active(t, c.id, "eat"))) { const u = t - a.t0, k = kin(a); c.arms[1].rotation.x = (-0.9 + Math.sin(u * 5) * 0.15) * k; c.arms[1].rotation.z = 0.35 * k; bend(c.arms[1], (-1.9 + Math.sin(u * 5) * 0.3) * k); c.head.rotation.x = Math.sin(u * 9) * 0.05; }
   if ((a = active(t, c.id, "peel"))) { const u = t - a.t0, k = kin(a); c.arms[0].rotation.x = -1.25 * k; c.arms[1].rotation.x = (-1.3 + Math.sin(u * 7) * 0.2) * k; c.arms[0].rotation.z = -0.35 * k; c.arms[1].rotation.z = 0.35 * k; c.head.rotation.x = 0.25 * k; }
   if ((a = active(t, c.id, "push"))) { const k = kin(a); c.arms[0].rotation.x = -1.5 * k; c.arms[1].rotation.x = -1.5 * k; c.body.rotation.x = 0.22 * k; }
-  if ((a = active(t, c.id, "clap"))) { const u = t - a.t0, g = 0.3 + 0.3 * Math.abs(Math.sin(u * 11)); c.arms[0].rotation.x = -1.3; c.arms[1].rotation.x = -1.3; c.arms[0].rotation.z = -g; c.arms[1].rotation.z = g; }
+  if ((a = active(t, c.id, "clap"))) { const u = t - a.t0, g = 0.3 + 0.3 * Math.abs(Math.sin(u * 11)); c.arms[0].rotation.x = -1.0; c.arms[1].rotation.x = -1.0; bend(c.arms[0], -0.7); bend(c.arms[1], -0.7); c.arms[0].rotation.z = -g; c.arms[1].rotation.z = g; }
   if ((a = active(t, c.id, "sit"))) sitPose(c, kin(a));
   if ((a = active(t, c.id, "sleep"))) { const k = kin(a); sitPose(c, k); c.head.rotation.x = 0.5 * k; c.head.rotation.z = 0.25 * k; c.body.rotation.x = 0.2 * k; }
   if ((a = active(t, c.id, "hide"))) { const k = kin(a); sitPose(c, 0.8 * k); c.head.rotation.x = 0.35 * k; c.arms[0].rotation.x = -1.6 * k; c.arms[1].rotation.x = -1.6 * k; }
@@ -812,6 +910,7 @@ function timeLight(t) {
   if (fog) S.scene.fog.color.copy(fog);
   if (L.sun) { L.sun.intensity = L.sunI * lightK; if (sunC) L.sun.color.copy(sunC); }
   if (L.hemi) L.hemi.intensity = L.hemiI * (0.5 + 0.5 * lightK);
+  S.nightK = Math.max(0, Math.min(1, (1 - lightK) / 0.65));   // 0 day .. 1 night (life.js lanterns)
   S.renderer.toneMappingExposure = L.exp * expK * fade;
 }
 
@@ -844,31 +943,43 @@ function placeShot(t) {
   const u = clamp01((t - sh.t0) / Math.max(0.1, sh.t1 - sh.t0));
   const ids = Object.keys(S.cast).filter(id => S.cast[id].root.visible && !S.cast[id].leaving);   // walking off: let them go
   const chars = (ids.length ? ids : Object.keys(S.cast)).map(id => S.cast[id]);
-  const hfov = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * cam.aspect);
+  const vfov = THREE.MathUtils.degToRad(cam.fov);
+  const hfov = 2 * Math.atan(Math.tan(vfov / 2) * cam.aspect);
   const fitDist = halfW => halfW / Math.tan(hfov / 2);
+  const fitV = halfH => halfH / Math.tan(vfov / 2);
+  const fitBoth = (halfW, halfH) => Math.max(fitDist(halfW), fitV(halfH));
   if (!chars.length) { cam.position.set(0, 2.5, 9); cam.lookAt(0, 1.5, 0); return sh; }
   const xs = chars.map(c => c.frameX ?? c.root.position.x), minX = Math.min(...xs), maxX = Math.max(...xs);
   const cx = (minX + maxX) / 2, topY = Math.max(...chars.map(c => c.top * c.scale));
+  if (sh.kind && sh.kind.startsWith("track_")) {   // a journey (roadmap Step 2)
+    const gx = chars.reduce((s, c) => s + c.root.position.x, 0) / chars.length, gz = chars.reduce((s, c) => s + c.root.position.z, 0) / chars.length;
+    const gy = Math.max(...chars.map(c => (c.headY || 1.6) * (c.scale || 1)));
+    if (sh.kind === "track_side") { cam.position.set(gx + 6.2, gy * 0.75 + 0.6, gz + 2.2); cam.lookAt(gx, gy * 0.6, gz - 1.2); }
+    else if (sh.kind === "track_lead") { cam.position.set(gx + 0.9, gy * 0.85 + 0.3, gz - 5.6); cam.lookAt(gx, gy * 0.7, gz); }
+    else { cam.position.set(gx + 1.4, gy + 0.9, gz + 5.2); cam.lookAt(roadX(gz - 40), gy * 0.9, gz - 40); }
+    return sh;
+  }
   if (storyCamera(S.story, sh, u, cam, cx, S.cast)) return sh;
   const tgt = S.cast[sh.target], oth = S.cast[sh.other];
   const arc = ((Math.floor(sh.t0 * 7.3) % 2) ? 1 : -1) * (u - 0.5);   // -0.5..0.5 across the shot
   if (sh.kind === "medium" && tgt) {   // from the chest up: the face and the hands (someone holding something)
-    const hp = headPos(tgt), sc = tgt.scale || 1, d = Math.max(3.0, fitDist(1.3 * sc + 0.6));
-    cam.position.set(hp.x + arc * 0.4 + 0.5, hp.y - 0.1 * sc, hp.z + d + 0.4 - u * 0.3);
+    const hp = headPos(tgt), sc = tgt.scale || 1, d = Math.max(3.2, fitBoth(1.3 * sc + 0.6, 1.05 * sc + 0.4));
+    cam.position.set(hp.x + arc * 0.4 + 0.5, hp.y - 0.1 * sc, hp.z + d + 0.3 - u * 0.25);
     cam.lookAt(hp.x, hp.y - 0.55 * sc, hp.z);
     return sh;
   }
   if ((sh.kind === "close" || sh.kind === "ots") && tgt) {
-    const hp = headPos(tgt);
+    const hp = headPos(tgt), sc = tgt.scale || 1;
+    const headH = Math.max(0.85, ((tgt.top || 2.1) - (tgt.headY || 1.5)) + 0.55) * sc;
     const side = oth ? Math.sign(oth.root.position.x - tgt.root.position.x) || 1 : (tgt.root.position.x <= cx ? 1 : -1);
     if (sh.kind === "close") {
-      const d = Math.max(2.6, fitDist(1.0 * tgt.scale + 0.4));
-      cam.position.set(hp.x + side * d * 0.42 + u * side * 0.15 + arc * 0.35, hp.y + 0.12, hp.z + d * 0.9 - u * 0.45);
-      cam.lookAt(hp.x, hp.y - 0.18 * tgt.scale, hp.z);
+      const d = Math.max(3.6, fitBoth(1.05 * sc + 0.45, headH));
+      cam.position.set(hp.x + side * d * 0.36 + u * side * 0.12 + arc * 0.3, hp.y + 0.08 * sc, hp.z + d * 0.92 - u * 0.32);
+      cam.lookAt(hp.x, hp.y - 0.12 * sc, hp.z);
     } else {
-      const op = headPos(oth || tgt);
-      cam.position.set(op.x + side * 0.9 + (op.x - hp.x) * 0.35 + arc * 0.25, op.y + 0.25, op.z + 2.6 - u * 0.4);
-      cam.lookAt(hp.x, hp.y - 0.15, hp.z);
+      const op = headPos(oth || tgt), dOts = Math.max(3.2, fitBoth(1.1 * sc + 0.5, headH));
+      cam.position.set(op.x + side * 0.9 + (op.x - hp.x) * 0.35 + arc * 0.25, op.y + 0.22 * sc, op.z + dOts - u * 0.35);
+      cam.lookAt(hp.x, hp.y - 0.12 * sc, hp.z);
     }
   } else if (sh.kind === "two" && tgt && oth) {
     const a = headPos(tgt), b = headPos(oth), mx = (a.x + b.x) / 2, half = Math.abs(a.x - b.x) / 2 + 1.4;
@@ -906,9 +1017,11 @@ window.renderAt = (t) => {
   for (const id in S.cast) animateCharacter(S.cast[id], t);
   updateStory(S.story, t);
   timeLight(t);
+  updateLife(S.life, t, S.nightK || 0);
   placeCamera(t);
   if (S.spec.finish === false) S.renderer.render(S.scene, S.camera);   // turned off: the plain render
   else S.post.render(S.scene, S.camera, t, S.look);   // the camera finish (post.js)
   return S.renderer.domElement.toDataURL("image/jpeg", 0.96);
 };
+window.peakcutScene = () => S;   // the live scene, for the tests to look inside (read only)
 window.peakcut3dReady = true;

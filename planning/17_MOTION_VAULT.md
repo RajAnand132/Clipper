@@ -64,9 +64,9 @@ vault) and places (the location vault). This plan adds the last missing one: mov
 - **Recorded movements** (motion capture) look far more natural than designed ones, especially dancing, jumping,
   waving, cheering, sitting down, sneaking, falling.
 - **No new characters are needed.** A recorded clip is the angles of the shoulders, hips, spine, neck and head over
-  time. Our characters have those same joints, so `tools/import_motions.py` reads the clip once and keeps only those
-  angles, in the same recipe form as Part 1. Our arms and legs are one piece (no elbows or knees), so the elbow and
-  knee parts are folded into the shoulder and hip.
+  time. Our characters have those same joints, so `studio/anim3d/motion_library.py` reads the clip once and keeps
+  only those angles, in the same recipe form as Part 1, with the elbow and knee bends (our characters have elbows and
+  knees since roadmap Step 2).
 - **Where the clips come from** (downloaded 29 November into `data/assets/motions/source/`, fetched on any other
   computer by `python -m studio.fetch_assets` and `... cmu`):
   - Quaternius Universal Animation Library 1 and 2 (CC0, glTF): 89 named clips on one humanoid rig.
@@ -98,8 +98,8 @@ vault) and places (the location vault). This plan adds the last missing one: mov
 
 - AI-designed movements are good for clear, simple actions (pour, salute, bow, stretch, knock, wave, cry, laugh,
   dance steps). Very complex ones (cartwheel, sword fight) will look stiff; the library helps most there.
-- Without elbows and knees, some movements are simpler than real ones (no bent-arm hug, no deep knee bend). Adding
-  elbows and knees to the characters is a separate, later step.
+- Elbows and knees were added in roadmap Step 2 (30 November): the recorded movements keep the real elbow and knee
+  bends, and AI-designed movements may bend them too.
 - Running AI motion generators (text straight to motion) needs a strong graphics card, which this laptop does not
   have, so it is not part of this plan.
 

@@ -161,6 +161,10 @@ def script_things(script: dict) -> list[str]:
             out += [str((x.get("thing") if isinstance(x, dict) else x) or "") for x in ln.get("show") or []]
             out += [str(d.get("target") or "") for d in ln.get("do") or [] if isinstance(d, dict)
                     and str(d.get("act") or "") in ("point", "look_at", "walk_to")]
+        # things and sky things the lines mention (the acting step's list): a missing one is designed and kept, with
+        # its words, so the line that says it shows it
+        out += [str(m.get("what") or "") for m in sc.get("mentions") or [] if isinstance(m, dict)
+                and m.get("kind") in ("thing", "weather")]
     seen, uniq = set(), []
     for t in out:
         k = _norm(t)

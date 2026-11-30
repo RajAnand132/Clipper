@@ -98,6 +98,12 @@ def _skeleton(word: str) -> str:
     return re.sub(r"(.)\1+", r"\1", w)
 
 
+def _same_name(a: str, b: str) -> bool:
+    """True when two character names are the same across English/Devanagari spellings."""
+    sa, sb = _skeleton(a or ""), _skeleton(b or "")
+    return bool(sa and sb and sa == sb)
+
+
 def _kinds_of(c: dict) -> set:
     return {k for k in KIND_WORDS if re.search(rf"\b{k}", c.get("kind") or "")}
 
@@ -149,13 +155,16 @@ def build_spec(sc: dict, series: dict, fmt: dict, lang: str, spans: list, words:
     # the things in the place, before anyone walks: so "walks to the tree", "picks the banana", "opens the door"
     # can walk them to where the thing really stands (Stage 5: director._with_things)
     _acted_things_into_setup(act, cast, world)
-    placed = _place_things(sc, act, cast, total, series, _props.lexicon(series))
+    placed = _place_things(sc, act, cast, total, series, _props.lexicon(series), world)
     with_things = _with_things_moves(act, cast, lines, placed[0], world)
 
     # who walks in (from where the set allows), who arrives later, who steps or paces while talking, who leaves
     trails = blocking.plan(cast, lines, total, world, seed, idx)
     if trails:
         world = dict(world, paths=trails)
+    journey = _journey(sc, lines, words, act, world, cast, total)   # setting off somewhere: down a road together
+    if journey:
+        world = dict(world, road={"dest": journey["dest"]}, paths=[])
 
     actions, emotions = [], []
     bounced: set = set()   # a happy hop once per character per scene, at most two in a scene: not a dance
@@ -264,6 +273,8 @@ def build_spec(sc: dict, series: dict, fmt: dict, lang: str, spans: list, words:
         shots = _overlay(shots, comings, total)
 
     shots = _camera_rules(shots, lines, cast, words, total, emotions)   # group shots, reactions, no long still shots
+    if journey:   # from the journey's start the camera travels with them
+        shots = _journey_shots(shots, journey)
 
     # rain, snow or a storm over the whole scene
     have ={f["name"] for f in story.get("fx", [])}
@@ -284,6 +295,7 @@ def build_spec(sc: dict, series: dict, fmt: dict, lang: str, spans: list, words:
         # what the script's acting asked for: done, and left out (with why), for "What's on screen"
         "acting": {"done": act["done"], "dropped": act["dropped"]},
         "rides": rides,               # who sits in a boat from when (and rows it)
+        "journey": journey,           # setting off down a road to a far place (roadmap Step 2)
         "time_events": time_events,   # night falls, morning comes, "a few days later", "suddenly"
         # the learned movements this scene plays (the Motion Vault, studio/anim3d/motions.py): name -> key poses
         "motions": {a["name"]: _motions.recipe(a["name"]) for a in actions
@@ -462,7 +474,7 @@ def _story(sc: dict, cast: list, lines: list, spans: list, words: list, total: f
 
 
 # ---------------------------------------------------------------- the script's setup and looks (acting.py)
-def _setup_things(act: dict, cast: list, total: float, props: list, series: dict | None = None, vault: list | None = None) -> dict:
+def _setup_things(act: dict, cast: list, total: float, props: list, series: dict | None = None, vault: list | None = None, world: dict | None = None) -> dict:
     """The things the scene's setup puts in the place, standing there from the start (no entrance), with their
     colour, number and size. Returns {thing name: prop id} so a line naming one cuts to it instead of adding
     another."""
@@ -498,14 +510,21 @@ def _setup_things(act: dict, cast: list, total: float, props: list, series: dict
             n = 1
         for j in range(n):
             pid = f"set{k}_{j}"
-            how = "hang" if where in ("on_tree", "tree", "on tree", "on the tree") else "set"
+            is_tree_hang = where in ("on_tree", "tree", "on tree", "on the tree") or (
+                name != "tree" and (bool(HANG_WORDS.search(where)) or bool(HANG_WORDS.search(text)))
+            )
+            how = "hang" if is_tree_hang else "set"
+            water_z = WATER_Z.get(str((world or {}).get("preset") or ""))
+            pz = z
+            if name == "boat" and water_z is not None and not where.startswith(("at:", "in_hand:")):
+                how, pz = "set", water_z
             if how == "hang" and th.get("_acted"):   # to be picked: on a tree beside them, within reach
-                x, z = x, round(min(-1.2, z - 1.0), 2)
+                x, pz = x, round(min(-1.2, pz - 1.0), 2)
             holder = by_name.get(where.split(":", 1)[1].strip()) if where.startswith("in_hand:") else None
             if holder:
                 how = "hand"
             p = {"id": pid, "name": name, "how": how, "t0": 0.0, "t1": total, "who": holder["id"] if holder else None,
-                 "x": round(x + (j % 3 - 1) * 0.55 * (1 if j else 0), 2), "z": round(z - (j // 3) * 0.5, 2)}
+                 "x": round(x + (j % 3 - 1) * 0.55 * (1 if j else 0), 2), "z": round(pz - (j // 3) * 0.5, 2)}
             p.update({k2: mods[k2] for k2 in ("color", "scale") if k2 in mods})
             p.update(_props.look_of(series, name))
             props.append(p)
@@ -615,7 +634,7 @@ def _no_long_shots(shots: list, longest: float = 6.5, piece: float = 4.5) -> lis
 
 
 # ---------------------------------------------------------------- acting with things (plan 14, Stage 5)
-def _place_things(sc: dict, act: dict, cast: list, total: float, series: dict | None, vault: list) -> tuple:
+def _place_things(sc: dict, act: dict, cast: list, total: float, series: dict | None, vault: list, world: dict | None = None) -> tuple:
     """The things standing in the place from the start: the script's setup, what the setting names ("पुराने लकड़ी के
     दरवाज़े के सामने"), and what the scene before left here. Returns (props, {thing name: prop id})."""
     st0 = sc.get("set") if isinstance(sc.get("set"), dict) else {}
@@ -626,7 +645,7 @@ def _place_things(sc: dict, act: dict, cast: list, total: float, series: dict | 
             have.add(m)
             act["setup"].setdefault("things", []).append({"thing": m[0], "where": "back"})
     props: list = []
-    setup_ids = _setup_things(act, cast, total, props, series, vault)
+    setup_ids = _setup_things(act, cast, total, props, series, vault, world)
     for k, c0 in enumerate(sc.get("_carry") or []):   # left here by the scene before, in the same place
         if c0.get("name") and c0["name"] not in setup_ids:
             pid = f"carry{k}"
@@ -646,7 +665,7 @@ def _acted_things_into_setup(act: dict, cast: list, world: dict) -> None:
     known = {str(t.get("thing") or "").lower() for t in act["setup"].get("things") or []}
     for th in act.get("things") or []:
         text = str(th.get("thing") or th.get("target") or "").strip()
-        if not text or th.get("to") or text.lower() in known or th["act"] in ("give", "row", "clap", "fall", "hide", "sleep"):
+        if not text or th.get("to") or text.lower() in known or th["act"] in ("give", "row", "clap", "fall", "hide", "sleep", "travel"):
             continue
         if text.lower() in ("ground", "away", "floor"):
             continue
@@ -797,6 +816,12 @@ def _with_things_after(items: list, cast: list, props: list, actions: list, tota
             rides.append({"who": c["id"], "prop": pid, "t0": round(t, 2), "seat": k})
         elif a == "row":
             boat = next((r["prop"] for r in rides if r["who"] == c["id"]), None)
+            if not boat:
+                boat = pid or next((p["id"] for p in props if p["name"] == "boat"), None)
+                if boat:
+                    k = seats.get(boat, 0)
+                    seats[boat] = k + 1
+                    rides.append({"who": c["id"], "prop": boat, "t0": round(t, 2), "seat": k})
             if boat:
                 pose(c["id"], "row", t, end + 3)
                 events.setdefault(boat, []).append({"t": round(t, 2), "do": "sail"})
@@ -827,6 +852,85 @@ def _time_events(lines: list, words: list, total: float) -> list:
                           and storyfx._key(first) and storyfx._key(first) in storyfx._key(w.get("w", ""))), l["s"])
                 out.append({"t": round(t, 2), "to": kind})
     return out
+
+# ---------------------------------------------------------------- journeys (roadmap Step 2)
+# "They set off towards the mountain" / "पहाड़ की ओर चल पड़े": the cast walks off together down a road that leads to the
+# place, the place far away at its end, and the camera travels with them (beside them, ahead of them, behind them
+# looking down the road). Only in open places, where a road can run without going through a building.
+JOURNEY_KITS = {"forest_green", "forest_autumn", "jungle", "field", "farm", "mountain", "desert", "snow", "night", "village"}
+JOURNEY_RX = re.compile(
+    r"(?:की\s+(?:ओर|तरफ़|तरफ)|के\s+लिए)\s+(?:चल\s+(?:पड़े|पड़ी|पड़ा|दिए|दी|दिया)|निकल\s+(?:पड़े|पड़ी|पड़ा)|बढ़\s+(?:चले|चली|चला))"
+    r"|(?:यात्रा|सफ़र|सफर)\s+(?:पर|शुरू)|रास्ते\s+(?:पर|में)\s+(?:चल|बढ़)"
+    r"|\b(?:set|sets|setting)\s+off\b|\bon\s+(?:the|their)\s+way\s+to\b|\b(?:walk|walked|walking|head|headed|heading|journey(?:ed)?|"
+    r"travel(?:led|ed|ing)?|march(?:ed|ing)?)\s+(?:off\s+)?(?:towards?|to|for)\s+the\b", re.I)
+DESTINATIONS = [
+    ("mountain", r"mountain|hill|peak|पहाड़|पर्वत|पहाड़ी|चोटी"), ("temple", r"temple|shrine|मंदिर"),
+    ("castle", r"castle|fort|palace|किला|क़िला|महल"), ("village", r"village|गाँव|गांव"),
+    ("city", r"city|town|शहर|नगर|बाज़ार|बाजार"), ("river", r"river|lake|pond|sea|नदी|झील|तालाब|समुद्र"),
+    ("forest", r"forest|jungle|woods|जंगल|वन"),
+]
+
+
+def _journey(sc: dict, lines: list, words: list, act: dict, world: dict, cast: list, total: float) -> dict | None:
+    """The scene's journey, if a line sets the cast off somewhere (or the acting says "travel"): the walks along the
+    road are put in place, and {t0, t1, dest} returned for the camera and the road."""
+    if str(world.get("preset") or "") not in JOURNEY_KITS or not cast:
+        return None
+    t0, dest_text = None, ""
+    for th in act.get("things") or []:
+        if th.get("act") == "travel":
+            t0, dest_text = th["t"], str(th.get("thing") or th.get("target") or "")
+            break
+    if t0 is None:
+        for l in lines:
+            m = JOURNEY_RX.search(l.get("text") or "")
+            if m:
+                first = m.group(0).split()[0]
+                t0 = next((float(w["s"]) for w in words if l["s"] - 0.05 <= float(w["s"]) <= l["e"] + 0.05
+                           and storyfx._key(first) and storyfx._key(first) in storyfx._key(w.get("w", ""))), l["s"] + 0.3)
+                dest_text = l.get("text") or ""
+                break
+    if t0 is None or total - t0 < 2.5:
+        return None
+    dest = next((k for k, rx in DESTINATIONS if re.search(rx, dest_text + " " + str(sc.get("setting") or ""), re.I)), "mountain")
+    walkers = sorted([c for c in cast if (c.get("show") is None or c["show"] <= t0) and (c.get("hide") is None or c["hide"] > t0)],
+                     key=lambda c: c["x"])
+    if not walkers:
+        return None
+    dur = total - t0
+    dist = min(28.0, 1.15 * dur)
+    n = len(walkers)
+    for i, c in enumerate(walkers):
+        last = [w for w in c.get("walk") or [] if w["t0"] < t0]
+        start = last[-1]["pts"][-1] if last and last[-1]["t1"] <= t0 else [c["x"], c["z"]]
+        c["walk"] = [w for w in c.get("walk") or [] if w["t1"] <= t0]   # what they did before; nothing after
+        c["hide"] = None
+        off, back = (i - (n - 1) / 2) * 1.1, (i % 2) * 0.6   # side by side, a little staggered
+        pts = [[round(start[0], 2), round(start[1], 2)]]
+        for k in range(1, 7):
+            z = 1.0 - dist * k / 6 - back
+            pts.append([round(road_x(z) + off, 2), round(z, 2)])
+        c["walk"].append({"t0": round(t0, 2), "t1": round(total + 0.5, 2), "pts": pts, "kind": "move"})
+    return {"t0": round(t0, 2), "t1": round(total, 2), "dest": dest}
+
+
+def road_x(z: float) -> float:
+    """Where the road runs (its middle) at depth z: a gentle curve, the same in runtime.js (roadX)."""
+    import math
+    return round(2.4 * math.sin(z * 0.055), 3)
+
+
+def _journey_shots(shots: list, j: dict) -> list:
+    """From the journey's start, the camera travels with the cast: beside them, ahead of them, behind them looking down
+    the road at where they are going."""
+    out = [dict(s, t1=min(s["t1"], j["t0"])) for s in shots if s["t0"] < j["t0"]]
+    kinds, t, k = ["track_side", "track_lead", "track_dest"], j["t0"], 0
+    while t < j["t1"] - 0.05:
+        t1 = min(j["t1"], t + 3.8)
+        out.append({"kind": kinds[k % 3], "t0": round(t, 2), "t1": round(t1, 2)})
+        t, k = t1, k + 1
+    return out
+
 
 def _named_place(c, k, who, others, ids, cast, cx, lo, hi, world, total, props, looks, extra, actions):
     """A place named in a line. In that very place: the camera turns to its building or view and everyone looks.

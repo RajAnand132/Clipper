@@ -156,11 +156,54 @@ something heavy, lift weights, flex), and play (shake hands, high five, peek-a-b
 macarena, airplane, cartwheel, jumping jacks, kick, kick a ball, dribble, frisbee, crawl, limp, backflip, shoot an
 arrow, swat a fly, salsa, charleston, the "I'm a little teapot" rhyme). For each, the liveliest 6 seconds are kept,
 the actor's starting "T" pose is cut off, and looking down is limited so the face stays in view. **125 movements in
-all.** Limit: the characters have no elbows or knees yet, so some movements are simpler than real ones.
+all**, with the real elbow and knee bends (roadmap Step 2).
 
 **The 🎬 Movements page** (a button at the top of the AI Series Studio, one page for the whole studio): the movements
 the AI designed (newest first, with when and how often they were used; rename, redo, delete), the 125 recorded ones
 (turn off/on), a box to generate a new one, and a ▶ Preview per movement, made only when pressed and then kept.
+
+---
+
+## 5b. Living Scenes (roadmap Step 1)
+
+Scenes do not look frozen: grass ripples in the wind in every grassy outdoor place; in the low morning and evening sun,
+rays slant through the trees; lanterns at the edges light up at night, and as night falls in the story; people stroll
+across behind the actors in towns and markets, hens peck in villages, birds cross the sky, fish swim in the underwater
+world. The characters have eyelids (a happy squint, a sad or angry droop, wide open when scared, shut when sleeping)
+and blink; their eyes follow whoever is talking; tails wag, ears twitch, capes and ponytails swing, more when walking.
+A dropped ball or coconut bounces, then rolls a little. All of it is worked out from the time alone, so a scene made
+in pieces and resumed matches exactly (`web/studio3d/life.js`).
+
+---
+
+## 5c. Bodies and Journeys (roadmap Step 2)
+
+Every character's arms and legs are in two parts with an elbow or a knee between: walking bends the knees, sitting
+puts the shins down, eating brings the hand to the mouth, thinking puts it to the chin, a held thing sits in the hand
+at the end of the forearm. The 125 recorded movements keep the real elbow and knee bends of the people recorded (a
+phone call's forearm bent up to the ear, sneaking on bent knees), and the AI may bend them in the movements it designs.
+Jumps and hops stretch tall going up and squash landing.
+
+**Journeys:** when a line sets the cast off somewhere ("दोनों दोस्त पहाड़ की ओर चल पड़े", "they set off towards the
+temple") or the acting says "travel", in an open place (forest, jungle, field, farm, mountain, desert, snow, village),
+a road leads from the stage to the place far away at its end (a mountain, a temple, a castle, a village, a city, a
+river, a forest), the cast walks it together, and the camera travels with them: beside them, ahead of them, and behind
+them looking down the road at where they are going.
+
+---
+
+## 5d. What's on Screen (roadmap Step 3)
+
+Every made episode keeps a check of each scene, worked out from the 3D scene it was really made from: what is shown
+(the place, who is there, the things with how they appear, the acting, the movements, night falling, a journey,
+effects) and what is not, each with why (acting that could not be done, a thing with no design yet, a character named
+in a line but not in the scene). Press **🔎 What's on screen** on a finished episode to see it, scene by scene
+(`studio/anim3d/onscreen.py`, kept in the episode as `onscreen.json`).
+
+It also checks **everything the lines mention**: the acting step lists each thing, action, place, character, weather
+and time a scene's lines talk about, and the report says how many are really shown ("12 of 14"). Before the episode is
+made, what is missing is filled in where it can be: a mentioned thing with no design is designed and kept, a
+mentioned action is learned, and an action nobody was given is acted by the character who does it.
 
 ---
 
@@ -173,6 +216,7 @@ the AI designed (newest first, with when and how often they were used; rename, r
 | `sets.js` | The set kits (places), sky, time of day, weather |
 | `story.js` | The story things: building them, hanging, holding, their moves and events |
 | `motion.js` | Learned movements from the Motion Vault: key poses played smoothly, looped when they repeat |
+| `life.js` | Living scenes: grass in the wind, sun rays, lanterns, passers-by, birds, hens, fish; eyelids, eyes that follow, swaying tails, ears and capes |
 | `models.js` | Loading the library models (glTF), fitting and painting them |
 | `post.js` | Look: soft light, contact shadows, depth of field, toon or cinematic style |
 | `vendor/` | three.js r160 and its glTF loader (included in the code) |
@@ -203,7 +247,7 @@ Run one with `.\.venv\Scripts\python tests\test_story.py` (each prints `ALL PASS
 | :--- | :--- | :--- |
 | [14 — Show what is said](../planning/14_SHOW_WHAT_IS_SAID.md) | Stage 1 fixes · 2 model library · 3 script writes the acting · 4 things kept and placed, camera rules · 5 actions with things, doors, boats, time changes | **Stages 1–5 built** |
 | 14, Stage 5b — [17 Motion Vault](../planning/17_MOTION_VAULT.md) | Any action learned once and kept (AI-designed movements, 125 recorded movements, new kinds of places); automatic, no page | **Built** |
-| 14, Stage 6 | Living scenes: wind, background people and animals, lighting, tails and ears moving | Planned |
-| 14, Stage 7 | "What's on screen" check per scene; a full new test episode | Planned |
+| 14, Stage 6 (roadmap Step 1) | Living scenes: wind, background people and animals, light, eyes, tails and ears | **Built** |
+| 14, Stage 7 (roadmap Step 3) | "What's on screen" check per scene | **Built** (the full test episode postponed) |
 | [15 — Ideas of every kind](../planning/15_IDEAS_OF_EVERY_KIND.md) | Genres, worlds, styles, comedy types for ideas | Proposed |
 | [16 — Show Recipes](../planning/16_SHOW_RECIPES.md) | One clear way to make a show: a recipe of 6 choices | Proposed |

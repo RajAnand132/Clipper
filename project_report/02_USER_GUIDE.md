@@ -272,10 +272,32 @@ The AI Studio makes whole 3D animated episodes (Hindi or English) on this laptop
 5. **Make:** voices, music (several versions per scene), sound effects, the 3D scenes and captions are made and joined
    into the episode. A stopped production can be **resumed** from where it stopped.
 
+Scenes are alive: grass moves in the wind, people and birds pass in the background, lanterns light up at night, and
+characters blink, look at whoever talks and sway their tails and ears. Characters bend their elbows and knees, and
+when a story says they set off somewhere ("पहाड़ की ओर चल पड़े"), they walk down a road to it while the camera
+travels with them.
+
 What the 3D scenes can act out today (plan 14, Stages 1–5): walking in and out (also through doors), picking
 from trees, holding, giving, eating, peeling, throwing, opening doors and gates, pushing, sitting, sleeping,
 clapping, falling, hiding, climbing, running, getting into a boat and rowing it, pointing, hugging, looking at things,
 plus night falling, evening, morning, "a few days later" and "suddenly" from the narration.
+
+### When making an episode stops (an error, no internet, PeakCut closed)
+Nothing is lost. The script is saved the moment production starts (`data/series/<series>/episodes/ep_NNN/script.json`).
+On the stopped episode (the orange banner, the Script Review tab, or its card) you get two buttons:
+- **▶ Resume production**: carries on with the same script; every scene already finished, every scene's voices, its 3D
+  animation (even part-drawn, in 150-frame pieces) and the music are reused; only what is missing is made.
+- **📝 Open the saved script**: puts the script back in Script Review (no AI calls). Change what you like and approve
+  it again: scenes you did not change keep their finished video, voices and animation (even if PeakCut was updated in
+  between); only the scenes you changed are made again, and a scene whose words did not change keeps its voices.
+
+### What's on screen
+On a finished episode, press **🔎 What's on screen**. For every scene it lists what is shown (the place, who is there,
+the things, the acting, the movements, night falling, a journey) and what is not, each with why: acting the studio
+could not do, a thing with no design yet, or a character named in a line who is not in the scene. At the top it
+says how many of the things the lines mention are shown. Things and actions the lines mention but nobody planned are
+filled in by themselves before the episode is made, where the studio can. Episodes made before 30 November do not
+have it.
 
 ### Movements
 Every action a script names is acted out by itself: the hand-made actions first, then 125 movements recorded from

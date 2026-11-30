@@ -86,6 +86,9 @@ A whole 3D animated episode (Hindi or English) made on this laptop for free, fro
 | **Actions** | Walk in/out (also through doors), pick, hold, put, give, eat, peel, throw, open, push, sit, sleep, clap, fall, hide, climb, run, board a boat and row, point, hug, look. |
 | **Camera** | Shots follow who is talking and what is named; reaction shots; no talking shot longer than 6.5 s; narration shots. |
 | **Time & mood** | Night falls, evening, morning, "a few days later" (fade), "suddenly" (camera jolt), from the narration. |
+| **What's on screen** | For every scene of a made episode: everything the lines mention, shown or not, and why (🔎 button on each episode); missing things are designed and missing actions learned and acted before the episode is made. |
+| **Bodies & journeys** | Elbows and knees on every character (sitting with shins down, eating with the hand at the mouth, recorded movements with real bends), squash and stretch on jumps; "they set off towards the mountain": a road to the far place, the cast walking it together, the camera travelling with them. |
+| **Living scenes** | Grass that ripples in the wind, sun rays in the low sun, lanterns that light up as night falls, people strolling in towns, hens, birds, fish; eyelids, blinking, eyes that follow the speaker, tails, ears, capes and ponytails that sway; dropped balls that roll. |
 | **Sound** | Voices, several music versions per scene, sound effects from words and actions. |
 | **Making it** | Scenes rendered in a headless browser, joined with captions; a stopped production resumes where it stopped. |
 | **Setup** | `setup.bat` / `start.bat` and one download command (`studio.fetch_assets`) for every model and library. |
@@ -96,10 +99,10 @@ in one order, so nothing is scattered.
 
 | Step | What |
 | :--- | :--- |
-| **1. Living scenes** (next) | Wind in grass and leaves, golden light and lanterns, eyelids and eyes that follow the speaker, tails and ears that sway, background people and animals |
-| **2. Better bodies and journeys** | Elbows and knees, squash and stretch, roads to the destination with moving cameras |
-| **3. The check** | "What's on screen" per scene, and a full new test episode |
-| **4. Faster making** | One GPU encoder, overlapping scenes, clean cancel, accurate time left, an overnight queue |
+| **1. Living scenes** (built) | Wind in the grass, sun rays, lanterns that light as night falls, eyelids and eyes that follow the speaker, tails and ears that sway, people strolling, birds, hens, fish |
+| **2. Better bodies and journeys** (built) | Elbows and knees, squash and stretch, roads to the destination with moving cameras |
+| **3. The check** (built) | "What's on screen" per scene (the full test episode postponed) |
+| **4. Faster making** (next) | One GPU encoder, overlapping scenes, clean cancel, accurate time left, an overnight queue |
 | **5. Ideas and show recipes** | Plans 15 and 16, all 57 sets in the picker, thought bubbles, things in containers |
 | **6. Richer look and sound** | Real skies and textures, real sound effects, character voice effects, the Hindi bubble font |
 | **7. Publishing** | 3–5 shorts per episode, thumbnails, full episodes on YouTube with a playlist |

@@ -1,8 +1,8 @@
 # Engineering Plan 14 — Show What Is Said, and Make Scenes Feel Real
 
 > **Plan ID**: `PLAN-14`
-> **Status**: **In Development (Stages 1–5 and 5b built; Stage 4 UI polish & Stages 6–7 pending)**
-> **Roadmap**: Stage 6 is Step 1, Stage 7 is Step 3, the Stage 4 leftovers are in Step 5 (see [00_ROADMAP.md](00_ROADMAP.md)).
+> **Status**: **In Development (Stages 1–7 and 5b built; Stage 7's full test episode postponed by the owner; the Stage 4 leftovers are roadmap Step 5)**
+> **Roadmap**: Stage 6 was Step 1 and Stage 7 was Step 3 (built; its test episode postponed); the Stage 4 leftovers are in Step 5 (see [00_ROADMAP.md](00_ROADMAP.md)).
 > **Builds on**: story visuals (plan 11), sets (plan 12), the 3D engine (plan 09), the blocking planner
 > (`studio/anim3d/blocking.py`)
 > **Modules**: `studio/anim3d/story.py`, `studio/anim3d/director.py`, `studio/anim3d/blocking.py`,
@@ -457,18 +457,42 @@ What Part 1 does, checked by `tests/test_story.py` (Stage 5b part) with renders 
 - "pours", "pour" and its Hindi words find the same movement;
 - angles are clamped to what a body can do, so a movement can never bend a character wrongly;
 - the scene plays it at its word, for its length (a repeating one, like crying, for as long as the line lasts).
-- Limit: the characters have no elbows or knees, so a salute is a raised arm, not a hand at the forehead.
+- (Elbows and knees came in roadmap Step 2: a salute can bend the elbow up to the forehead.)
 
-### Stage 6 — Living, real-looking scenes (Part D, about 4 days with the library)
-- **Wind:** grass, leaves and water move.
-- **Background people and animals** go about their day (villagers, shopkeepers, traffic, birds).
-- **Light:** golden hour, rays through trees, lanterns at night.
-- **Character life:** tails, ears and clothes move, eyes follow the speaker, they blink and breathe.
+### Stage 6 — Living, real-looking scenes (Part D) — **built**
+**Built (30 November, roadmap Step 1)** in `web/studio3d/life.js`, with hooks in `runtime.js`, `parts.js`, `story.js`:
+- **Wind:** 2,200 grass blades in one instanced mesh, bent by the wind on the graphics card in slow travelling waves,
+  in every grassy outdoor place (jungle, forest, garden, field, farm, playground, mountain, village, river and lake
+  banks, temple, ruins, castle, palace...); they stop at the water's edge. Trees already swayed; water already moved.
+- **Light:** sun rays slanting through the trees in the low morning and evening sun (dawn, morning, golden hour, dusk);
+  four lanterns at the edges of outdoor places that are lit at night, and light up as night falls in the story
+  ("रात हो गई").
+- **Background life:** people in bright everyday clothes strolling across behind the actors in towns, markets, streets,
+  stations and villages; hens pecking in villages and farms; birds crossing the sky by day; fish in the underwater world.
+- **Character life:** eyelids on every eye (a happy squint, a sad or angry droop, wide open when scared; blinks close
+  the lids; shut when sleeping); pupils that follow whoever is talking; tails that wag, ears that twitch, capes and
+  ponytails that swing, a little when standing and more when walking. Breathing was already there.
+- **Dropped round things** (a ball, a coconut, an apple, coins...) bounce, then roll on a little and stop.
+- Everything is worked out from the time alone, so the same frame drawn twice is identical (scenes made in pieces and
+  resumed match).
+- Checked by `tests/test_story.py` ("Step 1" part): grass on the stage, lanterns dark by day and lit after night falls,
+  birds by day, people and hens in a village, eyelids, blinking, pupils following the speaker, a swaying tail, a ball
+  that rolls, and the same frame twice being identical.
 
-### Stage 7 — The check, and a full new episode (Part E, about 2 days)
-- **"What's on screen":** for each scene, everything mentioned, marked as shown or not shown, with the reason.
-- **A brand-new test series and episode** made from start to finish to try everything together. Old episodes are
-  not touched.
+### Stage 7 — The check, and a full new episode — **check built (30 November)**
+- **"What's on screen"** (`studio/anim3d/onscreen.py`, roadmap Step 3): for each scene of a made episode, worked out from
+  the 3D scene it was really made from, kept in the episode as `onscreen.json`, shown by the **🔎 What's on screen**
+  button on the episode: shown (the place, who is there, the things grouped with how they appear, the acting, the
+  movements, time changes, a journey, effects) and not shown, each with why (acting that could not be done, things
+  with no design, characters named in a line but not in the scene). Checked by `tests/test_story.py` ("Step 3").
+- **Everything the lines mention** (added 30 November): the acting step also asks the AI for the scene's
+  "mentions" (each thing, action, place, character, weather and time the lines say). Before the episode is made,
+  mentioned things with no design are designed and kept (Prop Vault, with their words, so the line shows them), and
+  mentioned actions are learned (Motion Vault); an action a line mentions that nobody was given is acted by the
+  character who does it, at its word, when the studio can do it. "What's on screen" checks every mention against the
+  picture ("12 of 14 things the lines mention are shown") and lists the rest with why: no design yet, nothing shows
+  it, nobody acts it, set somewhere else, named but not in the scene.
+- **A brand-new test series and episode**: postponed by the owner (30 November); see the roadmap, Step 3.
 
 **Total: about 4 weeks.** Each stage works on its own as soon as it is finished.
 

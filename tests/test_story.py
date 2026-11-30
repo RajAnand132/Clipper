@@ -192,8 +192,9 @@ narr = spec_for([("Narrator", "जंगल में सुबह हो चु
                  ("Narrator", "तीनों दोस्त नदी की ओर चल पड़े जहाँ पानी कल कल बह रहा था।", "")], jj, seed="n2")
 n_lines = [l for l in narr["lines"] if l["who"] is None]
 n_shots = [s for s in narr["shots"] if any(l["s"] - 0.2 <= s["t0"] <= l["e"] for l in n_lines)]
-check("narration shows the place (a sweep, a rise, the main view), not people posing",
-      n_shots and all(s["kind"] in ("scenic", "high", "landmark", "establish", "insert", "sky", "close") for s in n_shots)
+check("narration shows the place (a sweep, a rise, the main view, or travelling with them on a journey), not people posing",
+      n_shots and all(s["kind"] in ("scenic", "high", "landmark", "establish", "insert", "sky", "close",
+                                    "track_side", "track_lead", "track_dest") for s in n_shots)
       and not any(s["kind"] in ("wide", "two", "ots") for s in n_shots if s["t0"] > 3.3))
 check("nobody poses (thinking, looking around) while the narrator speaks",
       not [a for a in narr["actions"] if a["type"] in ("think", "look_around")])
@@ -544,6 +545,7 @@ if worker.available():
 
 # ---------------------------------------------------------------- Stage 5b part 2: the motion library (recorded movements)
 from studio.anim3d import motion_library  # noqa: E402
+lib: dict = {}   # (filled below when the recordings are on this computer)
 _real_src = Path("data/assets/motions/source/quaternius")
 if (_real_src / motion_library.FILES[1]).is_file():
     motion_library.SOURCE = _real_src.resolve()   # the downloaded recordings; the library is written to the test's folder
@@ -553,11 +555,12 @@ if (_real_src / motion_library.FILES[1]).is_file():
     lib = motion_library.build(force=True)
     check("the recorded movements are turned into the Motion Vault's library (40+)", len(lib) >= 40 and motion_library.LIBRARY.is_file())
     ph = lib["talk_on_phone"]
-    check("talking on the phone: the right hand up at the ear, the whole time (a loop)",
-          ph["loop"] and min(k["arm_r_raise"] for k in ph["keys"]) > _math.radians(90))
+    check("talking on the phone: the right hand up at the ear, the whole time (a loop; the elbow bent up)",
+          ph["loop"] and min(k["arm_r_raise"] for k in ph["keys"]) > _math.radians(30) and min(k["elbow_r"] for k in ph["keys"]) > _math.radians(100))
     dr = lib["drink"]
-    check("drinking: a hand comes up to the mouth and down again",
-          max(k.get("arm_l_raise", 0) for k in dr["keys"]) > _math.radians(85) and dr["keys"][-1].get("arm_l_raise", 0) < _math.radians(30))
+    check("drinking: a hand comes up to the mouth and down again (the arm forward, the elbow bending)",
+          max(k.get("arm_l_raise", 0) for k in dr["keys"]) > _math.radians(60) and max(k.get("elbow_l", 0) for k in dr["keys"]) > _math.radians(80)
+          and dr["keys"][-1].get("arm_l_raise", 0) < _math.radians(30))
     check("recorded movements keep their many keys (smooth) and play straight between them",
           len(dr["keys"]) > 8 and dr.get("linear") and all(abs(v) <= _math.radians(175) + 1e-6 for k in dr["keys"]
                                                              for j, v in k.items() if j not in ("at", "lift")))
@@ -656,5 +659,210 @@ if worker.available():
     with worker.Browser() as b:
         okV = b.snapshot(dict(specV, shots=[{"kind": "high", "t0": 0, "t1": 9}]), 1.0, data / "s5b_volcano.jpg")
     check("a designed place renders", okV)
+
+# ---------------------------------------------------------------- Step 1 (roadmap; plan 14 Stage 6): living scenes
+import asyncio as _asyncio  # noqa: E402
+import json as _json  # noqa: E402
+
+
+def _inside(b, spec, js_list, times=(2.0,)):
+    """Set a scene up in the browser and ask it questions (window.peakcutScene), after drawing it at each time."""
+    async def go():
+        ws, ev = await b._session()
+        try:
+            await ev("window.setup(" + _json.dumps(spec, ensure_ascii=False) + ")", timeout=120)
+            out = []
+            for t, js in zip(times, js_list):
+                await ev(f"window.renderAt({t})", timeout=60)
+                out.append(_json.loads(await ev("(() => { const S = window.peakcutScene(); return JSON.stringify(" + js + "); })()")))
+            return out
+        finally:
+            await ws.close()
+    return _asyncio.run(go())
+
+
+LJ = [{"name": "Meera", "species": "Kid"}, {"name": "Chiki", "species": "Langur Monkey"}]
+
+
+def life_spec(kit, time, lines, events_text=None, seed="life"):
+    spans, words, t = [], [], 0.5
+    for sp, text in lines:
+        spans.append((t, t + 3.2))
+        words += [{"w": w, "s": t + k * 0.4, "e": t + k * 0.4 + 0.35} for k, w in enumerate(text.split())]
+        t += 3.6
+    sc = {"setting": kit, "set": {"kit": kit, "time": time}, "lines": [{"speaker": a, "text": b} for a, b in lines]}
+    return director.build_spec(sc, {"default_language": "hi", "characters": LJ}, formats.get("kids_3d"), "hi", spans, words,
+                               t + 1, 2, "16:9", seed, size=(320, 180), fps=12), spans
+
+
+LL = [("Meera", "चिकी, देखो कितनी सुंदर सुबह है!"), ("Chiki", "हाँ मीरा, चलो खेलते हैं!")]
+gspec, gsp = life_spec("garden", "noon", LL)
+vspec, _ = life_spec("village", "noon", LL, seed="v2")
+nspec, nsp = life_spec("garden", "dusk", [("Narrator", "धीरे धीरे रात हो गई।"), ("Meera", "चलो घर चलते हैं।")], seed="n3")
+check("the 3D engine's life (life.js) is part of what makes old scenes be made again",
+      any(str(p).endswith("life.js") for p in [production._runtime_stamp.__code__.co_consts]) or "life.js" in Path("studio/production.py").read_text(encoding="utf-8"))
+if worker.available():
+    with worker.Browser() as b:
+        GRASS = "(() => { const g = S.scene.children.find(o => o.isInstancedMesh); if (!g) return null; const m = new (S.camera.matrix.constructor)(); let bad = 0; for (let i = 0; i < g.count; i++) { g.getMatrixAt(i, m); if (Math.abs(m.elements[12]) > 23 || m.elements[14] > 8 || m.elements[14] < -18) bad++; } return {n: g.count, bad}; })()"
+        g = _inside(b, gspec, [f"{{grass: {GRASS}, lamps: S.life.lamps.length, birds: S.life.birds.length, walkers: S.life.walkers.length}}"])[0]
+        check("grass in the wind covers the garden, every blade on the stage (whatever the place's seed)",
+              g["grass"] and g["grass"]["n"] > 1500 and g["grass"]["bad"] == 0)
+        check("by day: birds cross the sky; no lanterns where night never comes; nobody strolls in a garden",
+              g["birds"] > 0 and g["lamps"] == 0 and g["walkers"] == 0)
+        v = _inside(b, vspec, ["{walkers: S.life.walkers.length, hens: S.life.hens.length}"])[0]
+        check("a village has people strolling behind and hens pecking", v["walkers"] >= 5 and v["hens"] >= 2)
+        LAMP = "{lit: S.life.lamps.map(l => l.light.intensity), birds: S.life.birds.length}"
+        ev_t = next(e["t"] for e in nspec["time_events"] if e["to"] == "night")
+        n0, n1 = _inside(b, nspec, [LAMP, LAMP], times=(max(0.1, ev_t - 0.5), nspec["duration"] - 0.2))
+        check("'रात हो गई': the lanterns are dark before it, and lit once night has fallen",
+              len(n0["lit"]) == 4 and max(n0["lit"]) < 0.3 and min(n1["lit"]) > 2.0)
+        EYES = "(() => { const c = S.cast.chiki, m = S.cast.meera; const iris = c.eyes[0].userData.iris; return {lids: c.lids.length + m.lids.length, lid: c.lids[0] && c.lids[0].rotation.x, irisX: iris && iris.position.x, sway: c.swayers.length, tailX: (c.swayers.find(o => o.userData.sway === 'tail') || {position: {x: 0}}).position.x}; })()"
+        t_meera, t_chiki = gsp[0][0] + 1.0, gsp[1][0] + 1.0
+        e1, e2 = _inside(b, gspec, [EYES, EYES], times=(t_meera, t_chiki))
+        check("every character has eyelids, open while they listen", e1["lids"] == 4 and e1["lid"] < -1.0)
+        check("the eyes follow whoever talks: Chiki's pupils move when Meera stops and Chiki starts",
+              e1["irisX"] is not None and abs(e1["irisX"] - e2["irisX"]) > 0.002)
+        check("a monkey's tail and ears sway (and the tail is somewhere else a moment later)",
+              e1["sway"] >= 2 and abs(e1["tailX"] - e2["tailX"]) > 1e-4)
+        BLINK = "{lid: S.cast.meera.lids[0].rotation.x}"
+        blinks = _inside(b, gspec, [BLINK] * 140, times=[round(0.03 * k, 2) for k in range(140)])   # (a blink every ~3 s)
+        check("they blink: the lids close for a moment now and then", max(x["lid"] for x in blinks) > 0.3 and min(x["lid"] for x in blinks) < -1.0)   # (open at rest, mostly shut mid-blink)
+        a1 = b.snapshot(gspec, 2.0, data / "life_a.jpg") and (data / "life_a.jpg").read_bytes()
+        a2 = b.snapshot(gspec, 2.0, data / "life_b.jpg") and (data / "life_b.jpg").read_bytes()
+        check("the same frame drawn twice is the same picture (scenes made in pieces match when resumed)", a1 and a1 == a2)
+        bspec = dict(gspec, story={"props": [{"id": "ball", "name": "ball", "how": "drop", "t0": 0.5, "t1": 9, "x": 1.0, "z": 1.2}],
+                                   "fx": [], "looks": []})
+        BALL = "(() => { const p = S.story.props.find(p => p.id === 'ball'); return {x: p.g.position.x, y: p.g.position.y}; })()"
+        r1, r2 = _inside(b, bspec, [BALL, BALL], times=(1.45, 2.6))
+        check("a dropped ball bounces, then rolls on a little and stops", r1["y"] < 0.05 and abs(r2["x"] - r1["x"]) > 0.3)
+
+# ---------------------------------------------------------------- Step 2 (roadmap): better bodies and journeys
+cl2 = motions.clean({"name": "salute2", "seconds": 2, "keys": [{"at": 0.5, "arm_r_raise": 120, "elbow_r": 200, "knee_l": 60}]})
+check("AI-designed movements may bend elbows and knees too, within what a body can do",
+      abs(cl2["keys"][1]["elbow_r"] - _math.radians(150)) < 1e-3 and abs(cl2["keys"][1]["knee_l"] - _math.radians(60)) < 1e-3)
+if lib:
+    check("the recordings keep their elbows and knees: the phone call's forearm bent up to the ear, sneaking on bent knees",
+          min(k.get("elbow_r", 0) for k in lib["talk_on_phone"]["keys"]) > _math.radians(100)
+          and max(k.get("knee_l", 0) for k in lib["sneak"]["keys"]) > _math.radians(80))
+J2 = [("Meera", "चलो चिकी, आज पहाड़ पर चलते हैं!"), ("Narrator", "दोनों दोस्त पहाड़ की ओर चल पड़े।"),
+      ("Chiki", "वाह, क्या सुंदर रास्ता है!"), ("Meera", "बस थोड़ा और, हम पहुँचने वाले हैं!")]
+spJ, wsJ, tJ = timed(J2)
+JSC = {"setting": "forest", "set": {"kit": "forest_green"}, "lines": [{"speaker": a, "text": b} for a, b in J2]}
+jspec = director.build_spec(JSC, {"default_language": "hi", "characters": LJ}, kids, "hi", spJ, wsJ, tJ + 1, 2, "16:9", "jour",
+                            size=(320, 180), fps=12)
+jy = jspec.get("journey") or {}
+check("'नदी की ओर चल पड़े' in the older narration: a journey to the river", (narr.get("journey") or {}).get("dest") == "river")
+check("'पहाड़ की ओर चल पड़े': a journey to the mountain, from that line", jy.get("dest") == "mountain"
+      and spJ[1][0] <= jy.get("t0", -1) <= spJ[1][1] and jspec["world"].get("road", {}).get("dest") == "mountain")
+check("everyone walks off together down the road, far from where they stood",
+      all(c["walk"] and c["walk"][-1]["pts"][-1][1] < -10 and c["walk"][-1]["t0"] == jy["t0"] for c in jspec["cast"]))
+check("from then on the camera travels with them (beside, ahead, behind looking at the mountain)",
+      {s["kind"] for s in jspec["shots"] if s["t0"] >= jy["t0"]} == {"track_side", "track_lead", "track_dest"}
+      and all(s["t1"] <= jy["t0"] + 1e-6 for s in jspec["shots"] if not s["kind"].startswith("track_")))
+gj = director.build_spec(dict(JSC, set={"kit": "garden"}), {"default_language": "hi", "characters": LJ}, kids, "hi", spJ, wsJ,
+                         tJ + 1, 2, "16:9", "jour", size=(320, 180), fps=12)
+check("no journey where a road would run through the place's buildings (a garden)", not gj.get("journey"))
+TSC = {"setting": "village", "set": {"kit": "village"}, "lines": [
+    {"speaker": "Narrator", "text": J2[1][1], "do": [{"who": "Meera", "act": "sets off", "target": "temple"}]},
+    {"speaker": "Chiki", "text": J2[2][1]}]}
+tspec = director.build_spec(TSC, {"default_language": "hi", "characters": LJ}, kids, "hi", spJ[1:3], wsJ, tJ + 1, 2, "16:9", "tv",
+                            size=(320, 180), fps=12)
+check("the acting may say it too ('sets off' to the temple)", (tspec.get("journey") or {}).get("dest") == "temple")
+if worker.available():
+    with worker.Browser() as b:
+        JOINT = "(() => { const c = S.cast.meera; const j = l => l.userData.joint ? l.userData.joint.rotation.x : null; return {knee0: j(c.legs[0]), knee1: j(c.legs[1]), elbow1: j(c.arms[1]), sy: c.body.scale.y, y: c.root.position.y}; })()"
+        PS = [("Meera", "Meera sits now please", [{"who": "Meera", "act": "sit", "at": "now"}]),
+              ("Meera", "Meera eats now please", [{"who": "Meera", "act": "eat", "target": "banana", "at": "now"}]),
+              ("Meera", "Meera jumps now please", [{"who": "Meera", "act": "jump", "at": "now"}])]
+        spP, wsP2, tP2 = [], [], 0.5
+        for _s, text, _d in PS:
+            spP.append((tP2, tP2 + 3.4))
+            wsP2 += [{"w": w, "s": tP2 + k * 0.4, "e": tP2 + k * 0.4 + 0.35} for k, w in enumerate(text.split())]
+            tP2 += 3.8
+        pspec = director.build_spec({"setting": "garden", "set": {"kit": "garden"},
+                                     "lines": [{"speaker": a, "text": t_, "do": d} for a, t_, d in PS]},
+                                    {"default_language": "hi", "characters": LJ}, kids, "hi", spP, wsP2, tP2 + 1, 2, "16:9", "pz",
+                                    size=(320, 180), fps=12)
+        acts_p = {a["type"]: a for a in pspec["actions"] if a["who"] == "meera"}
+        sit_a, eat_a, jump_a = acts_p["sit"], acts_p["eat"], acts_p["jump"]
+        q = _inside(b, pspec, [JOINT] * 4, times=(sit_a["t0"] + 0.8, eat_a["t0"] + 0.8, jump_a["t0"] + 0.2, jump_a["t0"] + 0.55))
+        check("arms and legs have elbows and knees: sitting bends the knees (shins down)", q[0]["knee0"] > 1.0 and q[0]["knee1"] > 1.0)
+        check("eating bends the elbow to bring the food to the mouth", q[1]["elbow1"] < -1.2)
+        check("squash and stretch: tall going up, squashed (knees bent) landing", q[2]["sy"] > 1.05 and q[3]["sy"] < 0.97 and q[3]["knee0"] > 0.2)
+        ROADQ = "(() => { const g = S.scene.children.find(o => o.isInstancedMesh); const m = new (S.camera.matrix.constructor)(); let on = 0; for (let i = 0; i < g.count; i++) { g.getMatrixAt(i, m); const x = m.elements[12], z = m.elements[14]; if (Math.abs(x - 2.4 * Math.sin(z * 0.055)) < 1.3) on++; } return {on, road: S.scene.children.some(o => o.isMesh && o.geometry && o.geometry.type === 'BufferGeometry' && o.geometry.index && o.geometry.index.count > 900)}; })()"
+        rq = _inside(b, jspec, [ROADQ])[0]
+        check("a journey's road is there, and no grass grows on it", rq["road"] and rq["on"] == 0)
+        okJ = b.snapshot(jspec, (jy["t0"] + jy["t1"]) / 2, data / "s2_journey.jpg")
+        check("a journey renders", okJ)
+
+# ---------------------------------------------------------------- Step 3 (roadmap; plan 14 Stage 7): what's on screen
+from studio.anim3d import onscreen  # noqa: E402
+OS = [("Narrator", "चिकी ने पेड़ से तीन गुलाबी केले तोड़े, पर बालू आज नहीं आया।"), ("Chiki", "चलो, पहाड़ की ओर चल पड़ते हैं!"),
+      ("Narrator", "दोनों दोस्त पहाड़ की ओर चल पड़े और धीरे धीरे रात हो गई।")]
+spO, wsO, tO = timed(OS)
+oser = {"default_language": "hi", "characters": [{"name": "Chiki", "species": "Langur Monkey"}, {"name": "Meera", "species": "Kid"},
+                                                  {"name": "Balu", "species": "Sloth Bear"}]}
+osc = {"setting": "forest", "set": {"kit": "forest_green"}, "characters": ["Chiki", "Meera"],
+       "setup": {"things": [{"thing": "banana", "color": "pink", "count": 3, "where": "on_tree"},
+                            {"thing": "spaceship laser", "where": "left"}]},
+       "lines": [{"speaker": a, "text": b} for a, b in OS]}
+osc["lines"][0]["do"] = [{"who": "Chiki", "act": "pick", "target": "banana"}, {"who": "Meera", "act": "moonwalk"}]
+ospec = director.build_spec(osc, oser, kids, "hi", spO, wsO, tO + 1, 2, "16:9", "os", size=(320, 180), fps=12)
+rep = onscreen.report(ospec, oser, 2, [b for _a, b in OS])
+kinds = {x["kind"] for x in rep["shown"]}
+txt = " | ".join(x["what"] for x in rep["shown"])
+nots = {x["what"]: x["why"] for x in rep["not_shown"]}
+check("what's on screen lists the place, who is there, the things (grouped, with how), the acting, the journey and the night",
+      {"place", "character", "thing", "action", "journey", "time"} <= kinds and "3 × banana, hanging on a tree" in txt
+      and "mountain" in txt and "night falls" in txt and rep["scene"] == 2)
+check("and what is not shown, each with why: a thing with no design, a movement not learned yet, a character named but absent",
+      "spaceship laser" in nots and "design" in nots["spaceship laser"]
+      and any("moonwalk" in w and "learned" in nots[w] for w in nots) and "Balu" in nots and "not in this scene" in nots["Balu"])
+check("someone in the scene is never listed as absent", not any(w in nots for w in ("Chiki", "Meera")))
+check("it works on any saved scene, even an old one without the newer parts", onscreen.report({"world": {"preset": "garden"}})["shown"][0]["kind"] == "place")
+check("production keeps it for every episode (onscreen.json is not cleaned up with the scene files)",
+      "onscreen.json" in Path("studio/production.py").read_text(encoding="utf-8")
+      and not Path("onscreen.json").match("scene_*"))
+
+# ---------------------------------------------------------------- Step 3 (addition): everything the lines mention
+from studio.anim3d import props as _props  # noqa: E402
+MENTIONS = [{"what": "banana", "kind": "thing", "said": "केले", "line": 0}, {"what": "rainbow", "kind": "weather", "said": "इंद्रधनुष", "line": 0},
+            {"what": "pick", "kind": "action", "who": "Chiki", "line": 0}, {"what": "climb", "kind": "action", "who": "Chiki", "line": 0},
+            {"what": "Balu", "kind": "character", "line": 0}, {"what": "mountain", "kind": "place", "line": 2},
+            {"what": "night", "kind": "time", "line": 2}, {"what": "telescope", "kind": "thing", "line": 1}]
+rep2 = onscreen.report(ospec, oser, 2, [b for _a, b in OS], MENTIONS)
+nots2 = {x["what"]: x["why"] for x in rep2["not_shown"]}
+check("what the lines mention is checked against the picture: the bananas, the picking, the mountain, the night are shown",
+      rep2["mentioned"] == 8 and rep2["mentioned_shown"] == 4 and not any(w in nots2 for w in ("banana", "pick", "mountain", "night")))
+check("what is said but not shown is listed, with why: a rainbow nothing shows, a telescope with no design, a climb nobody does",
+      "rainbow" in nots2 and "nothing in the scene shows it" in nots2["rainbow"] and "design" in nots2.get("telescope", "")
+      and "climb" in nots2 and "nobody acts it" in nots2["climb"])
+check("a character named but absent is listed once, not twice", list(x["what"] for x in rep2["not_shown"]).count("Balu") == 1)
+msc = {"lines": [{"speaker": "Narrator", "text": "चिकी पेड़ पर चढ़ा और उसने एक केला तोड़ा।", "do": [{"who": "Chiki", "act": "pick", "target": "banana"}]},
+                 {"speaker": "Chiki", "text": "मैं मूनवॉक करता हूँ!"}],
+       "mentions": [{"what": "climb", "kind": "action", "who": "Chiki", "said": "चढ़ा", "line": 0},
+                    {"what": "pick", "kind": "action", "who": "Chiki", "line": 0},
+                    {"what": "moonwalk", "kind": "action", "line": 1}, {"what": "telescope", "kind": "thing", "line": 1}]}
+added = motions.act_mentions(msc)
+check("an action a line mentions that nobody was given is acted by who does it, at its word (Chiki climbs at 'चढ़ा')",
+      added == 1 and {"who": "Chiki", "act": "climb", "at": "चढ़ा", "_from": "mention"} in msc["lines"][0]["do"])
+check("one already acted is not added twice; one the studio cannot do yet is not faked (the speaker would moonwalk)",
+      sum(1 for d in msc["lines"][0]["do"] if d["act"] == "pick") == 1 and not msc["lines"][1].get("do"))
+check("before the episode is made, mentioned things are designed and mentioned actions learned (the same as asked ones)",
+      "telescope" in _props.script_things({"scenes": [msc]}) and any(n == "moonwalk" for n, _t in motions.script_actions({"scenes": [msc]})))
+_ai.ready, _ai.models = (lambda: True), (lambda: ["fake"])
+_usage.studio_call = lambda *a, **k: ({"lines": [{"i": 0, "do": [{"who": "Chiki", "act": "pick", "target": "banana"}]}],
+                                       "mentions": [{"what": "banana", "kind": "thing", "said": "केला", "line": 0},
+                                                    {"what": "telescope", "kind": "thing", "line": 1},
+                                                    {"what": "a feeling", "kind": "emotion", "line": 0}]}, 1, 1)
+try:
+    msid = memory.create_series("Mentions", default_language="hi")["id"]
+    wa = storyteller.write_acting(msid, {"setting": "forest", "lines": [{"speaker": "Narrator", "text": "चिकी ने केला तोड़ा।"},
+                                                                       {"speaker": "", "text": ""},
+                                                                       {"speaker": "Chiki", "text": "दूरबीन से देखो!"}]})
+finally:
+    _ai.ready, _ai.models, _usage.studio_call = _real
+check("the acting step keeps the AI's list of mentions, tied to the right lines (empty lines skipped), kinds it knows only",
+      [(m["what"], m.get("line")) for m in wa.get("mentions", [])] == [("banana", 0), ("telescope", 2)])
 
 print("ALL PASS")

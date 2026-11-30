@@ -17,7 +17,9 @@ smoothly between the keys, easing in and out, and can loop it for as long as the
 The joints, for a character facing the viewer (arm_r is the character's own right arm, arm_l its left):
     arm_l_raise, arm_r_raise   arm forward and up (0 down by the side, 90 straight forward, 170 straight up)
     arm_l_out, arm_r_out       arm out to the side (0 by the side, 90 straight out)
+    elbow_l, elbow_r           elbow bend (0 straight, 90 a right angle: the forearm comes forward and up)
     leg_l, leg_r               leg forward (positive) or back (negative)
+    knee_l, knee_r             knee bend (0 straight, 90 a right angle: the shin goes back)
     lean                       body bends forward (positive) or back (negative)
     turn                       body turns to its left (positive) or right (negative)
     tilt                       body leans to one side
@@ -48,7 +50,8 @@ _lib_cache: dict = {"mtime": None, "data": {}}
 # joint: (lowest, highest) in degrees (lift: metres). Outside these a body would bend wrongly, so they are clamped.
 JOINTS = {
     "arm_l_raise": (-60, 175), "arm_r_raise": (-60, 175), "arm_l_out": (-20, 100), "arm_r_out": (-20, 100),
-    "leg_l": (-45, 95), "leg_r": (-45, 95),
+    "elbow_l": (0, 150), "elbow_r": (0, 150),
+    "leg_l": (-45, 95), "leg_r": (-45, 95), "knee_l": (0, 150), "knee_r": (0, 150),
     "lean": (-30, 60), "turn": (-60, 60), "tilt": (-30, 30),
     "head_nod": (-40, 40), "head_turn": (-70, 70), "head_tilt": (-30, 30),
     "lift": (-0.6, 0.8),
@@ -326,7 +329,9 @@ an action that repeats while it lasts (crying, dancing, laughing, scrubbing).
 
 The joints and their ranges (arm_r is the character's right arm; arm raise: 0 = hanging, 90 = straight forward,
 170 = straight up; arm out: 0 = by the side, 90 = straight out sideways; leg: forward positive; lean: forward
-positive; turn: to the character's left positive; head_nod: down positive):
+positive; turn: to the character's left positive; head_nod: down positive; elbow: 0 straight to 150 fully
+bent, the forearm coming forward and up (a salute: arm raised and out, elbow about 130); knee: 0 straight to 150, the
+shin going back (crouching or kneeling bends both knees)):
 {joints}
 
 "words": how people say this action, in English and in {'Hindi (Devanagari, e.g. डालना, डालती है)' if lang == 'hi' else lang.upper()}."""
@@ -362,15 +367,42 @@ def script_actions(script: dict) -> list[tuple[str, str]]:
     """Every action a script's acting asks for that is neither hand-made nor learned yet: (action, its line)."""
     seen, out = set(), []
     for sc in script.get("scenes") or []:
-        for ln in sc.get("lines") or []:
-            for d in ln.get("do") or []:
-                if not isinstance(d, dict):
-                    continue
-                name = canon(d.get("act"))
-                if name and name not in seen and not builtin(name) and not recipe(name):
-                    seen.add(name)
-                    out.append((name, str(ln.get("text") or "")))
+        lines = sc.get("lines") or []
+        asked = [(d.get("act"), str(ln.get("text") or "")) for ln in lines for d in ln.get("do") or [] if isinstance(d, dict)]
+        # and the actions the lines mention that nobody was given (the acting step's "mentions")
+        asked += [(m.get("what"), str(lines[m["line"]].get("text") or "") if isinstance(m.get("line"), int) and m["line"] < len(lines) else "")
+                  for m in sc.get("mentions") or [] if isinstance(m, dict) and m.get("kind") == "action"]
+        for act, text in asked:
+            name = canon(act)
+            if name and name not in seen and not builtin(name) and not recipe(name):
+                seen.add(name)
+                out.append((name, text))
     return out
+
+
+def act_mentions(scene: dict) -> int:
+    """An action a line mentions that nobody was given ("Chiki climbs the tree", with no climbing in the acting) is
+    given to the character who does it (the one the mention names, else the line's speaker), at the word that says
+    it, when the studio can do it (hand-made, learned or recorded). Returns how many were added."""
+    from studio.anim3d import acting
+    lines, added = scene.get("lines") or [], 0
+    for m in scene.get("mentions") or []:
+        if not isinstance(m, dict) or m.get("kind") != "action" or not isinstance(m.get("line"), int) or m["line"] >= len(lines):
+            continue
+        ln = lines[m["line"]]
+        name = canon(m.get("what"))
+        known = builtin(name) or recipe(m.get("what")) or recipe(name)
+        if not name or not known:
+            continue
+        have = {canon(acting._canon(d.get("act"))) for l2 in lines for d in l2.get("do") or [] if isinstance(d, dict)}
+        if canon(acting._canon(name)) in have or name in have:
+            continue   # already acted somewhere in the scene
+        who = m.get("who") or (ln.get("speaker") if str(ln.get("speaker") or "").lower() != "narrator" else "")
+        if not who:
+            continue
+        ln.setdefault("do", []).append({"who": who, "act": name, "at": m.get("said") or "", "_from": "mention"})
+        added += 1
+    return added
 
 
 def prepare(script: dict, lang: str = "en", where: str = "", limit: int = 8) -> list[str]:

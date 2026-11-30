@@ -22,6 +22,9 @@ in 14 and 19). Here each piece has exactly one place.
 | 12 Sets | 57 set kits, Location Vault, AI place tools |
 | **14 Stages 1–5** | Fixes, the 3D model library, the script writes the acting, things kept and placed, camera goes to who is named, actions with things, doors, boats, time changes |
 | **14 Stage 5b** (= plan 17 Motion Vault) | Any action learned once and kept: 125 recorded movements + AI-designed ones, the 🎬 Movements page, new kinds of places designed and kept |
+| **Step 3: What's on screen** (= 14 Stage 7, the check) | For every scene of a made episode: what the script mentioned, shown or not, and why (`onscreen.py`, 🔎 button on each episode). The full test episode is postponed by the owner. |
+| **Step 2: Better bodies and journeys** (parts of 19) | Elbows and knees on every character (the 125 recorded movements rebuilt with them), squash and stretch on jumps and hops, journeys: a road to a far place (mountain, temple, castle, village, city, river, forest), the cast walking it together, and the camera travelling beside, ahead and behind them |
+| **Step 1: Living scenes** (= 14 Stage 6, parts of 19) | Grass in the wind, sun rays, lanterns that light as night falls, people strolling, hens, birds, fish, eyelids, eyes that follow the speaker, swaying tails, ears, capes and ponytails, dropped balls that roll (`web/studio3d/life.js`) |
 | Setup | `setup.bat` / `start.bat`, `fetch_assets` (every download in one command) |
 
 Partly built (the rest is placed in the steps below): 02 long videos, 03 speaker tracking, 04 publishing, 08
@@ -33,7 +36,7 @@ universal video engine, 09 3D engine, 11 sound and story visuals.
 
 Each step works on its own when it is finished. Downloads, if any, are added to `studio/fetch_assets.py`.
 
-### Step 1 — Living scenes (plan 14 Stage 6) · about 4 days · no downloads
+### Step 1 — Living scenes (plan 14 Stage 6) · **built 30 November**
 Scenes stop looking frozen.
 - **Wind:** instanced 3D grass and flowers that sway, leaves and water that move *(from plan 19 Phase 1.5)*.
 - **Light:** golden hour, rays through trees, lanterns and street lamps glowing at night *(19 Phase 1.6)*.
@@ -43,7 +46,7 @@ Scenes stop looking frozen.
   *(19 extension 2: instanced crowds)*.
 - **Things that drop bounce and roll** (a ball, a coconut, coins) *(19 Phase 1.6)*.
 
-### Step 2 — Better bodies and journeys · about 4 days · no downloads
+### Step 2 — Better bodies and journeys · **built 30 November**
 - **Elbows and knees** (two-part arms and legs, waist twist) *(19 Phase 1.1)*. The Motion Vault's 125 recorded
   movements are rebuilt to use them, so a salute reaches the forehead and a crouch bends the knees.
 - **Squash and stretch** on jumps and hops.
@@ -51,10 +54,23 @@ Scenes stop looking frozen.
   walking along it together, and moving cameras (beside them, ahead of them, behind them looking at the
   destination) *(19 Phases 1.2, 1.3)*.
 
-### Step 3 — The check and a full new episode (plan 14 Stage 7) · about 2 days
-- **"What's on screen"** for every scene: everything mentioned, shown or not, and why.
-- **A brand-new test series and episode** made from start to finish with everything from Steps 1–2.
-- Plan 14 is then complete.
+### Step 3 — The check and a full new episode (plan 14 Stage 7) · **check built 30 November**
+- **"What's on screen"** for every scene: **built** (`studio/anim3d/onscreen.py`). While an episode is made, each
+  scene's report is worked out from the 3D scene it was really made from and kept in the episode
+  (`onscreen.json`, not removed by the clean-up); the **🔎 What's on screen** button on a finished episode shows it
+  scene by scene: shown (the place, who is there, the things grouped with how they appear, the acting, the movements,
+  time changes, a journey, effects) and not shown, each with why (acting that could not be done, things with no
+  design, a character named in a line but not in the scene).
+- **Everything the lines mention** (added 30 November): the acting step also asks the AI for the scene's
+  "mentions" (each thing, action, place, character, weather and time the lines say). Before the episode is made,
+  mentioned things with no design are designed and kept (Prop Vault, with their words, so the line shows them), and
+  mentioned actions are learned (Motion Vault); an action a line mentions that nobody was given is acted by the
+  character who does it, at its word, when the studio can do it. "What's on screen" checks every mention against the
+  picture ("12 of 14 things the lines mention are shown") and lists the rest with why: no design yet, nothing shows
+  it, nobody acts it, set somewhere else, named but not in the scene.
+- **A brand-new test series and episode** made from start to finish: **postponed by the owner (30 November)**. It is
+  the first thing to do before Step 5's new show flow is tried, or whenever the owner makes a new episode (the test
+  prompt "Chiki and Balu's magical journey" covers everything up to Step 2).
 
 ### Step 4 — Faster making and better control · about 4 days · no downloads
 - **One GPU video encoder** for every step (Intel Quick Sync first, then NVIDIA, AMD, else the CPU)
@@ -65,6 +81,10 @@ Scenes stop looking frozen.
   **overnight queue** of several episodes *(18 Phase 5)*.
 
 ### Step 5 — Ideas and show recipes (plans 15 + 16) · about 8–10 days
+- **First, refresh plans 15 and 16** (agreed 30 November) with what each recipe option can show now: Steps 1–2 and
+  plan 14 Stage 5b came after they were written (journeys for Travel, Sports and the Mixed world; the 125 recorded
+  movements for comedy and slapstick; night and lanterns for Spooky; animal impressions and peek-a-boo for Toddlers),
+  so the recipe offers the strongest combinations.
 - **Ideas of every kind** (future, past, sports, detective, space, current affairs...), no repeats across series,
   deeper genre scripts and continuity *(plan 15)*.
 - **Show Recipes:** a show made from 6 clear choices, a 3-step New Show flow, the series page in 3 tabs
@@ -147,10 +167,10 @@ Scenes stop looking frozen.
 | 11 Sound & story visuals | P1, P3, P4 | sound packs: **Step 6**; cue chips, info cards: **Step 8** |
 | 12 Sets | ✓ (57 kits) | all kits in the picker: **Step 5**; UK dressing: **Step 6** |
 | 13 Multiple AI keys | — | independent, waiting for "go" |
-| 14 Show what is said | Stages 1–5b | Stage 6: **Step 1**; Stage 7: **Step 3**; Stage 4 leftovers: **Step 5** |
+| 14 Show what is said | Stages 1–7, 5b (Stage 7's test episode postponed by the owner) | Stage 4 leftovers: **Step 5** |
 | 15 Ideas of every kind | — | **Step 5** |
 | 16 Show recipes | — | **Step 5** |
 | 17 Motion Vault | ✓ (as 14 Stage 5b) | — |
 | 18 Performance, UX & publishing | — | Phases 1, 2, 5: **Step 4**; 3.1: **Step 5**; 4: **Step 6**; 6: **Step 7**; 3.2, 3.3: **Step 8** |
-| 19 Local cinema | hand-held things, motion clips (via 14) | wind, light, eyes, tails, crowds, bounce: **Step 1**; elbows/knees, roads, journey cameras: **Step 2**; skies, textures, sounds, voice effects: **Step 6**; preview, Blender: **Step 8**; rigged characters: decide after Step 3 |
+| 19 Local cinema | hand-held things, motion clips (via 14); wind, light, eyes, tails, crowds, bounce (Step 1); elbows/knees, squash and stretch, roads, journey cameras (Step 2) | skies, textures, sounds, voice effects: **Step 6**; preview, Blender: **Step 8**; rigged characters: decide after Step 3 |
 

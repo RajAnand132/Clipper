@@ -153,6 +153,14 @@ const HOLD = {
 };
 
 // ---------------------------------------------------------------- putting it together
+// something on an arm or a leg at height y (measured down the straight limb): on the lower part when it is below the
+// elbow or knee, so it follows the bend (runtime.js limb)
+function onLimb(l, o, y) {
+  const j = l.userData && l.userData.joint;
+  if (j && y < l.userData.jointY) { o.position.y = y - l.userData.jointY; j.add(o); } else { o.position.y = y; l.add(o); }
+  return o;
+}
+
 // c: the built rig (runtime.js). It carries headR, torso {y, r, h}, hipY and neckY for the anchors.
 export function applyParts(c, d) {
   const R = c.headR || 0.4;
@@ -161,18 +169,24 @@ export function applyParts(c, d) {
   for (const p of d.parts || []) {
     const name = String(p.part || p).toLowerCase();
     try {
-      if (HEAD[name]) c.head.add(HEAD[name](R, p.color, p.color2));
+      if (HEAD[name]) {
+        const o = HEAD[name](R, p.color, p.color2); c.head.add(o);
+        if (/ears/.test(name)) o.userData.sway = "ear";        // they twitch and bob (life.js)
+        else if (/tail|braid|pigtail/.test(name)) o.userData.sway = "hair";
+      }
       else if (BODY[name]) {
         const o = BODY[name](T, p.color, p.color2);
         if (name === "fish_tail") { c.root.add(o); c.legs.forEach(l => { l.visible = false; }); c.noLegs = true; }
         else c.body.add(o);
         if (o.userData && o.userData.flap) c.flappers.push(o);
+        if (/cape|scarf|cloak/.test(name)) o.userData.sway = "cape";   // it swings as they walk (life.js)
+        else if (/tail/.test(name) && name !== "fish_tail") o.userData.sway = "tail";
       } else if (name === "leg_pads" || name === "pads") {
-        c.legs.forEach(l => l.add(mesh(new THREE.BoxGeometry(0.2, (c.legLen || 0.5) * 0.9, 0.08), M(p.color || "#ffffff", 0.8), 0, -(c.legLen || 0.5) * 0.55, (c.legR || 0.11) * 1.1)));
+        c.legs.forEach(l => onLimb(l, mesh(new THREE.BoxGeometry(0.2, (c.legLen || 0.5) * 0.9, 0.08), M(p.color || "#ffffff", 0.8), 0, 0, (c.legR || 0.11) * 1.1), -(c.legLen || 0.5) * 0.55));
       } else if (name === "boots") {
-        c.legs.forEach(l => l.add(mesh(new THREE.CylinderGeometry((c.legR || 0.11) * 1.3, (c.legR || 0.11) * 1.35, (c.legLen || 0.5) * 0.55, 14), M(p.color || "#2a2a2a", 0.5), 0, -(c.legLen || 0.5) * 0.85, 0)));
+        c.legs.forEach(l => onLimb(l, mesh(new THREE.CylinderGeometry((c.legR || 0.11) * 1.3, (c.legR || 0.11) * 1.35, (c.legLen || 0.5) * 0.55, 14), M(p.color || "#2a2a2a", 0.5), 0, 0, 0), -(c.legLen || 0.5) * 0.85));
       } else if (name === "gloves") {
-        c.arms.forEach(a => a.add(sph((c.armR || 0.1) * 1.3, M(p.color || "#ffffff", 0.6), 0, a.userData.handY ?? -0.7, 0)));
+        c.arms.forEach(a => (a.userData.tip || a).add(sph((c.armR || 0.1) * 1.3, M(p.color || "#ffffff", 0.6), 0, a.userData.tip ? 0 : (a.userData.handY ?? -0.7), 0)));
       }
     } catch (e) { console.warn("part", name, e); }
   }
@@ -181,7 +195,7 @@ export function applyParts(c, d) {
     try {
       let item = HOLD[d.hold] ? HOLD[d.hold]() : null;
       if (!item && PROPS[d.hold]) { const b = PROPS[d.hold](); item = b.g; item.scale.setScalar(0.42 / Math.max(0.5, b.size)); }
-      if (item) { const hand = c.arms[1]; item.position.set(0, (hand.userData.handY ?? -0.7), 0.06); hand.add(item); c.holding = item;
+      if (item) { const hand = c.arms[1]; item.position.set(0, hand.userData.tip ? 0 : (hand.userData.handY ?? -0.7), 0.06); (hand.userData.tip || hand).add(item); c.holding = item;
         item.traverse(o => { if (o.isLight) { o.intensity *= 0.3; o.distance = Math.min(o.distance || 3, 2.5); } }); }   // a lamp in the hand glows, it does not light up the whole body
     } catch (e) { console.warn("hold", d.hold, e); }
   }
@@ -215,7 +229,7 @@ export function animateParts(c, t, busy) {
   if (c.pose === "hands_on_hips" && !busy) c.arms.forEach((a, i) => { a.rotation.z = (i ? 1 : -1) * 0.9; a.rotation.x = 0.4; });
   if (c.float) c.root.position.y += 0.35 + Math.sin(t * 1.6 + (c.seed || 0)) * 0.12;
   for (const w of c.flappers || []) w.children.forEach(x => { x.rotation.y = x.userData.side * (0.15 + Math.sin(t * 6) * 0.3); });
-  if (c.holding && !busy) { c.arms[1].rotation.x = Math.min(c.arms[1].rotation.x, -0.35); }
+  if (c.holding && !busy) { c.arms[1].rotation.x = Math.min(c.arms[1].rotation.x, -0.35); const j = c.arms[1].userData.joint; if (j) j.rotation.x = Math.min(j.rotation.x, -0.6); }
 }
 
 export const PART_NAMES = [...Object.keys(HEAD), ...Object.keys(BODY), "leg_pads", "boots", "gloves"];

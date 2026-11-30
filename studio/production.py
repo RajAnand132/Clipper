@@ -257,6 +257,7 @@ def _runtime_stamp() -> str:
              anim3d.worker.RUNTIME_DIR / "models.js", Path(anim3d.__file__).parent / "models.py",
              anim3d.worker.RUNTIME_DIR / "post.js", Path(anim3d.__file__).parent / "blocking.py",
              anim3d.worker.RUNTIME_DIR / "motion.js", Path(anim3d.__file__).parent / "motions.py",
+             anim3d.worker.RUNTIME_DIR / "life.js",
              Path(anim3d.__file__).parent / "acting.py", Path(anim3d.__file__).parent / "places.py"]
     h = hashlib.sha1()
     for p in parts:
@@ -276,6 +277,26 @@ def _scene_hash(sc: dict, fmt: dict, aspect: str) -> str:
                           "cast": [anim3d.characters.design_for(c, fmt) for c in sc.get("cast", [])],
                           "runtime": _runtime_stamp()}
     return hashlib.sha1(json.dumps(keep, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
+
+
+def _content_hash(sc: dict, fmt: dict, aspect: str) -> str:
+    """What a scene is: its lines with their acting, its place, setup and cast, its look and captions; but not the
+    version of the 3D engine. Approving an episode's saved script again keeps every scene whose content is unchanged
+    (its finished video, voices and animation), and makes again only the scenes that were edited."""
+    lines = [{k: ln.get(k) for k in ("speaker", "text", "voice_id", "do", "camera", "react", "show", "emotion")}
+             for ln in sc.get("lines") or []]
+    keep = {"lines": lines, "setting": sc.get("setting", ""), "set": sc.get("set"), "setup": sc.get("setup"),
+            "chars": sc.get("characters", []), "cast": [anim3d.characters.design_for(c, fmt) for c in sc.get("cast", [])]
+            if anim3d.enabled_for(fmt) else [], "grade": fmt["grade"], "cap": fmt["captions"], "aspect": aspect}
+    return hashlib.sha1(json.dumps(keep, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()[:16]
+
+
+def _voice_hash(sc: dict) -> str:
+    """What a scene's voices are: who says what, with which voice. Its voices are reused whenever this is the same,
+    whatever else changed (the 3D engine, the acting, the camera)."""
+    keep = [[ln.get("speaker"), ln.get("text"), ln.get("voice_id"), ln.get("rate"), ln.get("pitch"), ln.get("emotion")]
+            for ln in sc.get("lines") or []]
+    return hashlib.sha1(json.dumps(keep, ensure_ascii=False, default=str).encode()).hexdigest()[:16]
 
 
 def _grade_for(fmt: dict, is3d: bool) -> str:
@@ -325,6 +346,8 @@ def render_scene(sc: dict, idx: int, ep_dir: Path, series: dict, fmt: dict, lang
     final = ep_dir / f"{tag}_final.mp4"
     manifest = ep_dir / f"{tag}.json"
     digest = _scene_hash(sc, fmt, aspect)
+    content = _content_hash(sc, fmt, aspect)
+    unchanged = lambda m0: keep_finished == "unchanged" and m0.get("content") == content   # noqa: E731
     if final.is_file() and manifest.is_file():
         try:
             m = json.loads(manifest.read_text(encoding="utf-8"))
@@ -332,7 +355,7 @@ def render_scene(sc: dict, idx: int, ep_dir: Path, series: dict, fmt: dict, lang
             can_do_better = any(n != "procedural" for n in providers.image_chain())
             # Resume carries on with the same saved script: a scene that was finished is kept as it is, even when
             # PeakCut was updated in between (that alone would otherwise make every scene again)
-            if (keep_finished and m.get("duration")) or (m.get("hash") == digest and not (stand_ins and can_do_better)):
+            if ((keep_finished is True or unchanged(m)) and m.get("duration")) or (m.get("hash") == digest and not (stand_ins and can_do_better)):
                 return {"file": final, "duration": m["duration"], "words": m.get("words", []),
                         "spans": m.get("spans", []), "cached": True}
         except Exception:  # noqa: BLE001
@@ -347,7 +370,7 @@ def render_scene(sc: dict, idx: int, ep_dir: Path, series: dict, fmt: dict, lang
     if sc["lines"] and audio.is_file() and voice_meta.is_file():
         try:
             vm = json.loads(voice_meta.read_text(encoding="utf-8"))
-            if keep_finished or vm.get("hash") == digest:
+            if keep_finished is True or vm.get("hash") == digest or vm.get("voice") == _voice_hash(sc):
                 words, spans = vm.get("words", []), [tuple(x) for x in vm.get("spans", [])]
                 voice_dur = float(vm.get("voice_dur") or concat._get_duration(audio) or 0.0)
                 voice_cached = voice_dur > 0
@@ -357,7 +380,7 @@ def render_scene(sc: dict, idx: int, ep_dir: Path, series: dict, fmt: dict, lang
         words, spans = tts.synthesize_lines(sc["lines"], audio) if sc["lines"] else ([], [])
         voice_dur = concat._get_duration(audio) if audio.is_file() and sc["lines"] else 0.0
         if voice_dur > 0:
-            voice_meta.write_text(json.dumps({"hash": digest, "words": words, "spans": spans,
+            voice_meta.write_text(json.dumps({"hash": digest, "voice": _voice_hash(sc), "words": words, "spans": spans,
                                               "voice_dur": voice_dur}, ensure_ascii=False), encoding="utf-8")
     if voice_dur <= 0:
         audio = None
@@ -372,7 +395,7 @@ def render_scene(sc: dict, idx: int, ep_dir: Path, series: dict, fmt: dict, lang
         if clip3d.is_file() and clip3d.stat().st_size > 1000 and scene_meta.is_file():
             try:
                 cached_spec = json.loads(scene_meta.read_text(encoding="utf-8"))
-                if keep_finished or cached_spec.get("_hash") == digest:
+                if keep_finished is True or cached_spec.get("_hash") == digest or (keep_finished == "unchanged" and cached_spec.get("_content") == content):
                     spec3d, clips, used = cached_spec, [clip3d], ["anim3d"]
             except Exception:  # noqa: BLE001
                 pass
@@ -383,8 +406,14 @@ def render_scene(sc: dict, idx: int, ep_dir: Path, series: dict, fmt: dict, lang
             spec3d = anim3d.render_scene_clip(sc, series, fmt, lang, spans, words, total, idx, aspect, clip3d,
                                               seed_key=seed_key, progress=progress,
                                               on_frame=lambda i, n: at("animate", i / max(1, n), i, n, total)) or {}
+            if not spec3d:   # transient Chrome/WebGL hiccup: retry once (150-frame chunks are preserved)
+                log.warning("Scene %s: 3D render failed once, retrying from saved chunks", idx)
+                spec3d = anim3d.render_scene_clip(sc, series, fmt, lang, spans, words, total, idx, aspect, clip3d,
+                                                  seed_key=seed_key, progress=progress,
+                                                  on_frame=lambda i, n: at("animate", i / max(1, n), i, n, total)) or {}
             if spec3d:
                 spec3d["_hash"] = digest
+                spec3d["_content"] = content
                 clips, used = [clip3d], ["anim3d"]
                 scene_meta.write_text(json.dumps(spec3d, ensure_ascii=False), encoding="utf-8")
 
@@ -446,7 +475,7 @@ def render_scene(sc: dict, idx: int, ep_dir: Path, series: dict, fmt: dict, lang
             raw = ep_dir / f"{tag}_shot{si:02d}_ai.mp4"
             ok = img.is_file() and providers.animate_image(img, prompt, raw, sh["dur"], aspect, negative=neg, seed=seed) \
                 and _fit_clip(raw, clip, sh["dur"], aspect)
-            if not ok:
+            if not ok and not anim3d.enabled_for(fmt):
                 fmt_id = fmt.get("id", "")
                 is_cartoon = fmt_id in ("chhota_bheem", "cartoon_2d", "kids_3d") or any(k in fmt.get("visual", {}).get("style", "").lower() for k in ["bheem", "cartoon", "cocomelon", "2d", "dholakpur"])
                 if is_cartoon:
@@ -523,7 +552,7 @@ def render_scene(sc: dict, idx: int, ep_dir: Path, series: dict, fmt: dict, lang
         log.error("scene %s render failed: %s", idx, p.stderr[-500:])
         return None
     dur = concat._get_duration(final) or total
-    manifest.write_text(json.dumps({"hash": digest, "duration": dur, "words": words, "spans": [list(x) for x in spans],
+    manifest.write_text(json.dumps({"hash": digest, "content": content, "duration": dur, "words": words, "spans": [list(x) for x in spans],
                                     "shots": len(clips),
                                     "providers": used}, ensure_ascii=False), encoding="utf-8")
     for c in clips:
@@ -725,12 +754,20 @@ def build_episode(series: dict, ep_num: int, script: dict, ep_dir: Path, progres
                 series = memory.get_series(series["id"]) or series
         except Exception as e:  # noqa: BLE001
             log.warning("preparing the episode's things failed: %s", e)
+        try:   # actions the lines mention that nobody was given: acted by who does them (when the studio can)
+            from studio.anim3d import motions as _motions
+            for _sc in scenes:
+                _motions.act_mentions(_sc)
+        except Exception as e:  # noqa: BLE001
+            log.warning("acting the mentioned actions failed: %s", e)
         try:   # actions the acting asks for that are not hand-made: learned once (the Motion Vault), then kept
             from studio.anim3d import motions as _motions
             learned = _motions.prepare({"scenes": scenes}, (series.get("default_language") or "en").lower(),
                                        series.get("title", ""))
             if learned:
                 log.info("learned new movements: %s", ", ".join(learned))
+                for _sc in scenes:   # the ones just learned can now be acted where a line mentions them
+                    _motions.act_mentions(_sc)
         except Exception as e:  # noqa: BLE001
             log.warning("learning the episode's new movements failed: %s", e)
         try:   # places no set kit fits (a volcano lab, an ice palace): designed once and kept in the Location Vault
@@ -741,6 +778,7 @@ def build_episode(series: dict, ep_num: int, script: dict, ep_dir: Path, progres
         except Exception as e:  # noqa: BLE001
             log.warning("designing the episode's new places failed: %s", e)
     carried: dict[str, list] = {}   # the things left standing in each place, for the next scene there
+    onscreen: list = []   # what each scene really shows (studio/anim3d/onscreen.py)
 
     def changed(st):
         if on_status:
@@ -783,6 +821,7 @@ def build_episode(series: dict, ep_num: int, script: dict, ep_dir: Path, progres
             rendered.append(res["file"])
             scene_words.append((res.get("words") or [], res["duration"]))
             made.append((idx, sc, res))
+            onscreen.append(_onscreen(ep_dir / f"scene_{idx:02d}.scene.json", series, idx, sc))   # what is in the picture
             left = _left_in_place(ep_dir / f"scene_{idx:02d}.scene.json")   # what it left standing in its place
             if left is not None:
                 carried[place] = left
@@ -792,6 +831,11 @@ def build_episode(series: dict, ep_num: int, script: dict, ep_dir: Path, progres
     if not rendered:
         tr.end(False)
         return {"ok": False, "error": "No scene could be rendered", "progress": tr.status()}
+    try:   # "What's on screen" for every scene (kept after the scene files are cleaned up)
+        (ep_dir / "onscreen.json").write_text(json.dumps({"scenes": [r for r in onscreen if r]}, ensure_ascii=False, indent=1),
+                                               encoding="utf-8")
+    except OSError as e:
+        log.warning("could not save what's on screen: %s", e)
 
     tr.step("stitch", "running")
     trans = fmt["motion"].get("transition", "fade")
@@ -864,6 +908,17 @@ def build_episode(series: dict, ep_num: int, script: dict, ep_dir: Path, progres
             "short": short if short.is_file() else None,
             "duration": concat._get_duration(master) if master.is_file() else 0,
             "scenes": scenes, "format": fmt["id"], "progress": tr.status(), "sound": sound}
+
+
+def _onscreen(scene_file: Path, series: dict, idx: int, sc: dict) -> dict | None:
+    """One scene's "What's on screen" (studio/anim3d/onscreen.py), from the 3D scene it was made from."""
+    try:
+        from studio.anim3d import onscreen as _os
+        return _os.report(json.loads(scene_file.read_text(encoding="utf-8")), series, idx,
+                          [ln.get("text", "") for ln in sc.get("lines") or []], sc.get("mentions"))
+    except Exception as e:  # noqa: BLE001  (a scene made without 3D has no scene description)
+        log.info("no 'What's on screen' for scene %s: %s", idx, e)
+        return None
 
 
 def cleanup_episode_intermediates(ep_dir: Path, ep_num: int) -> dict:

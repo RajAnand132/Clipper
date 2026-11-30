@@ -676,6 +676,22 @@ MANDATORY RULES:
                     res["setting"] = f"Scene {target_scene_num} Setting"
                 if not res.get("characters"):
                     res["characters"] = [c["name"] for c in chars]
+                try:
+                    from studio import production as _prod
+                    from studio.anim3d import director as _dir
+                    if not res.get("lines") and res.get("dialogue"):
+                        res["lines"] = _prod._parse_dialogue(res["dialogue"], res.get("speaker", "Narrator"))
+                    for ln in res.get("lines") or []:
+                        sp = (ln.get("speaker") or "").strip()
+                        if sp.lower() in ("", "narrator", "कथावाचक", "sutradhar", "सूत्रधार"):
+                            ln["speaker"] = "Narrator"
+                        else:
+                            m_name = next((c["name"] for c in chars if _dir._same_name(sp, c.get("name", ""))), None)
+                            if m_name:
+                                ln["speaker"] = m_name
+                    res = write_acting(series_id, res)
+                except Exception as ae:
+                    log.warning("Single scene acting prep failed: %s", ae)
                 return res
         except Exception as e:
             log.warning("Storyteller single scene generation failed on %s: %s", m, e)
@@ -1267,6 +1283,10 @@ ACTING_SCHEMA = {
             "react": {"type": "ARRAY", "items": {"type": "OBJECT", "properties": {
                 "who": {"type": "STRING"}, "to": {"type": "STRING"}, "face": {"type": "STRING"}, "at": {"type": "STRING"}}}}},
             "required": ["i"]}},
+        # everything the lines mention that a viewer would expect to see (What's on screen compares it with the picture)
+        "mentions": {"type": "ARRAY", "items": {"type": "OBJECT", "properties": {
+            "what": {"type": "STRING"}, "kind": {"type": "STRING"}, "said": {"type": "STRING"}, "line": {"type": "INTEGER"},
+            "who": {"type": "STRING"}}, "required": ["what", "kind"]}},
     },
     "required": ["lines"],
 }
@@ -1318,6 +1338,12 @@ Write:
   write it as one short English verb in "act" (snake_case for two words). The studio learns each new movement once
   and keeps it. Do not use it for things a body cannot show (thinking a thought, remembering).
 - A character cannot act before they have walked in, or after they have walked out.
+- "mentions": EVERYTHING the lines say that a viewer would expect to SEE, whether or not you acted it: each thing,
+  animal, food or vehicle ("kind": "thing"), each action a body does ("action": "what" as one short English verb,
+  "who" = the character who does it), each place gone to or named ("place"), each character named ("character"),
+  weather or sky things like rain, a rainbow, stars, the moon ("weather"), and time ("time": night, morning, later).
+  "what" in plain English (1 to 3 words), "said" = the word(s) exactly as written in the line, "line" = its number.
+  Not feelings, thoughts or sounds.
 """
     for m in ai.models() or ["gemini-2.5-flash", "gemini-3.5-flash-lite"]:
         try:
@@ -1338,6 +1364,22 @@ Write:
                         out["lines"][k][f] = item[f]
             if isinstance(res.get("setup"), dict):
                 out["setup"] = res["setup"]
+            mentions = []
+            for m0 in (res.get("mentions") or [])[:40]:
+                if not isinstance(m0, dict) or not str(m0.get("what") or "").strip():
+                    continue
+                k = str(m0.get("kind") or "thing").lower()
+                if k not in ("thing", "action", "place", "character", "weather", "time"):
+                    continue
+                rec = {"what": str(m0["what"]).strip()[:40], "kind": k, "said": str(m0.get("said") or "").strip()[:40]}
+                if m0.get("who"):
+                    rec["who"] = str(m0["who"]).strip()[:40]
+                try:
+                    rec["line"] = real[int(m0.get("line"))]
+                except (TypeError, ValueError, IndexError):
+                    pass
+                mentions.append(rec)
+            out["mentions"] = mentions
             return out
         except Exception as e:  # noqa: BLE001
             log.warning("scene acting failed on model %s: %s", m, e)

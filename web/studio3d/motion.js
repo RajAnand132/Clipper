@@ -21,8 +21,8 @@ export function poseAt(rec, u) {
   // a recorded movement has many keys close together: straight between them; a designed one eases
   const f = b.at > a.at ? (u - a.at) / (b.at - a.at) : 0, k = rec.linear ? f : ease(f);
   const out = {};
-  for (const j of ["arm_l_raise", "arm_r_raise", "arm_l_out", "arm_r_out", "leg_l", "leg_r", "lean", "turn", "tilt",
-                   "head_nod", "head_turn", "head_tilt", "lift"]) {
+  for (const j of ["arm_l_raise", "arm_r_raise", "arm_l_out", "arm_r_out", "elbow_l", "elbow_r", "leg_l", "leg_r",
+                   "knee_l", "knee_r", "lean", "turn", "tilt", "head_nod", "head_turn", "head_tilt", "lift"]) {
     const va = a[j] || 0, vb = b[j] || 0;
     if (va || vb) out[j] = lerp(va, vb, k);
   }
@@ -45,6 +45,9 @@ export function playMotion(c, rec, t0, t1, t) {
   arm(c.arms[0], p.arm_r_raise, p.arm_r_out, -1);
   if (p.leg_l !== undefined) c.legs[1].rotation.x = lerp(c.legs[1].rotation.x, -p.leg_l, w);
   if (p.leg_r !== undefined) c.legs[0].rotation.x = lerp(c.legs[0].rotation.x, -p.leg_r, w);
+  // elbows bend forward, knees bend back (runtime.js limb)
+  const j = (l, v, sign) => { const jt = l && l.userData.joint; if (jt && v !== undefined) jt.rotation.x = lerp(jt.rotation.x, sign * v, w); };
+  j(c.arms[1], p.elbow_l, -1); j(c.arms[0], p.elbow_r, -1); j(c.legs[1], p.knee_l, 1); j(c.legs[0], p.knee_r, 1);
   if (p.lean !== undefined) c.body.rotation.x = lerp(c.body.rotation.x, p.lean, w);
   if (p.turn !== undefined) c.body.rotation.y = lerp(c.body.rotation.y, p.turn, w);
   if (p.tilt !== undefined) c.body.rotation.z = lerp(c.body.rotation.z, p.tilt, w);

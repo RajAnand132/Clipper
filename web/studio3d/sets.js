@@ -285,7 +285,6 @@ export const KITS = {
     const bridge = new THREE.Group(); const deck = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.2, 10), K.mat(0x8a5a2b, 0.8)); deck.position.y = 1; bridge.add(deck);
     for (const s of [-1, 1]) { const rail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 10), K.mat(0x6e4224)); rail.position.set(s * 1.1, 1.8, 0); bridge.add(rail); for (let k = -4; k <= 4; k += 2) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.8, 0.1), K.mat(0x6e4224)); p.position.set(s * 1.1, 1.4, k); bridge.add(p); } }
     bridge.position.set(-12, 0, -10); bridge.traverse(o => { if (o.isMesh) o.castShadow = true; }); K.scene.add(bridge);
-    const boat = box(K, 3.4, 0.5, 1.2, 0x8a5a2b, 9, 0.2, -11); boat.rotation.y = 0.3;
     K.forest([0x4f9a3a, 0x6cb648, 0x3f8a34], 35); K.hills(0x9bbf63); K.flowers(25); K.tufts(100);
   } },
   cave: { indoor: true, build(K) {

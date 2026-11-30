@@ -8,6 +8,10 @@ import { hasModel, modelFit } from "./models.js";
 const clamp01 = x => Math.max(0, Math.min(1, x));
 const ease = x => { x = clamp01(x); return x * x * (3 - 2 * x); };
 const lerp = (a, b, u) => a + (b - a) * u;
+// where a hand is in the world: the hand at the end of the forearm (it follows the elbow), a little in front of it
+const handPoint = arm => arm.userData.tip ? arm.userData.tip.localToWorld(new THREE.Vector3(0, 0, 0.12))
+  : arm.localToWorld(new THREE.Vector3(0, arm.userData.handY || -0.6, 0.12));
+const ROLLS = new Set(["ball", "coconut", "apple", "orange", "mango", "coin", "egg", "melon", "watermelon", "pumpkin", "football", "marble", "orb"]);
 const backOut = x => { x = clamp01(x); const c = 1.9; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
 const bounceOut = x => { x = clamp01(x); const n = 7.5625, d = 2.75;
   if (x < 1 / d) return n * x * x; if (x < 2 / d) return n * (x -= 1.5 / d) * x + 0.75;
@@ -650,11 +654,11 @@ function hangSpots(scene, world, props) {
   for (const p of hanging) {
     let best = trees[0], bd = Infinity;
     for (const tr of trees) { const d = Math.hypot(tr.position.x - (p.x || 0), tr.position.z - (p.z || 0)); if (d < bd) { bd = d; best = tr; } }
-    if (bd > 4.5 && (p.states || []).length) { best = smallTree(p.x || 0, (p.z || -1.5) - 0.5); }   // to be picked: within reach
+    if (bd > 4.5) { best = smallTree(p.x || 0, (p.z || -1.5) - 0.5); }   // always ensure a real tree stands behind any hanging prop
     const box = new THREE.Box3().setFromObject(best), top = box.max.y, bottom = box.min.y;
     const n = counts.get(best) || 0; counts.set(best, n + 1);
-    const cx = (box.min.x + box.max.x) / 2, cz = Math.max(box.min.z, box.max.z - 0.3);
-    out.set(p.id, [cx + (n % 3 - 1) * 0.35, bottom + (top - bottom) * 0.55 - Math.floor(n / 3) * 0.25, cz]);
+    const cx = (box.min.x + box.max.x) / 2, cz = lerp(box.min.z, box.max.z, 0.68);
+    out.set(p.id, [cx + (n % 3 - 1) * 0.35, bottom + (top - bottom) * 0.56 - Math.floor(n / 3) * 0.25, cz]);
   }
   return out;
 }
@@ -705,7 +709,13 @@ export function updateStory(story, t) {
     }
     let x = p.x, y = 0, z = p.z, s = 1;
     if (p.how === "pop") s = backOut(dt / 0.45);
-    else if (p.how === "drop") y = 6 * (1 - bounceOut(dt / 0.9));
+    else if (p.how === "drop") {
+      y = 6 * (1 - bounceOut(dt / 0.9));
+      if (ROLLS.has(p.name) && dt > 0.9) {   // a round thing rolls on a little after its bounces, and stops
+        const u = Math.min(1.4, dt - 0.9), roll = (1 - Math.pow(1 - u / 1.4, 2)) * 0.9 * (p.side || 1);
+        x += roll; g.rotation.z = -roll / Math.max(0.12, (b.size || 0.4) * 0.5);
+      }
+    }
     else if (p.how === "drive") { const u = ease(dt / 1.7); x = p.x + p.side * 13 * (1 - u); g.rotation.y = p.side < 0 ? 0 : Math.PI;   // in from its own side, facing the way it goes
       (b.wheels || []).forEach(w => { w.rotation.y = 0; w.rotation[w.geometry.type === "TorusGeometry" ? "z" : "y"] = -(13 * (1 - u)) / 0.3 * p.side; }); }
     else if (p.how === "float") { s = backOut(dt / 0.6); y = 0.6 + Math.sin(t * 1.6) * 0.15; if (p.name === "ghost") { x = p.x + Math.sin(t * 0.7) * 0.4; y = 0.3 + Math.sin(t * 1.3) * 0.2; } }
@@ -715,11 +725,11 @@ export function updateStory(story, t) {
     if (p.how === "hang" && p.hangAt) { [x, y, z] = p.hangAt; g.rotation.z = Math.sin(t * 1.3 + p.hangAt[0]) * 0.06; }
     if (p.how === "hand") {   // held: in the hand of who holds it, wherever they walk
       const c = story.cast[p.who], arm = c && c.arms && c.arms[1];
-      if (arm) { const v = arm.localToWorld(new THREE.Vector3(0, arm.userData.handY || -0.6, 0.12)); x = v.x; y = v.y - (b.size || 0.5) * 0.35 * (p.scale || 1); z = v.z; }
+      if (arm) { const v = handPoint(arm); x = v.x; y = v.y - (b.size || 0.5) * 0.35 * (p.scale || 1); z = v.z; }
     }
     if (p.states && p.states.length) {
       const hand = who => { const c = story.cast[who], arm = c && c.arms && c.arms[1];
-        if (!arm) return null; const v = arm.localToWorld(new THREE.Vector3(0, arm.userData.handY || -0.6, 0.12)); return [v.x, v.y - (b.size || 0.5) * 0.3 * (p.scale || 1), v.z]; };
+        if (!arm) return null; const v = handPoint(arm); return [v.x, v.y - (b.size || 0.5) * 0.3 * (p.scale || 1), v.z]; };
       const at = q => !q ? [x, y, z] : q.how === "hand" ? (hand(q.who) || [x, y, z]) : [q.x, q.y || 0, q.z];
       let i = -1; p.states.forEach((q, k) => { if (t >= q.t) i = k; });
       if (i >= 0) {

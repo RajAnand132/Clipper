@@ -191,4 +191,25 @@ for fid in ("horror", "kids_3d"):
         again = production.render_scene(res["scenes"][0], 1, ep_dir, s, formats.resolve(s), "en", seed_key="x")
     check(f"{fid}: an unchanged scene is not rendered again", again and again["cached"])
 
+# ---------------------------------------------------------------- reusing what was made (an episode approved again)
+sc0 = res["scenes"][0]
+fmt0 = formats.resolve(s)
+check("a scene's content does not depend on the engine's version (so an engine update alone does not remake it)",
+      "runtime" not in json.dumps({"x": production._content_hash(sc0, fmt0, "16:9")}) and production._content_hash(sc0, fmt0, "16:9")
+      == production._content_hash(json.loads(json.dumps(sc0)), fmt0, "16:9"))
+m_c = json.loads((ep_dir / "scene_01.json").read_text())
+m_c["hash"] = "an-older-engine"   # as if the 3D engine changed since the scene was made
+(ep_dir / "scene_01.json").write_text(json.dumps(m_c))
+with patch.object(tts, "synthesize_lines", side_effect=AssertionError("should be reused")):
+    kept = production.render_scene(sc0, 1, ep_dir, s, fmt0, "en", seed_key="x", keep_finished="unchanged")
+check("approved again with the scene unchanged: its finished video is reused, even after an engine update", kept and kept["cached"])
+edited = json.loads(json.dumps(sc0)); edited["lines"][0]["text"] = edited["lines"][0]["text"] + " (changed)"
+check("an edited scene is not taken for the old one (its content differs)",
+      production._content_hash(edited, fmt0, "16:9") != production._content_hash(sc0, fmt0, "16:9"))
+acted = json.loads(json.dumps(sc0)); acted["lines"][0]["do"] = [{"who": "Narrator", "act": "wave"}]
+check("only the acting changed: the voices are the same (they are reused, not made again)",
+      production._voice_hash(acted) == production._voice_hash(sc0) and production._content_hash(acted, fmt0, "16:9") != production._content_hash(sc0, fmt0, "16:9"))
+vm = json.loads((ep_dir / "scene_01.voice.json").read_text()) if (ep_dir / "scene_01.voice.json").is_file() else {}
+check("a scene's voices are kept with what they are (who says what, with which voice)", not vm or vm.get("voice") == production._voice_hash(sc0))
+
 print("ALL PASS")

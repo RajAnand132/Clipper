@@ -3445,6 +3445,31 @@ def _stream_scene_preview(sid: str, ep_num: int, idx: int):
                         headers={"Accept-Ranges": "bytes", "Cache-Control": "no-cache"})
 
 
+@app.get("/api/series/{sid}/episodes/{ep_num}/script")
+def _series_episode_saved_script(sid: str, ep_num: int):
+    """The script an episode was (or is being) made from: saved when production starts, so a stopped or failed
+    episode's script can be opened again in Script Review without asking the AI again."""
+    p = config.DATA_DIR / "series" / sid / "episodes" / f"ep_{ep_num:03d}" / "script.json"
+    if not p.is_file():
+        raise HTTPException(404, "No saved script for this episode")
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except ValueError:
+        raise HTTPException(500, "The saved script could not be read")
+
+
+@app.get("/api/series/{sid}/episodes/{ep_num}/onscreen")
+def _series_episode_onscreen(sid: str, ep_num: int):
+    """What's on screen: for each scene of a made episode, what the script mentioned, shown or not, and why."""
+    p = config.DATA_DIR / "series" / sid / "episodes" / f"ep_{ep_num:03d}" / "onscreen.json"
+    if not p.is_file():
+        return {"scenes": [], "missing": True}   # made before this check existed: make the episode again to see it
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except ValueError:
+        return {"scenes": [], "missing": True}
+
+
 @app.patch("/api/series/{sid}/episodes/{ep_num}")
 def _patch_series_episode(sid: str, ep_num: int, body: dict = Body(...)):
     res = memory.update_episode(sid, ep_num, body)

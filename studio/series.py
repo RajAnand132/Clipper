@@ -38,6 +38,11 @@ def get_production_status(series_id: str, ep_num: int) -> dict:
         return {**saved, "status": "interrupted", "now": time.time(),
                 "can_resume": (_ep_dir(series_id, ep_num) / "script.json").is_file(),
                 "message": "Stopped when PeakCut was closed. Resume to carry on: finished scenes are kept."}
+    if (_ep_dir(series_id, ep_num) / "script.json").is_file():
+        # its script was saved but it stopped before it really began (an error, or PeakCut closed at once): it is
+        # not lost; it can be resumed, or its script opened again
+        return {"status": "interrupted", "progress": 0, "percent": 0, "ep_num": ep_num, "now": time.time(), "can_resume": True,
+                "message": "Stopped before it got going. Its script is saved: resume it, or open the script to change it."}
     return {"status": "not_found", "progress": 0}
 
 
@@ -128,7 +133,43 @@ def _run_episode_pipeline(series_id: str, ep_num: int, script: dict, keep_finish
     #    series' style, a voice in its language that differs from the voices already taken)
     fmt = formats.resolve(series)
     lang = (series.get("default_language") or "en").lower()
-    from studio import tts
+    from studio import anim3d, storyteller, tts
+    from studio.anim3d import director as _dir
+    narrator_aliases = {"", "narrator", "कथावाचक", "sutradhar", "सूत्रधार"}
+    def _known_char(n: str) -> bool:
+        nl = n.strip().lower()
+        if nl in narrator_aliases or nl in existing_char_names:
+            return True
+        return any(_dir._same_name(n, ex) for ex in existing_char_names)
+
+    # Ensure manually added or AI-appended scenes have structured lines[] and acting before rendering
+    if anim3d.enabled_for(fmt):
+        for sc in scenes:
+            if not sc.get("lines") and sc.get("dialogue"):   # plain dialogue text: one line per speaker
+                sc["lines"] = [{"speaker": who, "text": text} for who, text in production._split_dialogue(
+                    sc["dialogue"], sc.get("speaker", "Narrator"), production._char_index(series))]
+            for ln in sc.get("lines") or []:
+                sp = (ln.get("speaker") or "").strip()
+                if sp.lower() in narrator_aliases:
+                    ln["speaker"] = "Narrator"
+                else:
+                    match = next((c["name"] for c in series.get("characters", []) if _dir._same_name(sp, c.get("name", ""))), None)
+                    if match:
+                        ln["speaker"] = match
+            # only a scene with no acting at all gets it written now: acting already there (maybe edited by you,
+            # with items removed) is kept as it is, and no AI call is spent on it again
+            st = sc.get("setup") if isinstance(sc.get("setup"), dict) else {}
+            has_acting = bool(st.get("things") or st.get("start")) or any(
+                ln.get("do") or ln.get("camera") or ln.get("react") for ln in sc.get("lines") or [] if isinstance(ln, dict))
+            if sc.get("_acting") != "done" and not has_acting and sc.get("lines"):
+                try:
+                    res = storyteller.write_acting(series_id, sc)
+                    if isinstance(res, dict) and not res.get("error"):   # (a failed try leaves the scene as it was)
+                        sc.update(res)
+                        sc["_acting"] = "done"
+                except Exception as ae:  # noqa: BLE001
+                    log.warning("Acting prep skipped for scene %s: %s", sc.get("scene_num"), ae)
+
     taken = {c.get("voice_id") for c in series.get("characters", [])}
     for sc in scenes:
         names = ([sc.get("speaker", "")] + [ln.get("speaker", "") for ln in sc.get("lines", []) or []]
@@ -136,7 +177,7 @@ def _run_episode_pipeline(series_id: str, ep_num: int, script: dict, keep_finish
         voice_hint = {ln.get("speaker", "").strip().lower(): ln.get("voice_id") for ln in sc.get("lines", []) or []}
         for name in names:
             name = (name or "").strip()
-            if not name or name.lower() in ("narrator", "") or name.lower() in existing_char_names:
+            if not name or _known_char(name):
                 continue
             used = [{"voice_id": c.get("voice_id"), "voice_rate": c.get("voice_rate", "+0%"),
                      "voice_pitch": c.get("voice_pitch", "+0Hz")} for c in (memory.get_series(series_id) or series).get("characters", [])]
@@ -240,6 +281,11 @@ def start_episode_production(series_id: str, ep_num: int, script: dict, keep_fin
     key = f"{series_id}:{ep_num}"
     if _active_tasks.get(key, {}).get("status") == "rendering":
         return {"ok": True, "message": f"Episode {ep_num} is already being made"}
+    # an episode approved again (its saved script opened, maybe changed): every scene whose content is the same as
+    # before keeps what was made for it (video, voices, animation); only the changed scenes are made again
+    ep_done = (memory.get_episode(series_id, ep_num) or {}).get("status") == "completed"
+    if not keep_finished and not ep_done and (_ep_dir(series_id, ep_num) / "script.json").is_file():
+        keep_finished = "unchanged"
     # kept so a production stopped by a restart can be resumed without the script editor
     try:
         d = _ep_dir(series_id, ep_num)
@@ -252,7 +298,17 @@ def start_episode_production(series_id: str, ep_num: int, script: dict, keep_fin
 
     def run():   # the AI calls it makes (designs for new characters) are counted for this user
         with ctx.as_user(uid):
-            _run_episode_pipeline(series_id, ep_num, script, keep_finished)
+            try:
+                _run_episode_pipeline(series_id, ep_num, script, keep_finished)
+            except Exception as e:  # noqa: BLE001  never left "being made" forever: it says so, and can be resumed
+                log.exception("episode %s of %s stopped by an error", ep_num, series_id)
+                was = _active_tasks.get(key) or {}
+                _active_tasks[key] = {**{k: was[k] for k in ("scenes", "finish", "scene_count", "scenes_done", "started_at", "percent") if k in was},
+                                      "status": "failed", "ep_num": ep_num, "title": script.get("title", ""),
+                                      "message": f"Stopped by an error: {e}",
+                                      "error": f"Stopped by an error ({type(e).__name__}: {e}). The script is saved: press Resume to "
+                                               "carry on (finished scenes are kept), or open the script to change it.",
+                                      "can_resume": (_ep_dir(series_id, ep_num) / "script.json").is_file()}
     t = threading.Thread(target=run, daemon=True)
     t.start()
     return {"ok": True, "message": f"Episode {ep_num} production started"}

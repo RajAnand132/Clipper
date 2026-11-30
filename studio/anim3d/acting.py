@@ -50,14 +50,15 @@ ACTS = {
     "board": "gets into a boat (target: boat)", "row": "rows the boat, which then moves",
     "enter_through": "walks in through a door or gate (target: the door)",
     "exit_through": "walks out through a door or gate (target: the door)",
+    "travel": "everyone sets off together down a road to a far place (target: the place: mountain, temple, castle, village, city, forest)",
 }
 # actions with a thing: the Director (director._with_things) gives the thing its moves and the character its pose
 WITH_THINGS = {"pick", "hold", "put", "give", "eat", "peel", "throw", "open", "push", "sit", "sleep", "clap", "fall",
-               "hide", "climb", "run", "board", "row", "enter_through", "exit_through"}
+               "hide", "climb", "run", "board", "row", "enter_through", "exit_through", "travel"}
 LONG_OK = {"think", "look_around", "point", "nod", "shrug", "wave"}   # may go on while talking (at most 3.5 s)
 SHORT = {"jump": 1.25, "bounce": 0.9, "dance": 2.4, "wave": 1.4, "nod": 1.0, "shrug": 1.0}
 TARGETED = {"walk_to", "come_closer", "hug", "touch", "point", "look_at", "pick", "hold", "put", "give", "eat", "peel",
-            "throw", "open", "push", "sit", "climb", "run", "board", "enter_through", "exit_through"}   # the actions that are towards someone
+            "throw", "open", "push", "sit", "climb", "run", "board", "enter_through", "exit_through", "travel"}   # the actions that are towards someone
 MOVES = {"walk_in", "walk_to", "come_closer", "hug", "touch", "step_back", "pace", "walk_out"}
 GESTURES = {"wave", "point", "nod", "shrug", "think", "look_around", "jump", "bounce", "dance"}
 FACES = ["happy", "excited", "sad", "angry", "surprised", "scared", "calm"]
@@ -89,6 +90,8 @@ ALIAS = {
     "lie_down": "sleep", "claps": "clap", "falls": "fall", "trip": "fall", "hides": "hide", "crouch": "hide",
     "climbs": "climb", "runs": "run", "run_to": "run", "runs_to": "run", "get_in": "board", "gets_in": "board",
     "rows": "row", "paddle": "row", "sail": "row", "enter_door": "enter_through", "exit_door": "exit_through",
+    "set_off": "travel", "sets_off": "travel", "journey": "travel", "head_to": "travel", "heads_to": "travel",
+    "walk_together": "travel", "go_on_a_journey": "travel", "travels": "travel",
 }
 # asked for, and coming in a later stage: noted, not acted yet
 LATER = {"close", "pour", "cry", "laugh", "fly", "swim", "drive", "fight", "kick", "dig", "write", "read", "cook"}

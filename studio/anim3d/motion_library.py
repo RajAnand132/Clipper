@@ -10,15 +10,14 @@ the key poses the 3D engine already plays (studio/anim3d/motions.py, web/studio3
 
   1. the skeleton is posed frame by frame (every bone's turn and place from the recording, parent by parent);
   2. for each frame, where each part points is measured in the body's own directions at that moment (forward, left,
-     up; taken from the hips, so a recording where the person turns around still reads right): each arm from the
-     shoulder to the hand and each leg from the hip to the foot (our arms and legs are one straight piece, so they
-     point where the real hand and foot are), the spine (hips to neck), the head's forward direction, and how high the
+     up; taken from the hips, so a recording where the person turns around still reads right): each upper arm from
+     the shoulder to the elbow and each thigh from the hip to the knee, how much the elbows and knees bend, the spine (hips to neck), the head's forward direction, and how high the
      hips are above the floor;
   3. those directions become our joint angles (arm raised forward and out to the side, leg forward, body lean, turn
      and tilt, head nod and turn, a hop or crouch); body lean is softened, since our characters have big heads on
      short bodies;
   4. a long recording keeps its liveliest stretch of at most 6 seconds (the one where the most moves).
-Elbows, knees and fingers are left out: our characters do not have them yet.
+Fingers and wrists are left out (our characters have neither); elbows and knees are kept (roadmap Step 2).
 
 build() writes <data>/assets/motions/library.json (fetch_assets runs it after downloading); the Motion Vault looks
 there before asking the AI. Which recording means which action, with its English and Hindi words, is in CLIPS
@@ -49,10 +48,14 @@ FILES = [
 # the libraries name the same bones differently (Quaternius 1, Quaternius 2, CMU)
 BONES = {
     "hips": ("DEF-hips", "pelvis", "Hips"), "neck": ("DEF-neck", "neck_01", "Neck"), "head": ("DEF-head", "Head"),
-    "arm_l": ("DEF-upper_arm.L", "upperarm_l", "LeftArm"), "hand_l": ("DEF-hand.L", "hand_l", "LeftHand"),
-    "arm_r": ("DEF-upper_arm.R", "upperarm_r", "RightArm"), "hand_r": ("DEF-hand.R", "hand_r", "RightHand"),
-    "leg_l": ("DEF-thigh.L", "thigh_l", "LeftUpLeg"), "foot_l": ("DEF-foot.L", "foot_l", "LeftFoot"),
-    "leg_r": ("DEF-thigh.R", "thigh_r", "RightUpLeg"), "foot_r": ("DEF-foot.R", "foot_r", "RightFoot"),
+    "arm_l": ("DEF-upper_arm.L", "upperarm_l", "LeftArm"), "elbow_l": ("DEF-forearm.L", "lowerarm_l", "LeftForeArm"),
+    "hand_l": ("DEF-hand.L", "hand_l", "LeftHand"),
+    "arm_r": ("DEF-upper_arm.R", "upperarm_r", "RightArm"), "elbow_r": ("DEF-forearm.R", "lowerarm_r", "RightForeArm"),
+    "hand_r": ("DEF-hand.R", "hand_r", "RightHand"),
+    "leg_l": ("DEF-thigh.L", "thigh_l", "LeftUpLeg"), "knee_l": ("DEF-shin.L", "calf_l", "LeftLeg"),
+    "foot_l": ("DEF-foot.L", "foot_l", "LeftFoot"),
+    "leg_r": ("DEF-thigh.R", "thigh_r", "RightUpLeg"), "knee_r": ("DEF-shin.R", "calf_r", "RightLeg"),
+    "foot_r": ("DEF-foot.R", "foot_r", "RightFoot"),
 }
 KEYS_PER_SECOND = 8
 MAX_SECONDS = 6.0
@@ -400,11 +403,18 @@ def _measure(sk, b: dict, w: dict, ctx: dict) -> dict:
         out = math.atan2(float(v @ left) * side, math.hypot(float(v @ fwd), float(v @ UP)))
         return raise_, out
 
-    key["arm_l_raise"], key["arm_l_out"] = arm(1, "arm_l", "hand_l")
-    key["arm_r_raise"], key["arm_r_out"] = arm(-1, "arm_r", "hand_r")
+    # the upper arm points at the elbow, the thigh at the knee; the elbow and the knee bend by the angle between
+    # the two parts of the real limb (our characters' limbs have the same two parts: runtime.js limb)
+    def bent(a, j, c):
+        u, v = toward(a, j), toward(j, c)
+        return math.acos(max(-1.0, min(1.0, float(u @ v))))
+    key["arm_l_raise"], key["arm_l_out"] = arm(1, "arm_l", "elbow_l")
+    key["arm_r_raise"], key["arm_r_out"] = arm(-1, "arm_r", "elbow_r")
+    key["elbow_l"], key["elbow_r"] = bent("arm_l", "elbow_l", "hand_l"), bent("arm_r", "elbow_r", "hand_r")
     for side in ("l", "r"):
-        v = toward(f"leg_{side}", f"foot_{side}")
+        v = toward(f"leg_{side}", f"knee_{side}")
         key[f"leg_{side}"] = math.atan2(float(v @ fwd), float(-(v @ UP)))
+        key[f"knee_{side}"] = bent(f"leg_{side}", f"knee_{side}", f"foot_{side}")
     sp = toward("hips", "neck")
     lean_real = math.atan2(float(sp @ fwd), float(sp @ UP))
     key["lean"] = lean_real * BODY_BEND

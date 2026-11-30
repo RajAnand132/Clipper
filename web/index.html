@@ -18678,7 +18678,7 @@
           const totalAllVideos = S.jobs.length + serCount;
           return w ? `<span class="working" title="${tip}"><i></i>${w} working</span>` : totalAllVideos ? `<span class="count">${totalAllVideos}</span>` : "";
         })()) +
-        nav("series", navIc("sparkle", "series"), "AI Series Studio", (() => {
+        nav("series", navIc("sparkle", "series"), "Series Studio", (() => {
           if (S.serProdStatus && S.serProdStatus.status === "rendering") {
             const st = S.serProdStatus;
             return `<span class="working" title="${esc(`Episode ${st.ep_num || ""}: ${st.message || "being made"}`)}"><i></i>${Math.round(st.percent ?? st.progress ?? 0)}%</span>`;
@@ -18704,7 +18704,7 @@
       <button class="icon-btn bell" data-act="bell" title="Notifications" aria-label="Notifications${S.status.unread ? `, ${S.status.unread} new` : ""}" aria-haspopup="dialog">${ic("bell")}${S.status.unread ? `<span class="dotn">${S.status.unread > 9 ? "9+" : S.status.unread}</span>` : ""}</button></div>` : ""));
       const c = creator();
       const recording = S.creators.filter(x => x.live_job).length;
-      let title = { overview: "Home", library: "All videos", series: "AI Series Studio", settings: "Settings", styles: "Styles", usage: "AI", discover: "Streamers", campaigns: "Campaigns", schedule: "Schedule", updates: "What's new" }[S.view] || "", sub = "", act = "";
+      let title = { overview: "Home", library: "All videos", series: "Series Studio", settings: "Settings", styles: "Styles", usage: "AI", discover: "Streamers", campaigns: "Campaigns", schedule: "Schedule", updates: "What's new" }[S.view] || "", sub = "", act = "";
       if (S.view === "series") sub = "Autonomous 3D episodic animation, character continuity and storytelling.";
       if (S.view === "usage") sub = "Your AI service and key, and what the AI has been used for.";
       if (S.view === "campaigns") sub = "Brands pay you per view.";
@@ -19390,7 +19390,7 @@
       catch (err) { toast(err.message, "bad"); } finally { b.disabled = false; $(".pv", p).textContent = "Add to a creator"; }
     });
 
-    const ROUTES = { overview: "", library: "videos", settings: "settings", usage: "ai", styles: "styles", discover: "live", campaigns: "campaigns", schedule: "schedule", updates: "updates" };
+    const ROUTES = { overview: "", library: "videos", series: "series", settings: "settings", usage: "ai", styles: "styles", discover: "live", campaigns: "campaigns", schedule: "schedule", updates: "updates" };
     function pathFor(v, tab) {
       if (v.startsWith("c:")) return `/app/creators/${encodeURIComponent(v.slice(2))}${tab && tab !== "clips" ? "/" + tab : ""}`;
       if (v === "settings") return "/app/settings" + (tab ? "/" + tab : "");
@@ -22320,9 +22320,9 @@
           <div class="pp-bar sm"><i style="width:${Math.round((step.frac || 0) * 100)}%"></i></div>
         </div>` : ""}
         ${st.status === "interrupted" ? `<div class="pp-now" style="border-color:var(--line-2)"><div class="pp-now-top"><span>${esc(st.message || "Stopped part-way")}</span></div>
-          ${st.can_resume ? `<div><button type="button" class="btn sm primary" data-act="ser-prod-resume" data-sid="${esc(sid)}" data-ep="${st.ep_num}">${ic("play")} Resume production</button></div>` : ""}</div>` : ""}
+          ${st.can_resume ? `<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn sm primary" data-act="ser-prod-resume" data-sid="${esc(sid)}" data-ep="${st.ep_num}">${ic("play")} Resume production</button><button type="button" class="btn sm ghost" data-act="ser-prod-script" data-sid="${esc(sid)}" data-ep="${st.ep_num}" title="Open the script this episode is made from in Script Review (no AI calls)">📝 Open the saved script</button></div>` : ""}</div>` : ""}
         ${st.status === "failed" ? `<div class="pp-now" style="border-color:var(--bad)"><div class="pp-now-top"><span style="color:var(--bad)">${esc(st.error || st.message || "Production failed")}</span></div>
-          ${st.can_resume ? `<div><button type="button" class="btn sm primary" data-act="ser-prod-resume" data-sid="${esc(sid)}" data-ep="${st.ep_num}">${ic("play")} Resume production</button></div>` : ""}</div>` : ""}
+          ${st.can_resume ? `<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn sm primary" data-act="ser-prod-resume" data-sid="${esc(sid)}" data-ep="${st.ep_num}">${ic("play")} Resume production</button><button type="button" class="btn sm ghost" data-act="ser-prod-script" data-sid="${esc(sid)}" data-ep="${st.ep_num}" title="Open the script this episode is made from in Script Review (no AI calls)">📝 Open the saved script</button></div>` : ""}</div>` : ""}
         ${scenes.length ? `<div class="pp-list">${sceneRows}${finRows}</div>` : ""}`;
     }
     function serProdPanelHtml(st, sid) {
@@ -22961,6 +22961,22 @@
       }).join("")}</div>`;
     }
 
+    // What's on screen (plan 14 Stage 7, roadmap Step 3): for each scene of a made episode, what the script mentioned,
+    // shown or not, and why (studio/anim3d/onscreen.py; saved while the episode is made)
+    const SER_OS_ICON = { place: "📍", character: "🧍", thing: "📦", action: "🎬", movement: "🕺", time: "🌙", journey: "🛤️", effect: "✨" };
+    function serOnscreenHtml(r) {
+      if (r === "loading") return `<div class="card" style="padding:14px;background:var(--muted);margin-top:8px"><p class="sub">Loading what's on screen…</p></div>`;
+      if (r.missing || !(r.scenes || []).length) return `<div class="card" style="padding:14px;background:var(--muted);margin-top:8px"><p class="sub">This episode was made before the "What's on screen" check existed. Make it again (or make a new episode) to see it.</p></div>`;
+      const nShown = r.scenes.reduce((n, sc) => n + sc.shown.length, 0), nNot = r.scenes.reduce((n, sc) => n + sc.not_shown.length, 0);
+      return `<div class="card" style="padding:14px 16px;background:var(--muted);margin-top:8px;border-radius:12px;border:1px solid var(--line)">
+        <div style="font-size:13px;font-weight:700;margin-bottom:8px">🔎 What's on screen <span style="font-weight:500;color:var(--dim)">· ${nShown} shown · ${nNot} not shown</span></div>
+        ${r.scenes.map(sc => `<details ${sc.not_shown.length ? "open" : ""} style="margin-bottom:8px"><summary style="cursor:pointer;font-size:12.5px;font-weight:600">Scene ${sc.scene} · ${esc(sc.place.name || sc.place.kit)}${sc.not_shown.length ? ` <span style="color:var(--bad)">· ${sc.not_shown.length} not shown</span>` : " ✓"}</summary>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">${sc.shown.map(x => `<span class="pill sm" style="background:#fff;border:1px solid var(--line);font-weight:500">${SER_OS_ICON[x.kind] || "•"} ${esc(x.what)}</span>`).join("")}</div>
+          ${sc.not_shown.length ? `<div style="display:flex;flex-direction:column;gap:3px;margin-top:4px">${sc.not_shown.map(x => `<div style="font-size:12px"><b style="color:var(--bad)">✗ ${esc(x.what)}</b> <span style="color:var(--dim)">— ${esc(x.why)}</span></div>`).join("")}</div>` : ""}
+        </details>`).join("")}
+      </div>`;
+    }
+
     // The script's acting for a scene (plan 14, Stage 3): what is in the place, where everyone starts, and on each
     // line who does what, the camera's shot and who reacts, in plain words. × removes one item before production.
     const SER_ACT_WORDS = {
@@ -23592,7 +23608,16 @@
         const sc = S.draftScript;
         const task = prodHere;
 
-        if (task && ["rendering", "interrupted", "failed"].includes(task.status) && task.scenes) {
+        if (task && ["interrupted", "failed"].includes(task.status) && !task.scenes && !sc && task.can_resume) {
+          // stopped before any scene began: nothing to follow yet, but the script is saved
+          bodyHtml = `<div class="card" style="padding:24px;background:var(--muted);border-radius:16px">
+            <b style="font-size:15px">Episode ${task.ep_num} ${task.status === "failed" ? "stopped by an error" : "stopped before it got going"}</b>
+            <p class="sub" style="margin:6px 0 14px">${esc(task.error || task.message || "")} Its script is saved: make it as it is, or open the script to change it first (no AI calls either way).</p>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button type="button" class="btn sm primary" data-act="ser-prod-resume" data-sid="${esc(s.id)}" data-ep="${task.ep_num}">${ic("play")} Resume production</button>
+              <button type="button" class="btn sm" data-act="ser-prod-script" data-sid="${esc(s.id)}" data-ep="${task.ep_num}">📝 Open the saved script</button>
+            </div></div>`;
+        } else if (task && ["rendering", "interrupted", "failed"].includes(task.status) && task.scenes) {
           bodyHtml = serProdPanelHtml(task, s.id);
         } else if (task && task.status === "rendering") {
           bodyHtml = serProdPanelHtml(task, s.id);
@@ -23693,7 +23718,7 @@
           <div>
             <h4 style="font-size:15px;font-weight:700">🎬 Episodic Scene Breakdown (${sc.scenes.length} Scenes)</h4>
             ${sc.fallback ? `<div style="font-size:12.5px;color:var(--bad);background:var(--bad-soft);border-radius:8px;padding:8px 12px;margin:4px 0">⚠️ <b>The AI could not write this script</b> (${esc(sc.fallback_reason || "no answer")}), so this is the built-in example story, without acting. Press <b>Regenerate script</b> to ask the AI again.</div>` : ""}
-            ${(sc.cast_check?.missing || []).length ? `<div style="font-size:12px;color:var(--bad);background:var(--bad-soft);border-radius:8px;padding:6px 10px;margin:4px 0">⚠️ No lines for: <b>${sc.cast_check.missing.map(esc).join(", ")}</b>. Press Regenerate script, or add their lines in a scene.</div>` : (sc.cast?.length ? `<div style="font-size:12px;color:var(--good);margin:4px 0">✓ Cast: ${sc.cast.map(esc).join(", ")}</div>` : "")}
+            ${(sc.cast_check?.missing || []).length ? `<div style="font-size:12px;color:var(--bad);background:var(--bad-soft);border-radius:8px;padding:6px 10px;margin:4px 0;display:flex;align-items:center;flex-wrap:wrap;gap:8px"><span>⚠️ No lines for: <b>${sc.cast_check.missing.map(esc).join(", ")}</b>. Press Re-write Script, or add a scene for them:</span><button type="button" class="btn sm primary" data-act="ser-ai-add-missing" data-who="${esc(sc.cast_check.missing.join(", "))}" style="padding:3px 10px;font-size:11.5px">${ic("sparkle")} Add Scene for ${esc(sc.cast_check.missing.join(", "))}</button></div>` : (sc.cast?.length ? `<div style="font-size:12px;color:var(--good);margin:4px 0">✓ Cast: ${sc.cast.map(esc).join(", ")}</div>` : "")}
             <p class="sub" id="ser_est_dur_hdr" style="font-size:12px;margin:0">${serLengthText(sc)}</p>
           </div>
           <div class="row" style="gap:8px">
@@ -23903,6 +23928,7 @@
                     return `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--panel, #fff);border:1px solid var(--line-2);border-radius:10px;padding:10px 12px;margin:4px 0 8px">
                       <span style="font-size:12.5px">Stopped part-way${total ? `: <b>${doneN} of ${total}</b> scenes finished` : ''}. Resume carries on from there; finished scenes are kept.</span>
                       <button type="button" class="btn sm primary" data-act="ser-prod-resume" data-sid="${esc(s.id)}" data-ep="${e.episode_num}" style="display:flex;align-items:center;gap:5px">${ic("play")} Resume production</button>
+                      <button type="button" class="btn sm ghost" data-act="ser-prod-script" data-sid="${esc(s.id)}" data-ep="${e.episode_num}" title="Open the script this episode is made from in Script Review (no AI calls)">📝 Open the saved script</button>
                     </div>`;
                   })()}
 
@@ -23934,6 +23960,7 @@
                     <button type="button" class="btn sm" data-act="ser-toggle-ep-narrative" data-ep="${e.episode_num}" style="display:flex;align-items:center;gap:5px">
                       🎧 ${S.narrativeEp === e.episode_num ? '▲ Close Narrative' : 'Director\'s Narrative'}
                     </button>
+                    <button type="button" class="btn sm ghost" data-act="ser-onscreen" data-ep="${e.episode_num}" style="font-size:12px" title="For each scene: what the script mentioned, shown or not, and why">🔎 What's on screen</button>
                     <button type="button" class="btn sm ghost" data-act="ser-toggle-inline" data-ep="${e.episode_num}" style="font-size:12px">
                       ${isInline ? '▲ Hide Frame' : '▼ Play In-Frame'}
                     </button>
@@ -23980,6 +24007,7 @@
                 </div>
               ` : ''}
 
+              ${(S.onscreen || {})[e.episode_num] ? serOnscreenHtml(S.onscreen[e.episode_num]) : ""}
               <!-- Inline Video Player (Plays Right in Frame without Opening Popups) -->
               ${isInline && e.video_file ? `
                 <div style="margin-top:6px;border-radius:12px;overflow:hidden;background:#000;border:1px solid var(--line);box-shadow:0 8px 30px rgba(0,0,0,0.3)">
@@ -24040,7 +24068,7 @@
       </div>
 
       ${prodHere && prodHere.status === "rendering" && S.serTab !== "script" ? serProdMiniHtml(prodHere) : ""}
-      ${prodHere && prodHere.status === "interrupted" && S.serTab !== "script" ? `<div class="pp-mini" id="ser_prod_mini"><b>Episode ${prodHere.ep_num} stopped part-way</b><small>${esc(prodHere.message || "")}</small><button type="button" class="btn sm" data-act="ser-tab" data-t="script">Open</button></div>` : ""}
+      ${prodHere && prodHere.status === "interrupted" && S.serTab !== "script" ? `<div class="pp-mini" id="ser_prod_mini"><b>Episode ${prodHere.ep_num} stopped part-way</b><small>${esc(prodHere.message || "")}</small>${prodHere.can_resume ? `<button type="button" class="btn sm primary" data-act="ser-prod-resume" data-sid="${esc(s.id)}" data-ep="${prodHere.ep_num}">${ic("play")} Resume production</button><button type="button" class="btn sm" data-act="ser-prod-script" data-sid="${esc(s.id)}" data-ep="${prodHere.ep_num}" title="Open the script this episode is made from in Script Review (no AI calls)">📝 Open the saved script</button>` : `<button type="button" class="btn sm" data-act="ser-tab" data-t="script">Open</button>`}</div>` : ""}
       <!-- Tab Body -->
       <div>${bodyHtml}</div>
     </div>
@@ -24820,6 +24848,17 @@
           const box = $("#ser_prod_preview"); if (box) box.innerHTML = "";
           return;
         }
+        if (a === "ser-prod-script") {   // a stopped or failed episode's script, back in Script Review (no AI calls)
+          try {
+            const sc = await api(`/api/series/${encodeURIComponent(d.sid)}/episodes/${encodeURIComponent(d.ep)}/script`);
+            (sc.scenes || []).forEach(sn => { sn._acting = "done"; });   // its acting is kept as it is
+            S.draftScript = sc; S.serTab = "script";
+            if (S.serProdStatus && S.serProdStatus.status !== "rendering") S.serProdStatus = null;   // the editor, not the old panel
+            toast("The saved script is open: change it if you like, then approve it again or press Resume", "ok");
+            window.scrollTo({ top: 0, behavior: "smooth" });
+            return drawSeriesStudio();
+          } catch (e) { return toast(e.message || "Could not open the saved script", "bad"); }
+        }
         if (a === "ser-prod-resume") {
           const done = busy(b, "Resuming…");
           try {
@@ -25205,6 +25244,14 @@
           catch (e) { return toast(e.message || "Could not delete it", "bad"); }
           S.moves = null; return drawSeriesStudio();
         }
+        if (a === "ser-onscreen") {   // open (or close) an episode's "What's on screen"
+          S.onscreen = S.onscreen || {};
+          if (S.onscreen[d.ep]) { delete S.onscreen[d.ep]; return drawSeriesStudio(); }
+          S.onscreen[d.ep] = "loading"; drawSeriesStudio();
+          try { S.onscreen[d.ep] = await api(`/api/series/${encodeURIComponent(S.activeSeriesId)}/episodes/${d.ep}/onscreen`); }
+          catch (e) { delete S.onscreen[d.ep]; toast(e.message || "Could not load what's on screen", "bad"); }
+          return drawSeriesStudio();
+        }
         if (a === "ser-loc-delete") {
           const name = d.name || "this place";
           const ok = await ask(`Delete "${name.length > 60 ? name.slice(0, 60) + "…" : name}"?`,
@@ -25522,6 +25569,37 @@
               res.scene_num = n;
               S.draftScript.scenes.push(res);
               toast(`✨ AI generated Scene ${n}: "${res.setting || ''}"!`, "ok");
+            } else {
+              toast("Could not generate scene with AI", "bad");
+            }
+          } catch (err) {
+            toast(err.message || "Failed to generate scene", "bad");
+          } finally {
+            done();
+          }
+          return drawSeriesStudio();
+        }
+        if (a === "ser-ai-add-missing") {
+          syncDomToDraftScript();
+          if (!S.draftScript) S.draftScript = { title: "New Episode", synopsis: "", scenes: [] };
+          if (!S.draftScript.scenes) S.draftScript.scenes = [];
+          const who = (d.who || "").trim();
+          const n = S.draftScript.scenes.length + 1;
+          const done = busy(b, `AI writing Scene ${n} for ${who}…`);
+          try {
+            const res = await send(`/api/series/${encodeURIComponent(S.activeSeriesId)}/generate-scene`, {
+              title: S.draftScript.title,
+              synopsis: S.draftScript.synopsis,
+              scenes: S.draftScript.scenes,
+              target_scene_num: n,
+              scene_duration: S.serSceneDur || 60,
+              instruction: `Feature ${who} prominently with clear dialogue and action continuing the episode story so ${who} is included.`
+            });
+            if (res && (res.dialogue || res.visual_prompt)) {
+              res.scene_num = n;
+              S.draftScript.scenes.push(res);
+              if (S.draftScript.cast_check) S.draftScript.cast_check.missing = [];
+              toast(`✨ Added Scene ${n} for ${who}!`, "ok");
             } else {
               toast("Could not generate scene with AI", "bad");
             }
