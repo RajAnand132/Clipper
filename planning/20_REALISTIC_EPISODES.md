@@ -1,0 +1,277 @@
+# Engineering Plan 20 — Realistic Episodes (roadmap Step 6)
+
+> **Plan ID**: `PLAN-20`
+> **Status**: **Planned** — roadmap Step 6, next after Step 5 (1 December 2026). Gathers everything the owner asked for
+> on 1 December after watching the first episodes, plus the earlier Step 6 items (plans 18 Phase 4, 19 Phases 3–4,
+> 11 P2, 07, 12).
+> **Goal**: a finished episode looks and sounds like a real animated film — not generated, not repetitive — and is
+> safe to publish and monetise on YouTube.
+> **Modules**: `studio/anim3d/director.py`, `blocking.py`, `acting.py`, `story.py`, `web/studio3d/runtime.js`,
+> `story.js`, `life.js`, `post.js`, `sets.js`, `studio/soundtrack.py`, `music.py`, `sfx.py`, `animals.py`,
+> `studio/storyteller.py`, `studio/lang_guard.py`, `studio/anim3d/onscreen.py`, `studio/fetch_assets.py`,
+> `web/index.html`
+> **Estimated effort**: about 19–21 days, in the order of section 4.
+
+---
+
+## 1. What the owner saw, and what was measured
+
+Measured on 1 December over 12 scenes (about 6 minutes) of *Metro City 2050* and *Chalta Rasta*, Episode 1 each,
+rebuilt with the same Director; read in `director.py` and `runtime.js`.
+
+| What you see | What was found | Where it comes from |
+|---|---|---|
+| Characters jump big ↔ small, the picture "jumps" | a hard cut about every 3 s (half the shots under 2.2 s), mostly close-up ↔ wide | `_no_long_shots` cuts any talking shot over 6.5 s into 4.5 s pieces; a reaction close-up on surprising lines |
+| People swap left and right | the camera changes side between shots | no "one side" (180°) rule |
+| Too much jumping and nodding, robotic | 13 movements a minute, 38% nods (one character 12 nods in 6 scenes), 2–4 jumps in a kids scene, "surprised" 49 times | fixed rules: every other happy line → listener nods; every 4th line → point; happy last line → jump; surprise spreads to every listener |
+| Every movement the same | each nod, jump, wave is one formula, switched on and off at once | `runtime.js` (`active(...)` → set pose) |
+| Talking looks fake | hands wave in one loop for the whole line; the head bobs at a constant rate; the mouth only opens and closes | `runtime.js` talking block, `faceFor` |
+| Everyone moves alike | one walk, one gesture style for a kid, a grandpa and a robot | one rig formula |
+| Entrances the same in every episode | someone walks in from the left or right, or along a road, nearly every scene | `blocking.plan` |
+| Things the script names are hard to see | a 1.8 s close-up; can be behind someone, small, dark, cut off | `director._story` |
+| The sun rises even when it sets; everyone looks up | any "सूरज"/"sun" → a rising sun and everyone looking at the sky; "सूरज ढल रहा है" too | `story.py` SKY_FX, `story.js` sun, `director` looks |
+| Actions read aloud | "भौं-भौं! अपनी पूँछ हिलाते हुए…", "ऊ-ऊ! पेड़ की डाली पर लटकते हुए…" spoken | directions without brackets in the script |
+| Animals behave like people | animals stand and gesture like humans; sounds made by PeakCut's small synthesiser | rig, `sfx.py` |
+| All music sounds alike | no music library installed: every track from the synthesiser (13 moods × 8 versions, same few sounds) | `soundtrack.py`, `music.py` |
+
+Already fixed on 1 December (before this plan): English lines in Hindi shows (`studio/lang_guard.py`), an empty
+stage while the narrator opens a scene (`blocking.py`), garbled acting from the AI (`storyteller._clean_acting_line`).
+
+## 2. What will be built
+
+### A. Film-like camera
+- Shots of about **5–8 seconds**; the camera **moves slowly inside a shot** (push in, drift, follow, arc) instead of
+  cutting; a close-up only for a strong line or reaction; never close ↔ wide back and forth.
+- **One side kept** (the 180° rule): the camera stays on one side of the people talking, so nobody swaps sides.
+- **Steady framing:** the speaker's size steady inside a shot; everyone fully in frame; headroom and look-room.
+- **A camera for every moment, never static:** each scene and each moment in it gets its own camera from its mood and
+  action — real positions and moves (eye level, low angle for a brave moment, high angle for a small or lost one,
+  over the shoulder, a slow push-in on a feeling, a follow when someone moves, an arc around a discovery, a gentle
+  handheld sway for tension) — varied and partly random, so no two scenes are filmed alike (decision 4).
+
+### B. Natural acting
+- **Every movement eased in and out**, and blended into the next (no snapping).
+- **Never the same twice:** several versions of each gesture — nod, wave, point, shrug, laugh, think, clap — from the
+  135 recorded movements and new free recordings (downloads below), with small random changes in speed, size and
+  timing per character and per use.
+- **A movement style per character** from species, age and personality: a lively kid quicker and bigger, a
+  grandparent slower and smaller, a robot stiff and precise.
+- **Fewer, chosen gestures:** a budget per line and per scene; no automatic jump at the end of happy scenes;
+  listeners mostly still and attentive (small head tilts, blinks, glances); "surprised" only for real surprises.
+- **Talking that looks like talking:** gestures that start and stop with the meaning of the line; the head moving on
+  stressed words; **mouth shapes that follow the sounds** (open vowels, closed m/b/p) from the voice audio.
+- **Walking:** fewer, purposeful walks; a walk per body type and speed; turning before walking, settling after.
+- **Weight and contact:** feet planted (no sliding), soft knees on landing, the body following the head.
+
+### C. Entrances and staging that change
+- Scenes that start with characters **already there and busy** (sitting, cooking, playing, using a thing of the scene).
+- Arriving **from the back towards the camera**, through a door, from behind something, revealed as the camera turns;
+  groups arriving together; the camera following someone in.
+- Never the same kind of opening twice in a row in an episode; journeys filmed from the side, ahead, or above.
+
+### D. Things the script names, clearly seen
+- Placed where the camera sees them (not behind a character, not cut off), a sensible size, lit.
+- On screen long enough to read (2–3 s), from a good angle; the characters look at, point at or pick up the thing.
+- "What's on screen" reports any named thing that was not clearly visible.
+
+### E. The sky and time follow the words
+- **Sunrise** rises with the light warming; **sunset** sinks to the horizon, orange and red, the light dimming;
+  "धूप" (sunshine) does not move the sun; the moon likewise.
+- Reactions that fit and differ (looking towards the horizon, shading the eyes, a smile, one person pointing) — not
+  everyone looking up every time.
+
+### F. Words spoken, actions acted
+- Every line checked when the script is written (with the language check, one AI request only when needed): a
+  description of the body or an action inside the spoken words ("अपनी पूँछ हिलाते हुए") is moved into the acting.
+- **The real quote stays spoken** by people and animals; the action is done while they speak; a line that is only an
+  action becomes acting with no voice. Characters describing their own actions ("मैं इसे उठा रहा हूँ") do them instead.
+- The script writer told more firmly: actions in brackets, words outside.
+
+### G. Animals that sound and move like animals
+- **Real recorded animal sounds** (downloads below): several versions each, natural timing (a bark before or after
+  the line, a happy yip, a scared whimper), mixed under or around the voice.
+- **Animal movement:** tail wag, sniffing, scratching, hopping, a monkey swinging and climbing, a dog running on four
+  legs, a bird flapping, ears reacting; no human gestures that look wrong on an animal.
+
+### H. Music of every kind
+- **Real music** from packs downloaded by `fetch_assets.py` (licences safe for YouTube only) plus the owner's own
+  files in `data/music/<mood>/` (13 mood folders, made 1 December).
+- **A Music page:** listen, tag mood and energy (soft … energetic), add files, turn tracks off.
+- **Variety rules:** a theme tune per show (opening and ending); music per scene from the recipe and the scene's
+  feeling, soft under talking and fuller between lines; never the same track twice in an episode, rotated across
+  episodes; crossfades between scenes.
+- **Richer made-here music** as the fallback: real instrument samples instead of plain synth tones; more styles
+  (tabla and sitar flavours, orchestral, lo-fi, chiptune).
+- Music credits written into the upload description automatically (with Step 7).
+
+### I. Look and sound
+- **Real skies and surfaces:** HDRI skies and PBR textures (grass, wood, stone, cobble, sand) *(19 Phase 3)*.
+- **Film finish:** soft shadows, gentle depth of field, light motion blur, colour grade per look, brighter indoor
+  light so faces read.
+- **Real sound effects:** footsteps per surface, doors, weather, crowds, splashes *(19 Phase 4.1, plan 11 P2)*.
+- **Character voice effects:** robot, cave echo, phone, monster, child, megaphone *(19 Phase 4.2)*.
+- **Hindi caption and thumbnail fonts, emojis;** a Devanagari / Hinglish / both caption choice *(18 Phase 4.2,
+  plan 07)*.
+- **UK-style dressing** for Western places *(plan 12)*.
+
+### J. Safe for YouTube
+Checked 1 December on YouTube's own pages (sources at the end): clearly non-realistic animation needs no
+"altered or synthetic" label; made-for-kids videos are judged by the kids quality principles (age-appropriate,
+enriching, not sensational or deceptively educational); template-like, repetitive, mass-produced videos lose
+monetisation ("inauthentic content").
+- **Every episode clearly its own:** sections A–I already vary camera, staging, music and look per episode; plus a
+  check against near-copies of earlier episodes (story, title, thumbnail).
+- **A YouTube check per episode** before upload: nothing scary or sensational for a kids audience; no brands or
+  other shows' characters; titles and thumbnails that match the story. The format name "Village Heroes Cartoon
+  (Dholakpur style)" — Dholakpur is from an existing show — is renamed.
+- **Upload settings (with Step 7):** "made for kids" from the recipe's audience; the altered-content label only for
+  the Real Film look when it could pass for real footage; music credits in the description.
+
+### K. The check
+"What's on screen" gets, per scene: shot lengths and cuts, size jumps, side changes, characters out of frame or in
+the dark, movements per minute and repeats, named things not clearly seen, spoken directions, wrong-language lines.
+A before/after test render of a set of reference scenes.
+
+### L. Scene preparation
+- **Continuity between scenes:** where people and things were, the time of day, the weather and the light carry on
+  into the next scene in the same place (today things carry on; light, weather and positions do not always).
+- **Joining scenes like a film** (found 1 December: `concat.stitch_scenes` joins an episode of 5 or more scenes —
+  every episode — by plain copying, so every scene change is a hard cut; the one xfade it has is the same fade for
+  every change, and only for shorter videos):
+  - **A transition chosen for each scene change from what happens:** the same place carrying on → a cut on an
+    action or a look; time passing ("अगली सुबह", "कुछ देर बाद") → a slow dissolve or a fade through black; a new place
+    → a soft wipe or a camera move that carries into the new place; a memory or a dream → a gentle white glow;
+    "meanwhile" with other characters → a quick slide; the end of the episode → a slow fade.
+  - **Each scene ends and begins:** the last moment settles (the camera eases out or holds, the last action
+    finishes) instead of stopping mid-move; the next scene opens on a short establishing view of its place, or on a
+    detail that leads into it; a small caption for a big jump in time or place where it helps ("अगली सुबह",
+    "बाज़ार में").
+  - **Sound carries across:** music and ambience crossfade over the change (not a hard cut in the sound), a soft
+    whoosh or chime sometimes for a big change, the next place's ambience coming in a moment before its picture.
+  - **Quick to make:** only the second or two around each change is re-encoded with its transition; the rest is
+    copied as now, so long episodes stay fast.
+- **Pace and pauses:** breathing room between lines (a beat after a joke or a surprise, a silence before a reveal),
+  no lines crowding each other; a scene that is too fast for its length is spotted before rendering.
+- **Places that live and look familiar but never identical:** a place used again keeps its layout but changes with
+  the time, the weather and small things moved, so no two episodes show the same frame (also for YouTube's
+  repetitiveness rule); background life to fit the place and time (a busy market by day, an empty street at night).
+- **Depth:** something in the foreground now and then (leaves, a railing, a doorway) so the picture is not a flat
+  stage; light shafts, dust, mist where they fit.
+- **A lighting plan per scene from its mood:** a key light on the faces, softer fill, a rim light to lift people from
+  the background, warm or cool colour, practical lights (lamps, screens, fire) that really light their
+  surroundings; night scenes lit by the moon and lamps, never just dark.
+
+### M. Narration and voices
+- **The narrator shows, not tells:** the script writer avoids narration that repeats what is seen; while the
+  narrator speaks, the camera explores the place and the characters live (no still picture under a narrator line —
+  checked).
+- **Delivery that feels acted:** pauses at commas and before important words, a little more slowly for a calm
+  line, faster for excitement, emphasis on the key word; the line's feeling sets the voice (where the voice
+  supports styles); small natural pitch and speed changes from line to line.
+- **Voices that sit in the place:** a little room sound indoors, echo in a cave or a temple, open air outside,
+  quieter whispering; a voice from far away sounds far.
+- **Sounds for what happens (foley):** a thing picked up or put down, a door, footsteps on each surface, cloth,
+  a splash, a bite; timed to the action.
+- **Captions that never cover faces** and break lines at natural points.
+
+### M2. Narration brought to life (asked for by the owner, 1 December)
+Today, under a narrator line the camera takes a slow scenic, landmark or high view, the things it names appear, and
+the cast only breathes and shifts its weight (`director.py`), so the screen often feels still and what the narrator
+describes is not acted. Under every narrator line, what is said is shown, moving:
+- **Narrated actions are acted by the named characters, at the words:** "राजू दौड़कर नदी की ओर गया" → Raju runs to
+  the river; "मीरा ने आम तोड़ा" → Meera picks the mango; from the script's acting, and from a reading of the line when
+  the acting missed it.
+- **Narrated things appear alive:** a kite that flies, a river that flows, birds that cross, a lamp that flickers,
+  a door that creaks open — with an entrance that fits (falling, rolling in, growing, flying in), not a thing that
+  pops up and stands still.
+- **Narrated places are shown:** a place the narrator names is seen (a far view, a short cutaway, or a camera move
+  that carries there).
+- **Narrated feelings are shown:** "राजू उदास था" → Raju's head and shoulders drop, his face sad; "सब खुश हो गए" →
+  smiles and a small happy move, not a jump.
+- **Summary narration becomes a short montage:** "उन्होंने दिन भर हर जगह ढूँढा" (they searched everywhere all day) →
+  two to four short moving shots of searching in different spots, the light changing.
+- **Weather, time and sound under the words:** wind, rain, night falling, a bell ringing — seen and heard as said.
+- **Never still:** under narration the camera always moves (a slow push, a drift, a follow, parallax past things in
+  front), the place lives (wind, birds, people passing), and the check (Q) flags any stretch of more than about two
+  seconds with nothing moving.
+- **The script writer helps:** narrator lines name what can be shown (people, things, places, actions) rather than
+  abstract summaries, and the acting step writes the action for each narrator line too.
+
+### N. Faces and expression
+- Faces with more range: brows, eyelids and mouth corners together for each feeling; small changes while
+  listening (a smile growing, a frown); blinks at natural, uneven times; eyes that glance and come back.
+- Clothes, hair, tails and ears that follow the body (some already sway), more for fast moves.
+
+### O. Movement in space
+- Characters face each other when talking (a natural group shape, not a line facing the camera); a comfortable
+  distance between people; nobody walks through things or through each other; hands meet the things they hold
+  (no floating), people sit exactly on seats.
+
+### P. The episode as a whole
+- **An opening and an ending of its own per show:** a short title card with the show's theme tune (different art
+  each episode), "last time" in one or two lines when the story continues, and an ending with a teaser of the next
+  episode — so episodes feel made, not mass-produced.
+- **Chapter points** for the upload (with Step 7).
+
+### Q. Checks after rendering
+- **Frozen or still stretches** (a picture that does not change for more than a few seconds), black or empty
+  frames, flicker, a character missing from a shot where they speak, sound too loud or clipped, long silences,
+  captions over a face — found automatically and shown in "What's on screen", with the scene to make again.
+
+## 3. Downloads (all free; added to `studio/fetch_assets.py`, `project_report/02_USER_GUIDE.md` 2.1 and
+`project_report/07_SETUP_AND_ASSETS.md` 3.2 as they are built)
+
+| For | What | Licence | How |
+|---|---|---|---|
+| Skies | Poly Haven HDRIs, 1K | CC0 | automatic |
+| Surfaces | Poly Haven / ambientCG PBR textures, 1K | CC0 | automatic |
+| Animal & extra movements | Quaternius animated animals and characters | CC0 | automatic |
+| Walking styles, gestures | 100STYLE motion dataset (style walks), CMU motion capture (more clips) | CC BY 4.0 / free use | automatic (credit in the about page) |
+| Mouth shapes | Rhubarb Lip Sync (works from the audio, offline) | MIT | automatic (Windows build) |
+| Sound effects, animals | Kenney audio packs; a chosen set of Sonniss GDC game-audio packs (royalty-free) | CC0 / royalty-free | automatic, about 1–2 GB in all (decision 3) |
+| Music | FreePD | CC0 | automatic |
+| Music (credit needed) | Kevin MacLeod / incompetech | CC BY | automatic; the credit goes in the upload description (Step 7) |
+| Music (by hand) | YouTube Audio Library, "attribution not required" | YouTube's own | the owner downloads into `data/music/<mood>/` |
+| Instrument sounds for made-here music | VCSL (Versilian Community Sample Library) | CC0 | automatic |
+| Fonts | Modak, Yatra One, Rozha One, Kalam | OFL | automatic |
+| Emojis | OpenMoji | CC BY-SA | automatic |
+
+Each licence is checked again on its own page when the download is added. Not used: anything without a clear licence, non-commercial licences (they block monetisation), popular songs or
+film music, Mixamo (needs an Adobe account and cannot be redistributed).
+
+## 4. Order and effort
+
+| Part | What | Effort |
+|---|---|---|
+| 1 | F (spoken directions) and E (sky follows words): quick wins that fix wrong episodes | 1 day |
+| 2 | A (camera) and B (acting): the biggest change in how episodes feel | 4 days |
+| 3 | C (entrances) and D (named things clearly seen) | 1.5 days |
+| 4 | G (animals): sounds and movement | 1.5 days |
+| 5 | H (music): packs, Music page, variety rules, richer made-here music | 2 days |
+| 6 | I (skies, textures, finish, effects, voices, fonts) | 2 days |
+| 7 | L (scene preparation: continuity, transitions, pace, depth, lighting) | 2 days |
+| 8 | M and M2 (narration shown and alive, voice delivery, room sound, foley, captions) and N (faces) | 3 days |
+| 9 | O (movement in space) and P (opening, ending, title card) | 1.5 days |
+| 10 | J (YouTube check), K and Q (the checks), before/after test renders, docs | 2 days |
+
+Every part keeps old episodes as they are; tests for each part in `tests/` (one file per part where it helps).
+
+## 5. Decisions (taken by the owner, 1 December 2026)
+
+1. **Order:** as in section 4 — first the scenes' words and spoken directions (F) and the sky (E), then camera and
+   acting, then the rest.
+2. **Music credits:** CC BY music is allowed. Credits belong to the upload (the video description), not to the
+   episode itself: they are written there with Step 7 (publishing). Inside the episode nothing changes.
+3. **Large downloads:** up to about 1–2 GB is fine — downloaded once and kept in the resources folder (by
+   `fetch_assets.py`). The full Sonniss bundles are much bigger (tens of GB), so only a chosen set of their packs
+   that fits this size is taken, together with Kenney and the animal sounds.
+4. **Camera:** not one style per show or episode. Every scene, and every moment in it, gets its own camera from its
+   mood and action, with real camera positions and moves (eye level, low angle for a hero moment, high angle, over
+   the shoulder, a slow push-in, a follow, an arc, handheld for tension), varied and partly random, never static,
+   always within the steadiness rules of section A (no size jumps, one side kept, shots of 5–8 s).
+
+Sources (YouTube rules, checked 1 December 2026):
+[Partner Program monetisation policies](https://support.google.com/youtube/answer/1311392?hl=en) ·
+[Disclosing altered or synthetic content](https://support.google.com/youtube/answer/14328491) ·
+[Best practices for kids & family content](https://support.google.com/youtube/answer/10774223?hl=en) ·
+[TechCrunch on mass-produced videos (2025)](https://techcrunch.com/2025/07/09/youtube-prepares-crackdown-on-mass-produced-and-repetitive-videos-as-concern-over-ai-slop-grows)

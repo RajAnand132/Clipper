@@ -330,6 +330,9 @@ that don't fit are greyed out (nothing scary for toddlers). **🎲 Surprise me**
   where the last episode ended. Open story threads, rivalries and scores are remembered from episode to episode.
 - **📦 Things** (on the show page): the show's own things (a magic lamp, a school bag…) with a 3D picture of each.
   Click a colour dot to change that colour, **Redesign** with a wish ("with a red lid"), add or delete one.
+- **Every line in the show's language**: if the AI writes a line in another language (an English narrator line in a
+  Hindi show), it is rewritten in the show's language when the script is written and again when production starts
+  (one AI request, only when needed), so the voice and the captions never switch language.
 - Lines like "सेब टोकरी में हैं" or "the key is on the table" put the thing in the basket or on the table. A line
   that names a character who is not in the scene ("काश राजू यहाँ होता") shows them in a thought bubble.
 

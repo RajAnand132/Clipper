@@ -26356,7 +26356,14 @@
           const done = busy(b, "Redrawing…");
           let made = 0;
           for (const cid of ids) {
-            try { await send(`/api/series/${encodeURIComponent(S.activeSeriesId)}/characters/${encodeURIComponent(cid)}/avatar`, { mode: "same" }); made++; }
+            try {
+              await send(`/api/series/${encodeURIComponent(S.activeSeriesId)}/characters/${encodeURIComponent(cid)}/avatar`, { mode: "same" }); made++;
+              // the new picture on screen at once, wherever it shows (vault card, cast chips, the open preview)
+              const v = Date.now();
+              document.querySelectorAll(`img[src*="/characters/${encodeURIComponent(cid)}/avatar.jpg"]`).forEach(img => {
+                img.src = img.src.replace(/([?&])(v|t)=\d+/, `$1$2=${v}`);
+              });
+            }
             catch (err) { toast(err.message, "bad"); }
           }
           done();

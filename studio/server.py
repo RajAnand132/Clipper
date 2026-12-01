@@ -3577,6 +3577,11 @@ def _generate_series_script(sid: str, body: dict = Body(...)):
     )
     if isinstance(script, dict) and script.get("error"):
         raise HTTPException(503, script["error"])
+    try:   # every line in the show's language (a narrator line in English in a Hindi show is rewritten)
+        from studio import lang_guard
+        lang_guard.fix(script, (memory.get_series(sid) or {}).get("default_language", "en"), str(script.get("title") or ""))
+    except Exception as e:  # noqa: BLE001
+        log.warning("language check of the script failed: %s", e)
     try:   # the draft is kept in a file at once: a reload or restart never loses it (studio/drafts.py)
         from studio import drafts
         drafts.save(sid, script, _pitch_ep(sid, body.get("ep")))

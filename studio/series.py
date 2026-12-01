@@ -328,6 +328,18 @@ def start_episode_production(series_id: str, ep_num: int, script: dict, keep_fin
     def run():   # the AI calls it makes (designs for new characters) are counted for this user
         with ctx.as_user(uid):
             try:
+                # every line in the show's language (studio/lang_guard.py): a line the AI wrote in English in a Hindi
+                # show is rewritten before any voice or caption is made, and the saved script follows
+                try:
+                    from studio import lang_guard
+                    lg = lang_guard.fix(script, (memory.get_series(series_id) or {}).get("default_language", "en"),
+                                        str(script.get("title") or ""))
+                    if lg["fixed"]:
+                        (_ep_dir(series_id, ep_num) / "script.json").write_text(json.dumps(script, ensure_ascii=False),
+                                                                                 encoding="utf-8")
+                        log.info("episode %s: %d line(s) rewritten in the show's language", ep_num, lg["fixed"])
+                except Exception as e:  # noqa: BLE001
+                    log.warning("language check of episode %s failed: %s", ep_num, e)
                 _run_episode_pipeline(series_id, ep_num, script, keep_finished)
             except Exception as e:  # noqa: BLE001  never left "being made" forever: it says so, and can be resumed
                 log.exception("episode %s of %s stopped by an error", ep_num, series_id)

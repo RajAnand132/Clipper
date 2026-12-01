@@ -244,6 +244,45 @@ def spec_for(text, who="Meera", chars=("Meera", "Golu")):
                                size=(320, 180), fps=12)
 
 
+# ---------------------------------------------------------------- the narrator opens, everyone due to walk in later
+nar = "The lights of the space station glow softly while the station hums all around in the quiet night"
+l2, l3 = "Where are my shoes now", "They are floating over there"
+words = []
+t = 0.4
+spans = []
+for text in (nar, l2, l3):
+    s0 = t
+    for w in text.split():
+        words.append({"w": w, "s": round(t, 2), "e": round(t + 0.35, 2)}); t += 0.4
+    spans.append((s0, t)); t += 0.3
+sc_open = {"setting": "garden", "set": {"kit": "garden"}, "characters": ["Meera", "Golu"], "lines": [
+    {"speaker": "Narrator", "text": nar}, {"speaker": "Meera", "text": l2, "do": [{"who": "Meera", "act": "walk_in"}]},
+    {"speaker": "Golu", "text": l3, "do": [{"who": "Golu", "act": "walk_in"}]}]}
+sp_open = director.build_spec(sc_open, series, fmt, "en", spans, words, t + 1, 3, "16:9", "open", size=(320, 180), fps=12)
+starts = sorted(min([w["t0"] for w in c.get("walk") or [] if w["kind"] == "in"] or [99]) for c in sp_open["cast"])
+check("the narrator opening a scene that everyone walks into later: the first of them walks in during the narration",
+      starts[0] < 1.0 and starts[1] > 5.0)
+
+# ---------------------------------------------------------------- every line in the show's language
+from studio import lang_guard  # noqa: E402
+check("a line in English in a Hindi show is found; Hindi lines, names and short Hinglish are not",
+      lang_guard.wrong("Space Station Metro City 2050 glows with floating lights", "hi")
+      and not lang_guard.wrong("(हंसते हुए) अरे मेरे लाल जूते!", "hi") and not lang_guard.wrong("Raju!", "hi")
+      and not lang_guard.wrong("OK chalo", "hi") and lang_guard.wrong("यह मेरा घर है", "en") and not lang_guard.wrong("Hello friends", "en"))
+mixed = {"title": "T", "scenes": [{"dialogue": "x", "lines": [{"speaker": "Narrator", "text": "The lights glow softly in the station."},
+                                                             {"speaker": "Raghu", "text": "अरे मेरे जूते!"}]}]}
+asked = {}
+with patch.object(ai, "ready", return_value=True), patch.object(ai, "models", return_value=["m"]),         patch.object(lang_guard.usage, "studio_call", side_effect=lambda m, p, *a, **k: asked.setdefault("p", p) and [{"n": 0, "text": "स्टेशन की रोशनी धीरे-धीरे चमकती है।"}]):
+    r = lang_guard.fix(mixed, "hi", "Metro City")
+check("the English line is rewritten in Hindi in one request; the Hindi line is left alone; the dialogue text follows",
+      r == {"found": 1, "fixed": 1} and mixed["scenes"][0]["lines"][0]["text"].startswith("स्टेशन")
+      and mixed["scenes"][0]["lines"][1]["text"] == "अरे मेरे जूते!" and "Hindi" in asked["p"]
+      and mixed["scenes"][0]["dialogue"].startswith("Narrator: स्टेशन"))
+calls_lg = []
+with patch.object(ai, "ready", return_value=True), patch.object(lang_guard.usage, "studio_call", side_effect=lambda *a, **k: calls_lg.append(1)):
+    lang_guard.fix({"scenes": [{"lines": [{"speaker": "Raghu", "text": "अरे!"}]}]}, "hi")
+check("a script already all in the show's language costs no AI call", calls_lg == [])
+
 ps = spec_for("Look Golu the apples are in the basket")["story"]["props"]
 apple = next(x for x in ps if x["name"] == "apple")
 basket = next(x for x in ps if x["name"] == "basket")

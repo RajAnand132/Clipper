@@ -174,14 +174,35 @@ The plan as it was agreed:
   thought bubble, things inside containers ("in the basket", "on the table"); switching an existing series to
   another format or recipe *(plan 08)*.
 
-### Step 6 — Richer look and sound (free downloads via `studio/fetch_assets.py`) · about 4 days · **next**
-- **Real skies and surfaces:** Poly Haven `1K` sky pictures (HDRI) and Poly Haven / ambientCG `1K` PBR textures (grass, wood, stone, cobble, sand) wired through `fetch_assets.py`, `worker.py`, `post.js`, and `sets.js` *(19 Phase 3)*.
-- **Real sound effects & music:** Kenney Audio + Freesound CC0 foley (`footstep`, `door_creak`, `thunder`, `birds`, `splash`, `crowd`) + FreePD CC0 / Incompetech music packs wired into `fetch_assets.py` and `sfx.py` before numpy synth fallback; a manager for music and effect packs *(19 Phase 4.1, plan 11 P2)*.
-- **Character voice effects:** robot, cave echo, phone, monster, child, megaphone, chosen per character
-  *(19 Phase 4.2 = 18 Phase 4.1)*.
-- **Hindi caption & thumbnail fonts + emojis:** `Modak-Regular.ttf`, genre Hindi fonts (`YatraOne`, `RozhaOne`, `Kalam` — OFL), OpenMoji/Twemoji reaction icons, and a Devanagari / Hinglish / both caption choice per series
-  *(18 Phase 4.2, plan 07)*.
-- **More culture in places:** UK-style dressing for Western places *(plan 12)*.
+### Step 6 — Realistic episodes: look, acting, sound, YouTube-safe (plan 20) · about 19–21 days · **next**
+Everything the owner asked for on 1 December after watching the first episodes, with the earlier look-and-sound items,
+in one plan: **[20_REALISTIC_EPISODES.md](20_REALISTIC_EPISODES.md)** (what was measured, what is built, the free
+downloads and their licences, the order).
+- **Film-like camera:** a camera for every scene and moment from its mood (real positions and moves, varied, never
+  static), shots of 5–8 s with slow moves instead of cuts, the camera kept on one side, steady sizes.
+- **Natural acting:** eased and blended movements, several versions of each gesture, a style per character, fewer
+  gestures, talking with real gestures and mouth shapes from the sounds, better walking, weight and contact.
+- **Entrances that change** from scene to scene; **things the script names clearly seen.**
+- **The sky follows the words** (sunrise rises, sunset sets) with fitting, varied reactions.
+- **Words spoken, actions acted:** directions inside the spoken words become acting; the real quote stays spoken.
+- **Animals** that sound (real recordings) and move like animals.
+- **Music of every kind:** music packs, the owner's own files (`data/music/<mood>/`), a Music page, a theme tune per
+  show, no repeats, richer made-here music.
+- **Look and sound:** real skies and surfaces, a film finish, real sound effects, character voice effects, Hindi
+  fonts and emojis, UK-style dressing *(19 Phases 3–4, 18 Phase 4, 11 P2, 07, 12)*.
+- **Safe for YouTube:** every episode clearly its own, a YouTube check per episode, the right upload settings.
+- **Scene preparation:** continuity between scenes, a transition chosen for every scene change (today every change
+  in an episode is a hard cut), scenes that end and begin properly, sound carried across, pace and pauses, places that look familiar
+  but never identical, depth, a lighting plan per scene.
+- **Narration brought to life:** under every narrator line, what is said is shown and moving: narrated actions
+  acted by the characters, narrated things alive, places shown, feelings shown, summaries as short montages, the
+  camera never still.
+- **Narration and voices:** the narrator shows rather than tells (never a still picture under narration), acted
+  delivery, voices that sit in the place (room, echo, outdoors), sounds for every action, captions off the faces.
+- **Faces, movement in space, the whole episode:** richer expressions; people facing each other, not walking through
+  things; an opening and ending per show (title card, theme, "last time", teaser).
+- **Checks** per scene in "What's on screen" (cuts, repeats, named things, spoken directions, wrong language, frozen
+  or black stretches, loudness, captions over faces), and before/after test renders.
 
 ### Step 7 — Publishing from every episode · about 3 days
 - **3 to 5 shorts from each episode**, cut from the episode itself (no speech recognition needed), with a

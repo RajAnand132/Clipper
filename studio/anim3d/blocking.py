@@ -201,10 +201,22 @@ def plan(cast: list[dict], lines: list[dict], total: float, world: dict, seed: i
             if m.get("act") == "walk_in" and m.get("who") in by_id and len(cast) > 1 and m["who"] not in arrivals:
                 arrivals[m["who"]] = max(1.0, float(m.get("t", l["s"])))
 
+    # everyone due to arrive later and the scene opening on narration: nobody would be seen for seconds (a still,
+    # empty place while the narrator speaks), so the first of them walks in from the start, during the narration
+    opener = None
+    if arrivals and len(arrivals) >= len(cast):
+        first = min(arrivals, key=arrivals.get)
+        if arrivals[first] > 2.0 and not by_id[first].get("enter_from"):
+            opener = first
+            arrivals.pop(first)
+
     # 1. walking in at the start: the first scene of an episode, and about a third of the others
     first_talker = next((l["who"] for l in lines if l["who"]), cast[0]["id"])
     walkers: list[str] = []
-    if idx == 1 or seed % 3 == 0:
+    if opener:
+        walkers.append(opener)
+        walk_in(by_id[opener], t0=0.3)
+    if not opener and (idx == 1 or seed % 3 == 0):
         k = 1 if len(cast) == 1 else rng.choices([1, 2, len(cast)], weights=[5, 3, 2])[0]
         pool = [c["id"] for c in cast if c["id"] not in arrivals]
         rng.shuffle(pool)
