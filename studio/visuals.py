@@ -1004,8 +1004,9 @@ def generate_character_avatar(series_id: str, character: dict, visual_style: str
     # 0. Series made as 3D animation: the card shows the real 3D character that acts in the episodes
     try:
         from studio import anim3d, formats, memory
-        fmt = formats.resolve(memory.get_series(sid) or {})
-        if anim3d.enabled_for(fmt) and anim3d.portrait(character, fmt, out_file):
+        s = memory.get_series(sid) or {}
+        fmt = formats.resolve(s)
+        if anim3d.enabled_for(fmt) and anim3d.portrait(character, fmt, out_file, s):   # in the show's own world
             return out_file
     except Exception as e:  # noqa: BLE001
         log.warning("3D portrait for %s failed: %s", char_name, e)

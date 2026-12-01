@@ -171,6 +171,13 @@ check("the first pitch picks up the last ending", "pays it off" in p)
 check("the story so far reaches the writer: open threads, rivalries, standings",
       "who tore the map?" in p and "Meera vs Kalu" in p and "Meera's team 2" in p)
 check("each pitch keeps only places the studio builds", pitches[0]["places"] == ["river"])
+with patch.object(ai, "models", return_value=["m"]), patch.object(storyteller.usage, "studio_call", side_effect=pitch_answer):
+    storyteller.pitch_next_episodes(s["id"], 3, 15)
+check("a short episode's pitches are planned for it: 3 scenes of 15 seconds, one moment per scene",
+      "3 scenes of about 15 seconds" in seen["p"] and '"outline": 3 moments, one per scene' in seen["p"])
+with patch.object(ai, "models", return_value=["m"]), patch.object(storyteller.usage, "studio_call", side_effect=pitch_answer):
+    storyteller.pitch_next_episodes(s["id"])
+p = seen["p"]
 check("each pitch is asked for as a complete story plan: the whole story, who does what, a scene-by-scene outline",
       "COMPLETE STORY PLAN" in p and '"outline": 6-8 moments' in p and '"roles"' in p and "3-5 characters" in p
       and all(k in storyteller.PITCH_SCHEMA["items"]["properties"] for k in ("story", "roles", "outline")))
@@ -205,6 +212,14 @@ check("the built-in pitches (no AI) also go to different places, the last one so
       len(offline) == 3 and all(x.get("places") for x in offline)
       and not set(offline[2]["places"]) & set(recipes.place_pool(recipes.of_series(memory.get_series(s["id"])))))
 check("the script asks for the story threads after each episode", "story_threads" in storyteller.SCRIPT_SCHEMA["properties"])
+junk = {"do": [{"who": "KaranidlyNameIsPlaceholderButIUseRealNameSoonAndItsKaranButWait", "act": ""},
+               {"who": "Mansi", "act": "walk to", "target": "Karan"}, {"who": "Nobody", "act": "wave"},
+               {"who": "Karan", "act": "I think he should look around because it is dark"}],
+        "react": [{"who": "Mansi", "face": "scared", "to": "Karan"}]}
+check("the AI's acting is checked: run-on text and unknown characters are dropped, good entries kept and tidied",
+      storyteller._clean_acting_line(junk, ["Karan", "Mansi"]) ==
+      {"do": [{"who": "Mansi", "act": "walk_to", "target": "Karan"}], "react": [{"who": "Mansi", "face": "scared", "to": "Karan"}]}
+      and storyteller._clean_setup({"start": [{"who": "KaranXYZ", "where": "left"}]}, ["Karan"])["start"] == [{"who": "Karan", "where": "left"}])
 memory.update_series(s["id"], {"continuity": "standalone"})
 with patch.object(ai, "models", return_value=["m"]), patch.object(storyteller.usage, "studio_call", side_effect=pitch_answer):
     storyteller.pitch_next_episodes(s["id"])
@@ -287,7 +302,8 @@ sid2 = made["id"]
 calls = {"n": 0}
 
 
-def three(series_id):
+def three(series_id, scenes=0, sec=0):
+    calls["len"] = (scenes, sec)
     calls["n"] += 1
     return [{"id": f"p{k}", "type": "adventure", "title": f"Pitch {calls['n']}.{k}", "logline": "l", "hook": "h",
              "featured_characters": [], "places": ["lab"]} for k in range(3)]
@@ -297,12 +313,14 @@ check("opening the tab: no saved sets yet, and no AI call",
       client.get(f"/api/series/{sid2}/pitch-sets?ep=1").json()["sets"] == [] and calls["n"] == 0)
 with patch.object(storyteller, "pitch_next_episodes", side_effect=three):
     r1 = client.post(f"/api/series/{sid2}/pitch-sets", json={"ep": 1}).json()
-    r2 = client.post(f"/api/series/{sid2}/pitch-sets", json={"ep": 1}).json()
+    r2 = client.post(f"/api/series/{sid2}/pitch-sets", json={"ep": 1, "target_scenes": 3, "scene_duration": 15}).json()
 saved = client.get(f"/api/series/{sid2}/pitch-sets?ep=1").json()
 check("each new set is one AI call and is kept beside the earlier ones (Set 1, Set 2), with the recipe it was made with",
       calls["n"] == 2 and [x["n"] for x in saved["sets"]] == [1, 2] and saved["sets"][1]["id"] == r2["new"]
       and saved["sets"][0]["pitches"][0]["title"] == "Pitch 1.0" and saved["sets"][0]["recipe"]["look"] == "bright_toon")
 check("the sets are in the show's own pitches.json", (memory.SERIES_DIR / sid2 / "pitches.json").is_file())
+check("a set keeps the episode length it was made for, and the pitch writer is told it",
+      saved["sets"][1]["length"] == {"scenes": 3, "sec": 15} and saved["sets"][0]["length"] is None and calls["len"] == (3, 15))
 ed = client.put(f"/api/series/{sid2}/pitch-sets/{r1['new']}/1", json={"ep": 1, "title": "My own title", "hook": "A new hook"}).json()
 again = client.get(f"/api/series/{sid2}/pitch-sets?ep=1").json()["sets"][0]["pitches"][1]
 check("an edited pitch is saved in the file", ed["title"] == "My own title" and again["title"] == "My own title"
@@ -313,6 +331,23 @@ with patch.object(storyteller, "generate_episode_script", return_value={"title":
     client.post(f"/api/series/{sid2}/script", json={"pitch": again, "ep": 1, "target_scenes": 3,
                                                     "pitch_ref": {"set_id": r1["new"], "idx": 1}})
 check("the pitch a script is written from is remembered", pitch_store.get(sid2, 1)["chosen"]["title"] == "My own title")
+dr = client.get(f"/api/series/{sid2}/draft").json()["draft"]
+check("the script the AI wrote is saved at once (a reload or restart does not lose it)",
+      dr and dr["script"]["title"] == "T" and dr["ep"] == 1 and (memory.SERIES_DIR / sid2 / "draft.json").is_file())
+client.put(f"/api/series/{sid2}/draft", json={"script": {"title": "T, edited", "scenes": [{"lines": []}]}, "ep": 1})
+check("edits to the script under review are saved", client.get(f"/api/series/{sid2}/draft").json()["draft"]["script"]["title"] == "T, edited")
+with patch.object(series_engine, "start_episode_production", return_value={"ok": True}):
+    client.post(f"/api/series/{sid2}/episodes/1/approve", json={"script": {"title": "T, edited", "scenes": []}})
+check("approving the episode clears the saved draft (the episode keeps its own copy)",
+      client.get(f"/api/series/{sid2}/draft").json()["draft"] is None)
+check("written but not approved yet: the pitch is not marked in production",
+      "making_ep" not in pitch_store.get(sid2, 1)["sets"][0]["pitches"][1])
+epdir = memory.SERIES_DIR / sid2 / "episodes" / "ep_001"
+epdir.mkdir(parents=True, exist_ok=True)
+(epdir / "script.json").write_text("{}", encoding="utf-8")   # approved: production keeps the script in the episode folder
+check("approved and being made (or stopped part-way): its pitch shows In production, its set green",
+      pitch_store.get(sid2, 1)["sets"][0]["pitches"][1].get("making_ep") == 1
+      and "making_ep" not in pitch_store.get(sid2, 1)["sets"][0]["pitches"][0])
 kept = series_engine._kept_pitch(sid2, 1)
 left = pitch_store.get(sid2, 2)
 check("when the episode is made its pitch is kept with it, marked in its set (green), and every set stays for later",

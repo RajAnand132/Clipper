@@ -192,7 +192,7 @@ def pitch_angles(own: list, ep_num: int) -> list[str]:
     return [first, second, "journey_to_a_new_place"]
 
 
-def pitch_next_episodes(series_id: str) -> list[dict]:
+def pitch_next_episodes(series_id: str, scenes: int = 0, scene_sec: int = 0) -> list[dict]:
     """Analyzes prior episode history and returns 3 smart continuation pitches."""
     ctx = memory.get_continuity_context(series_id)
     if not ctx:
@@ -246,7 +246,8 @@ Propose exactly 3 unique, compelling story concepts for upcoming Episode {ep_num
 Each must fit the format's tone and audience. Pick up prior hooks where it makes sense. Fill "new_character" only
 when a new person or creature joins the cast.
 {travel}
-EVERY PITCH IS A COMPLETE STORY PLAN, rich enough to write a whole episode of many scenes from it alone:
+EVERY PITCH IS A COMPLETE STORY PLAN, rich enough to write the whole episode from it alone{
+     f" (it will have {scenes} scenes of about {scene_sec} seconds, about {max(1, round(scenes * scene_sec / 60))} minutes)" if scenes and scene_sec else ""}:
 - "logline": one or two sentences (the card's summary).
 - "story": the whole episode in 5-8 sentences: how it starts, the problem, how it grows (a setback or twist), the
   climax, how it ends, and the hook for next time. Concrete events, not a vague promise.
@@ -254,7 +255,7 @@ EVERY PITCH IS A COMPLETE STORY PLAN, rich enough to write a whole episode of ma
 - "roles": for each featured character, what they do in THIS episode (who leads, who causes trouble, who solves it,
   who is funny), one line each.
 - "places": 3-5 place ids where the story moves (from the list above): familiar ones of this show plus new ones.
-- "outline": 6-8 moments in order, one per scene or two: "place" (a place id from "places"), "who" (names) and
+- "outline": {f"{min(scenes, 12)} moments, one per scene" if scenes and scenes <= 12 else f"{min(12, max(6, (scenes or 12) // 2))} moments, one per scene or two" if scenes else "6-8 moments"} in order: "place" (a place id from "places"), "who" (names) and
   "what" happens there in one or two sentences, so the episode moves from place to place with a clear story.
 
 Format output strictly according to the schema.
@@ -1447,17 +1448,17 @@ Write:
                 continue
             out = dict(scene)
             out["lines"] = [dict(ln) for ln in (scene.get("lines") or [])]
+            names = [str(c.get("name")) for c in s.get("characters") or [] if c.get("name")] + list(who)
             real = [k for k, ln in enumerate(out["lines"]) if isinstance(ln, dict) and str(ln.get("text") or "").strip()]
             for item in res.get("lines") or []:
                 try:
                     k = real[int(item.get("i"))]
                 except (TypeError, ValueError, IndexError):
                     continue
-                for f in ("do", "camera", "react"):
-                    if item.get(f):
-                        out["lines"][k][f] = item[f]
+                for f, v in _clean_acting_line(item, names).items():
+                    out["lines"][k][f] = v
             if isinstance(res.get("setup"), dict):
-                out["setup"] = res["setup"]
+                out["setup"] = _clean_setup(res["setup"], names)
             mentions = []
             for m0 in (res.get("mentions") or [])[:40]:
                 if not isinstance(m0, dict) or not str(m0.get("what") or "").strip():
@@ -1478,6 +1479,100 @@ Write:
         except Exception as e:  # noqa: BLE001
             log.warning("scene acting failed on model %s: %s", m, e)
     return {"error": "The AI could not write this scene's acting. Try again."}
+
+
+# ---------------------------------------------------------------- checking the AI's acting before it is used
+# Now and then a model "thinks out loud" inside a field (a whole run-on sentence where a name belongs). Such an entry
+# is mended when it can be (the name it starts with) and dropped when it cannot, so no garbage reaches the script.
+_ACT_WORD = re.compile(r"^[a-z][a-z_]{1,29}$")
+
+
+def _who(v, names: list) -> str:
+    """A character's name as the show spells it, else ""."""
+    t = str(v or "").strip()
+    if not t:
+        return ""
+    for n in names:
+        if t.lower() == n.lower():
+            return n
+    for n in sorted(names, key=len, reverse=True):   # "KaranidlyNameIs…": the name it starts with
+        if len(n) >= 2 and t.lower().startswith(n.lower()):
+            return n
+    return ""
+
+
+def _short(v, n: int) -> str:
+    t = re.sub(r"\s+", " ", str(v or "")).strip()
+    return t if len(t) <= n else ""   # too long to be what the field means: left out
+
+
+def _clean_acting_line(item: dict, names: list) -> dict:
+    out = {}
+    dos = []
+    for d in item.get("do") or []:
+        if not isinstance(d, dict):
+            continue
+        who = _who(d.get("who"), names)
+        act = re.sub(r"[\s-]+", "_", str(d.get("act") or "").strip().lower())
+        if not who or not _ACT_WORD.match(act):
+            continue
+        rec = {"who": who, "act": act}
+        for f, n in (("target", 40), ("at", 30), ("place", 40)):
+            v = _short(d.get(f), n)
+            if v:
+                rec[f] = v
+        dos.append(rec)
+    if dos:
+        out["do"] = dos[:6]
+    cam = item.get("camera")
+    if isinstance(cam, dict) and _short(cam.get("shot"), 20):
+        c = {"shot": _short(cam.get("shot"), 20).lower()}
+        for f in ("on", "with"):
+            v = _short(cam.get(f), 40)
+            if v:
+                c[f] = v
+        out["camera"] = c
+    reacts = []
+    for r in item.get("react") or []:
+        if not isinstance(r, dict):
+            continue
+        who = _who(r.get("who"), names)
+        if not who:
+            continue
+        rec = {"who": who}
+        for f, n in (("face", 20), ("to", 40), ("at", 30)):
+            v = _short(r.get(f), n)
+            if v:
+                rec[f] = v
+        reacts.append(rec)
+    if reacts:
+        out["react"] = reacts[:6]
+    return out
+
+
+def _clean_setup(st: dict, names: list) -> dict:
+    things = []
+    for t in st.get("things") or []:
+        if not isinstance(t, dict) or not _short(t.get("thing"), 40):
+            continue
+        rec = {"thing": _short(t.get("thing"), 40)}
+        for f, n in (("color", 20), ("size", 20), ("where", 40)):
+            v = _short(t.get(f), n)
+            if v:
+                rec[f] = v
+        try:
+            c = int(t.get("count") or 1)
+            if 1 < c <= 9:
+                rec["count"] = c
+        except (TypeError, ValueError):
+            pass
+        things.append(rec)
+    start = []
+    for t in st.get("start") or []:
+        who = _who((t or {}).get("who"), names) if isinstance(t, dict) else ""
+        if who:
+            start.append({"who": who, **({"where": _short(t.get("where"), 40)} if _short(t.get("where"), 40) else {})})
+    return {"things": things[:12], "start": start[:8]}
 
 
 def _things_list() -> str:

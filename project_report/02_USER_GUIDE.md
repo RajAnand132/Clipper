@@ -316,10 +316,14 @@ that don't fit are greyed out (nothing scary for toddlers). **🎲 Surprise me**
   language, aspect ratio, story continuity, format and recipe. Changes apply to the next episodes; episodes already
   made stay as they are.
 - **Pitches are kept** (`data/series/<show>/pitches.json`). **Refresh AI Ideas** asks the AI once and adds a set
-  (Set 1, Set 2…, listed beside the button); switch between the sets to compare them, see which recipe each was made with, **✏️ Edit** a pitch
+  (Set 1, Set 2…, listed beside the button) for the episode length chosen on the page (quick pick, number of scenes,
+  pacing): the set keeps that length, its outline is planned for it, and clicking the set brings that length back;
+  switch between the sets to compare them, see which recipe each was made with, **✏️ Edit** a pitch
   (saved at once) or delete a set. A reload or switching shows loses nothing and calls no AI. Sets belong to the show
-  and are never deleted by making an episode: a set an episode was made from turns **green**, and its pitch says
-  "✅ Made as Episode N"; every set stays to use for later episodes.
+  and are never deleted by making an episode. As soon as an episode is approved from a pitch, its set turns **green**
+  (⏳) and the pitch says "⏳ In production as Episode N" (its write button is off while the episode is being made or
+  stopped part-way); once the episode is finished it says "✅ Made as Episode N" and can be used again. Every set stays
+  to use for later episodes.
 - **Each pitch is a full story plan**: open **📜 The full story** on its card for the whole story, who does what
   (3–5 characters) and a scene-by-scene outline with a place for each moment. The script is written to follow it.
 - **Next-episode pitches** happen in different places; one always takes the cast somewhere new, and one picks up
@@ -334,7 +338,8 @@ Nothing is lost. The script is saved the moment production starts (`data/series/
 On the stopped episode (the orange banner, the Script Review tab, or its card) you get two buttons:
 - **▶ Resume production**: carries on with the same script; every scene already finished, every scene's voices, its 3D
   animation (even part-drawn, in 150-frame pieces) and the music are reused; only what is missing is made.
-- **📝 Open the saved script**: puts the script back in Script Review (no AI calls). Change what you like and approve
+- **📝 Open the saved script**: puts the script back in Script Review (no AI calls), with **▶ Resume production ·
+  Episode N** and **🌙 Resume in Queue** (not "Approve & Start") and a line saying how many scenes are already made. Change what you like and approve
   it again: scenes you did not change keep their finished video, voices and animation (even if PeakCut was updated in
   between); only the scenes you changed are made again, and a scene whose words did not change keeps its voices.
 

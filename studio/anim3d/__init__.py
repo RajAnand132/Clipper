@@ -236,12 +236,35 @@ def thing_preview(series: dict, prop: dict, fmt: dict, out_jpg: Path, browser=No
         return False
 
 
-def portrait(character: dict, fmt: dict, out_jpg: Path) -> bool:
-    """A close-up picture of a character's 3D design, for the Character Vault card."""
+def portrait_place(series: dict | None) -> str:
+    """The place a character's portrait is taken in: the show's own world, not always a forest. The first place in
+    its Location Vault, else the first place of its recipe's world, else a forest."""
+    from studio import recipes
+    from studio.anim3d import sets as _sets
+    for loc in (series or {}).get("locations") or []:
+        if loc.get("kit") in _sets.KITS:
+            return loc["kit"]
+    if series:
+        r = recipes.of_series(series)
+        if "mixed" not in r["worlds"]:
+            pool = [k for k in recipes.place_pool(r) if k in _sets.KITS]
+            if pool:
+                return pool[0]
+    return "forest_green"
+
+
+def portrait(character: dict, fmt: dict, out_jpg: Path, series: dict | None = None) -> bool:
+    """A close-up picture of a character's 3D design, for the Character Vault card, in the show's own world."""
+    from studio.anim3d import models as _models, sets as _sets
     d = characters.design_for(character, fmt)
+    kit = portrait_place(series)
+    world = {"preset": kit, "mood": "day"}
+    lib = _models.world_set(kit, kit in _sets.INDOOR)   # a place built from library models needs them loaded
+    if lib:
+        world["lib"] = lib
     spec = {"w": 1024, "h": 1024, "fps": 30, "duration": 1, "seed": 5, "fov": 30,
             "render_style": fmt.get("render_style", "cinematic"),
-            "world": {"preset": "forest_green", "mood": "day"},
+            "world": world, "models": _models.spec_models([i for ids in lib.values() for i in ids]) if lib else [],
             "cast": [{"id": "c", "name": character.get("name", ""), "design": d, "x": 0, "z": 0, "yaw": 0}],
             "lines": [], "words": [], "actions": [], "emotions": [{"who": "c", "t0": 0, "t1": 5, "emo": "happy"}],
             "shots": [{"kind": "close", "t0": 0, "t1": 5, "target": "c"}]}

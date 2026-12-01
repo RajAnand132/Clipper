@@ -61,16 +61,41 @@ def get(sid: str, ep: int) -> dict:
     """Every set of the show, and the pitch chosen for this episode (no AI call)."""
     d = _read(sid)
     ch = d["chosen"].get(str(int(ep))) or {}
+    _mark_in_production(sid, d)
     return {"ep": int(ep), "sets": d["sets"], "chosen": ch.get("pitch")}
 
 
-def add_set(sid: str, ep: int, pitches: list, recipe: dict | None = None) -> dict:
+def _mark_in_production(sid: str, d: dict) -> None:
+    """A pitch whose episode is being made, or was stopped part-way (approved: its script is in the episode's folder,
+    and the episode is not finished), is marked "making_ep" (shown green, "In production"; not written again). Worked
+    out each time, not stored: a finished episode is marked "made_ep" by finish() instead."""
+    for ep, ch in (d.get("chosen") or {}).items():
+        try:
+            n = int(ep)
+        except (TypeError, ValueError):
+            continue
+        if not (memory.SERIES_DIR / sid / "episodes" / f"ep_{n:03d}" / "script.json").is_file():
+            continue   # written but not approved yet
+        if ((memory.get_episode(sid, n) or {}).get("status")) == "completed":
+            continue
+        st = next((s for s in d["sets"] if s.get("id") == ch.get("set_id")), None)
+        i = ch.get("idx")
+        p = st["pitches"][i] if st is not None and isinstance(i, int) and 0 <= i < len(st["pitches"]) else None
+        if p is None:   # recorded before the set was known: the pitch with the same title
+            title = str((ch.get("pitch") or {}).get("title") or "").strip()
+            p = next((q for s in d["sets"] for q in s["pitches"] if title and str(q.get("title") or "").strip() == title), None)
+        if p is not None and not p.get("made_ep"):
+            p["making_ep"] = n
+
+
+def add_set(sid: str, ep: int, pitches: list, recipe: dict | None = None, length: dict | None = None) -> dict:
     """Keep a new set of pitches (made while episode `ep` was next); returns the set."""
     with _lock:
         d = _read(sid)
         n = max([s.get("n", 0) for s in d["sets"]] or [0]) + 1
         st = {"id": uuid.uuid4().hex[:10], "n": n, "made_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
               "for_ep": int(ep), "recipe": recipe or None,
+              "length": length or None,   # {"scenes": 12, "sec": 60}: the episode length chosen when it was made
               "pitches": [dict(p) for p in pitches if isinstance(p, dict)]}
         for i, p in enumerate(st["pitches"]):
             p["id"] = p.get("id") or f"pitch_{i + 1}"

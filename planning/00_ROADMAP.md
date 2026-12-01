@@ -12,7 +12,7 @@
 > scene-by-scene outline with places), kept as sets in `pitches.json` (switch, edit, delete; the set an episode was
 > made from turns green), and every show setting can be changed after the show is made (✏️ Edit / Show settings).
 > Tests: story 194, anim3d 45, sets 43, production 77, characters 45, sound 67, progress 37, queue 28, speed 15,
-> recipes 68 — all pass.
+> recipes 70 — all pass.
 
 The plans grew one by one, so the same work appeared in several of them (the GPU encoder in 02, 08 and 18; voice
 effects in 18 and 19; the live preview in 09, 18 and 19; the shorts flywheel in 06, 08 and 18; wind, eyes and tails

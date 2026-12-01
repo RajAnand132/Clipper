@@ -188,6 +188,30 @@ def interrupted_episodes() -> list:
     return out
 
 
+def stop_all() -> dict:
+    """Cleanly stop every episode currently being made, keeping all finished scenes."""
+    from studio import series as series_engine
+    count = 0
+    for p in being_made():
+        res = series_engine.stop_episode_production(p["sid"], p["ep_num"])
+        if res.get("ok"):
+            count += 1
+    return {"ok": True, "stopped": count, "message": f"Stopping {count} episode(s)"}
+
+
+def resume_all() -> dict:
+    """Resume every stopped/interrupted episode in parallel."""
+    from studio import series as series_engine
+    count = 0
+    for p in interrupted_episodes():
+        if not p.get("can_resume", True):
+            continue
+        res = series_engine.resume_episode_production(p["sid"], p["ep_num"])
+        if res.get("ok"):
+            count += 1
+    return {"ok": True, "resumed": count, "message": f"Resumed {count} episode(s)"}
+
+
 def _guess_left(waiting: list) -> float | None:
     """Roughly how long the waiting episodes take, from the speeds this machine has measured (studio/progress.py)."""
     from studio import progress

@@ -3522,11 +3522,16 @@ def _series_pitch_set_new(sid: str, body: dict = Body(default={})):
     s = memory.get_series(sid)
     if not s:
         raise HTTPException(404, "Series not found")
-    res = storyteller.pitch_next_episodes(sid)
+    try:   # the episode length chosen on the page (quick pick, number of scenes, pacing): kept with the set
+        scenes = max(3, min(25, int((body or {}).get("target_scenes") or 0))) if (body or {}).get("target_scenes") else 0
+        sec = max(10, min(120, int((body or {}).get("scene_duration") or 0))) if (body or {}).get("scene_duration") else 0
+    except (TypeError, ValueError):
+        scenes, sec = 0, 0
+    res = storyteller.pitch_next_episodes(sid, scenes, sec)
     if not res:
         raise HTTPException(503, "No pitches came back. Check the AI page, then try again.")
     ep = _pitch_ep(sid, (body or {}).get("ep"))
-    st = pitch_store.add_set(sid, ep, res, recipes.of_series(s))
+    st = pitch_store.add_set(sid, ep, res, recipes.of_series(s), {"scenes": scenes, "sec": sec} if scenes and sec else None)
     ctx.bump()
     return {**pitch_store.get(sid, ep), "new": st["id"]}
 
@@ -3572,6 +3577,11 @@ def _generate_series_script(sid: str, body: dict = Body(...)):
     )
     if isinstance(script, dict) and script.get("error"):
         raise HTTPException(503, script["error"])
+    try:   # the draft is kept in a file at once: a reload or restart never loses it (studio/drafts.py)
+        from studio import drafts
+        drafts.save(sid, script, _pitch_ep(sid, body.get("ep")))
+    except Exception as e:  # noqa: BLE001
+        log.warning("the draft script was not kept: %s", e)
     try:   # the pitch (or own idea) this episode is written from, kept until the episode is made
         from studio import pitch_store
         ref = body.get("pitch_ref") if isinstance(body.get("pitch_ref"), dict) else {}
@@ -3607,7 +3617,35 @@ def _approve_series_episode(sid: str, ep_num: int, body: dict = Body(...)):
     if not script:
         raise HTTPException(400, "Script data is required for approval")
     # a queued episode can be started by hand too: the queue shows it as being made and does not make it again
-    return series_engine.start_episode_production(sid, ep_num, script)
+    res = series_engine.start_episode_production(sid, ep_num, script)
+    from studio import drafts
+    drafts.clear(sid)   # approved: the episode keeps its own copy of the script now
+    return res
+
+
+@app.get("/api/series/{sid}/draft")
+def _series_draft(sid: str):
+    """The script being reviewed, saved (studio/drafts.py), or null."""
+    from studio import drafts
+    if not memory.get_series(sid):
+        raise HTTPException(404, "Series not found")
+    return {"draft": drafts.get(sid)}
+
+
+@app.put("/api/series/{sid}/draft")
+def _series_draft_save(sid: str, body: dict = Body(...)):
+    """Save the script being reviewed (edits, acting), so nothing is lost."""
+    from studio import drafts
+    if not memory.get_series(sid) or not isinstance(body.get("script"), dict):
+        raise HTTPException(400, "A script is needed")
+    rec = drafts.save(sid, body["script"], body.get("ep"))
+    return {"ok": True, "saved_at": rec["saved_at"]}
+
+
+@app.delete("/api/series/{sid}/draft")
+def _series_draft_clear(sid: str):
+    from studio import drafts
+    return {"ok": drafts.clear(sid)}
 
 
 @app.get("/api/series/{sid}/next-episode")
@@ -3631,6 +3669,18 @@ def _all_productions():
     return {"productions": episode_queue.being_made() + episode_queue.interrupted_episodes()}
 
 
+@app.post("/api/studio/productions/stop-all")
+def _stop_all_productions():
+    from studio import episode_queue
+    return episode_queue.stop_all()
+
+
+@app.post("/api/studio/productions/resume-all")
+def _resume_all_productions():
+    from studio import episode_queue
+    return episode_queue.resume_all()
+
+
 @app.post("/api/studio/queue")
 def _queue_add(body: dict = Body(...)):
     """{sid, script} queues a newly approved episode; {sid, ep_num} queues one stopped part-way."""
@@ -3638,6 +3688,9 @@ def _queue_add(body: dict = Body(...)):
     res = episode_queue.add(str(body.get("sid") or ""), body.get("script"), body.get("ep_num"))
     if not res.get("ok"):
         raise HTTPException(409, res.get("message") or "Could not add it to the queue")
+    if body.get("script"):   # a newly approved script, queued: the draft is done
+        from studio import drafts
+        drafts.clear(str(body.get("sid") or ""))
     return res
 
 
