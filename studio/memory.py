@@ -225,6 +225,7 @@ def add_episode(series_id: str, episode_data: dict) -> dict | None:
         "summary": episode_data.get("summary", ""),
         "unresolved_hook": episode_data.get("unresolved_hook", ""),
         "story_threads": episode_data.get("story_threads"),   # open threads, rivalries, standings after it
+        "pitch": episode_data.get("pitch"),   # the pitch it was made from (studio/pitch_store.py)
         "featured_characters": episode_data.get("featured_characters", []),
         "status": episode_data.get("status", "draft"),  # draft, approved, rendering, completed
         "script": episode_data.get("script", []),

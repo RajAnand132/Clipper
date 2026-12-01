@@ -1269,6 +1269,12 @@
     .rcp-chip.on { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); font-weight: 600 }
     .rcp-chip.best:not(.on) { border-color: var(--brand-line) }
     .rcp-chip[disabled] { opacity: .4; cursor: not-allowed; background: var(--muted) }
+    /* a set of pitches an episode was made from */
+    .rcp-chip.made { background: var(--good-soft); border-color: var(--good); color: var(--good) }
+    .rcp-chip.made:hover { background: var(--good-soft); border-color: var(--good) }
+    .rcp-chip.made.on { background: var(--good); border-color: var(--good); color: #fff }
+    .pitch-made { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 600; color: var(--good);
+      background: var(--good-soft); border: 1px solid var(--good); border-radius: 999px; padding: 2px 9px; margin-bottom: 8px }
     .rcp-chip[disabled]:hover { background: var(--muted); border-color: var(--line) }
     .rcp-sum { display: flex; flex-wrap: wrap; gap: 6px; align-items: center }
     .rcp-fine > summary { cursor: pointer; font-size: 12.5px; font-weight: 700; color: var(--dim); padding: 4px 0 }
@@ -22654,6 +22660,9 @@
     // ---- Show Recipe (studio/recipes.py, GET /api/studio/recipes): 6 choices that drive the whole show
     async function rcpLoad() {
       if (!S.rcpOpts) { try { S.rcpOpts = await api("/api/studio/recipes"); } catch { S.rcpOpts = null; } }
+      if (!S.videoFormats || !S.videoFormats.some(f => f.recipe)) {   // the formats too (the show panel names its format)
+        try { S.videoFormats = (await api("/api/studio/formats")).formats || []; } catch { }
+      }
       return S.rcpOpts;
     }
     const RCP_ROWS = [["genre", "Genre", "what the stories are"], ["worlds", "World", "where it happens · pick up to 4"],
@@ -22812,6 +22821,18 @@
       if (hit.list[0] && (!t || t === S.serAutoTitle)) serApplyIdea(hit.list[0], true);
     }
 
+    // the saved sets of pitches (studio/pitch_store.py): loaded once per show and episode, drawn again when they come
+    function serPitchSync(s, ep) {
+      if (S.pitchSets && S.pitchSets.sid === s.id && S.pitchSets.ep === ep) return;
+      if (S.pitchSetsLoading === `${s.id}:${ep}`) return;
+      S.pitchSetsLoading = `${s.id}:${ep}`;
+      api(`/api/series/${encodeURIComponent(s.id)}/pitch-sets?ep=${ep}`).then(r => {
+        S.pitchSets = { sid: s.id, ep, sets: r.sets || [], chosen: r.chosen || null };
+        S.pitchSetId = (r.sets || []).length ? r.sets[r.sets.length - 1].id : null;
+        S.pitchSetsLoading = null;
+        if (S.activeSeries?.id === s.id && S.serTab === "pitches") drawSeriesStudio();
+      }).catch(() => { S.pitchSetsLoading = null; });
+    }
     // the series page's Things dialog (GET /api/series/{sid}/things): the show's own things, kept so they look the
     // same in every episode (studio/anim3d/props.py). Built-in things (a ball, a kite) are not listed: they need nothing.
     async function openThingsDlg() {
@@ -22887,11 +22908,24 @@
       const fmts = S.videoFormats || [];
       d.innerHTML = `<form method="dialog" class="dlg" style="width:1100px;max-width:96vw;max-height:94vh;overflow-y:auto;border-radius:18px;padding:24px 28px">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px">
-          <div><h2 style="font-size:19px;font-weight:700;margin:0">🧪 Show Recipe · ${esc(s.title)}</h2>
-            <p class="sub" style="font-size:12.5px;margin:4px 0 0">Changes apply to the next pitches, scripts and episodes. Episodes already made stay as they are.</p></div>
+          <div><h2 style="font-size:19px;font-weight:700;margin:0">✏️ Show settings · ${esc(s.title)}</h2>
+            <p class="sub" style="font-size:12.5px;margin:4px 0 0">Everything chosen when the show was made, changeable now. Changes apply to the next pitches, scripts and episodes; episodes already made stay as they are.</p></div>
           <button type="button" class="btn sm icon ghost" data-act="dlg-close" aria-label="Close">${ic("x")}</button>
         </div>
-        <div class="f" style="margin-bottom:14px">Start from a format (a preset that fills the recipe)
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:12px;margin-bottom:12px;align-items:end">
+          <label class="f">Show title<input id="ss_title" value="${esc(s.title || "")}" style="height:42px" /></label>
+          <label class="f">Genre words <small class="sub" style="font-weight:500">(shown on the show's card)</small><input id="ss_genre" value="${esc(s.genre || "")}" style="height:42px" /></label>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:12px;margin-bottom:12px;align-items:end">
+          <div class="f">Language${modalPick("ss_lang", "Language", SER_LANGUAGES, s.default_language || "en", "Search language...")}</div>
+          <div class="f">Aspect ratio${modalPick("ss_ratio", "Aspect ratio", [
+            { v: "16:9", label: "16:9 Landscape", sub: "Master episode for YouTube", badge: "📺" },
+            { v: "9:16", label: "9:16 Vertical", sub: "Shorts, Reels, TikTok", badge: "📱" }], s.aspect_ratio || "16:9", "Search...")}</div>
+          <div class="f">Story continuity${modalPick("ss_cont", "Story continuity", [
+            { v: "arc", label: "Episodes follow each other", sub: "Each picks up the last one's ending and open threads", badge: "🔗" },
+            { v: "standalone", label: "Standalone episodes", sub: "Each is a complete new adventure", badge: "🎲" }], s.continuity === "standalone" ? "standalone" : "arc", "Search...")}</div>
+        </div>
+        <div class="f" style="margin-bottom:14px">Format (a preset that fills the recipe below)
           ${modalPick("rcp_fmt", "Format preset", fmts.map(f => ({ v: f.id, label: f.name, sub: f.recipe ? rcpLabel("genre", f.recipe.genre) + " · " + rcpLabel("audience", f.recipe.audience) : f.category, badge: f.emoji })), s.format || "kids_3d", "Search formats...")}
         </div>
         <div style="display:flex;justify-content:flex-end;margin-bottom:8px"><button type="button" class="btn sm ghost" data-act="rcp-surprise" data-k="edit">🎲 Surprise me</button></div>
@@ -24241,6 +24275,11 @@
 
       // 1. Pitches Tab
       if (S.serTab === "pitches") {
+        serPitchSync(s, epCount + 1);   // the saved sets for this episode (pitches.json; no AI call)
+        const ps = S.pitchSets && S.pitchSets.sid === s.id && S.pitchSets.ep === epCount + 1 ? S.pitchSets : null;
+        const sets = ps?.sets || [];
+        const cur = sets.find(x => x.id === S.pitchSetId) || sets[sets.length - 1] || null;
+        S.serPitches = cur ? cur.pitches : (ps ? [] : S.serPitches);
         const pitches = S.serPitches || [];
         const targetScenes = S.serTargetScenes || 12;
         const sceneDur = S.serSceneDur || 60;
@@ -24250,9 +24289,21 @@
       <div style="margin-bottom:18px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
         <div>
           <h3 style="font-size:16px;font-weight:600">💡 AI Continuation Pitches (Episode ${epCount + 1})</h3>
-          <p class="sub">Analyzed from past episodes and ongoing world lore in ${lang.toUpperCase()}.</p>
+          <p class="sub">Analyzed from past episodes and ongoing world lore in ${lang.toUpperCase()}. Every set is kept; nothing is lost on a reload.</p>
         </div>
-        <button class="btn sm" data-act="ser-fetch-pitches">${ic("sparkle")} Refresh AI Ideas</button>
+        <!-- the saved sets (Set 1, Set 2…) beside the button that makes a new one -->
+        <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;max-width:100%">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:flex-end">
+            ${sets.map(x => {
+              const on = cur && x.id === cur.id, when = new Date(x.made_at).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+              const r = x.recipe ? `${rcpLabel("genre", x.recipe.genre)} · ${(x.recipe.worlds || []).map(w => rcpLabel("worlds", w).replace(/ \(.*\)$/, "")).join(", ")} · ${rcpLabel("audience", x.recipe.audience)}` : "";
+              const made = x.pitches.filter(p => p.made_ep).map(p => p.made_ep);   // episodes made from this set: green
+              return `<span style="display:inline-flex;align-items:center;gap:2px"><button type="button" class="rcp-chip ${on ? "on" : ""} ${made.length ? "made" : ""}" data-act="ser-pitch-set" data-id="${esc(x.id)}" title="${esc((made.length ? "Episode " + made.join(", ") + " made from this set · " : "") + (r ? "Made with: " + r + " · " : "") + when)}">${made.length ? "✅ " : ""}Set ${x.n}${x.pitches.some(p => p.edited) ? " ✏️" : ""}</button><button type="button" class="btn sm icon ghost" data-act="ser-pitch-set-del" data-id="${esc(x.id)}" data-n="${x.n}" title="Delete set ${x.n}" style="width:24px;height:24px;color:var(--faint)">${ic("x")}</button></span>`;
+            }).join("")}
+            <button class="btn sm" data-act="ser-fetch-pitches" title="One AI request: a new set of 3 pitches, kept beside the earlier sets">${ic("sparkle")} Refresh AI Ideas</button>
+          </div>
+          ${cur ? `<small class="sub" style="font-size:11.5px;text-align:right">Set ${cur.n} of ${sets.length}${cur.for_ep ? ` (made for Episode ${cur.for_ep})` : ""} · ${esc(new Date(cur.made_at).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}${cur.recipe ? ` · made with ${esc(rcpLabel("genre", cur.recipe.genre))}, ${esc((cur.recipe.worlds || []).map(w => rcpLabel("worlds", w)).join(", "))}, ${esc(rcpLabel("flavour", cur.recipe.flavour))}, ${esc(rcpLabel("audience", cur.recipe.audience))}` : ""}</small>` : ""}
+        </div>
       </div>
 
       <!-- Episode Length & Target Scenes Selector for Long Video Format -->
@@ -24285,17 +24336,33 @@
       </div>
 
       ${serCastCardHtml(s, epCount + 1)}
-      <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(280px, 1fr));gap:16px;margin-bottom:32px">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(280px, 1fr));gap:16px;margin-bottom:32px;align-items:start">
         ${pitches.length ? pitches.map((p, i) => `
           <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;padding:20px;border-radius:14px;border:1px solid var(--line);background:var(--muted)">
             <div>
               <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-                <span class="pill ${p.type === 'mystery' ? 'warn' : p.type === 'new_character' ? 'ok' : 'primary'}" style="text-transform:capitalize">${esc(p.type || 'Adventure')}</span>
-                <span class="sub" style="font-size:11px">Option ${i + 1}</span>
+                <span class="pill ${p.type === 'mystery' ? 'warn' : p.type === 'new_character' ? 'ok' : 'primary'}" style="">${esc(String(p.type || 'adventure').replace(/[_-]+/g, ' ').trim().replace(/(^|\s)\S/g, c => c.toUpperCase()))}</span>
+                <span class="sub" style="font-size:11px">${cur ? `Set ${cur.n} · ` : ""}Option ${i + 1}</span>
               </div>
-              <h4 style="font-size:15px;font-weight:600;margin-bottom:6px">${esc(p.title)}</h4>
+              ${p.made_ep ? `<div class="pitch-made" title="This pitch was made into an episode; it can be used again">✅ Made as Episode ${p.made_ep}</div>` : ""}
+              ${S.pitchEdit === i && cur ? `<div style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px">
+                <input id="pe_title" value="${esc(p.title || "")}" placeholder="Title" style="height:38px;font-weight:600" />
+                <textarea id="pe_logline" rows="3" placeholder="In short (the card's summary)" style="font-size:13px">${esc(p.logline || "")}</textarea>
+                <textarea id="pe_story" rows="6" placeholder="The whole story: start, problem, twist, climax, ending" style="font-size:12.5px">${esc(p.story || "")}</textarea>
+                <textarea id="pe_hook" rows="2" placeholder="Hook" style="font-size:12px">${esc(p.hook || "")}</textarea>
+                <div style="display:flex;gap:6px;justify-content:flex-end"><button type="button" class="btn sm ghost" data-act="ser-pitch-edit-cancel">Cancel</button><button type="button" class="btn sm primary" data-act="ser-pitch-edit-save" data-idx="${i}">Save</button></div>
+              </div>` : `
+              <h4 style="font-size:15px;font-weight:600;margin-bottom:6px">${esc(p.title)}${p.edited ? ` <small class="sub" style="font-weight:500">(edited)</small>` : ""}</h4>
               <p class="sub" style="font-size:13px;line-height:1.5;margin-bottom:12px">${esc(p.logline)}</p>
               ${p.hook ? `<div style="font-size:12px;padding:8px 10px;background:rgba(255,255,255,0.6);border-radius:8px;margin-bottom:12px"><b>Hook:</b> ${esc(p.hook)}</div>` : ''}
+              ${p.places?.length ? `<div class="rcp-places" style="margin-bottom:10px"><b>📍 Places:</b> ${p.places.map(k => esc(S.rcpOpts?.kits?.[k] || k)).join(" · ")}</div>` : ""}
+              ${p.story || (p.roles || []).length || (p.outline || []).length ? `<details style="margin-bottom:10px;font-size:12.5px;background:rgba(255,255,255,0.6);border:1px solid var(--line);border-radius:8px;padding:8px 10px">
+                <summary style="cursor:pointer;font-weight:600">📜 The full story${(p.outline || []).length ? ` · ${p.outline.length} moments` : ""}${(p.roles || []).length ? ` · ${p.roles.length} characters` : ""}</summary>
+                ${p.story ? `<p style="margin:8px 0;line-height:1.5">${esc(p.story)}</p>` : ""}
+                ${(p.roles || []).length ? `<div style="margin:8px 0"><b>👥 Who does what</b><ul style="margin:4px 0 0 18px;padding:0">${p.roles.map(r => `<li><b>${esc(r.name || "")}</b>: ${esc(r.role || "")}</li>`).join("")}</ul></div>` : ""}
+                ${(p.outline || []).length ? `<div style="margin:8px 0 0"><b>🎬 Scene by scene</b><ol style="margin:4px 0 0 18px;padding:0">${p.outline.map(o => `<li style="margin-bottom:4px">${o.place ? `<span class="pill sm">📍 ${esc(S.rcpOpts?.kits?.[o.place] || o.place)}</span> ` : ""}${(o.who || []).length ? `<b>${esc(o.who.join(", "))}</b>: ` : ""}${esc(o.what || "")}</li>`).join("")}</ol></div>` : ""}
+              </details>` : ""}
+              ${cur ? `<button type="button" class="btn sm ghost" data-act="ser-pitch-edit" data-idx="${i}" style="margin-bottom:6px">✏️ Edit</button>` : ""}`}
               ${p.new_character ? `<div style="font-size:12px;color:var(--brand-deep);margin-bottom:12px">✨ Introduces new character: <b>${esc(p.new_character.name)}</b> (${esc(p.new_character.species || '')})</div>` : ''}
               ${(p.featured_characters || []).length ? `<div style="font-size:12px;color:var(--dim);margin-bottom:6px">👥 Features: ${(p.featured_characters || []).map(esc).join(", ")}${S.epCast && S.epCast.length ? ` <span style="color:var(--faint)">(your cast above is used)</span>` : ""}</div>` : ''}
             </div>
@@ -24760,7 +24827,7 @@
             <span class="pill">${esc(s.genre || '3D Animation')}</span>
             <span class="pill ok">${(s.default_language || 'en').toUpperCase()}</span>
           </div>
-          ${S.rcpOpts ? `<div style="margin-top:6px">${rcpSummaryHtml(rcpOfSeries(s))}</div>` : `<p class="sub" style="font-size:13px">${esc(s.visual_style || '')}</p>`}
+          ${S.rcpOpts ? `<div style="margin-top:6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">${rcpSummaryHtml(rcpOfSeries(s))}<button type="button" class="btn sm ghost" data-act="rcp-open" title="Change the show's title, genre, recipe, language, aspect or continuity" style="padding:2px 10px;font-size:12px">✏️ Edit</button></div>` : `<p class="sub" style="font-size:13px">${esc(s.visual_style || '')}</p>`}
         </div>
 
         <!-- Stylized PeakCut Controls: back to all shows on top (like the other pages' back buttons), the show's tools below -->
@@ -24779,7 +24846,7 @@
 
           <button type="button" class="btn sm ghost" data-act="ser-delete-show" data-sid="${esc(s.id)}" data-title="${esc(s.title)}" style="color:#ef4444;border-color:rgba(239,68,68,0.25);height:36px;display:flex;align-items:center;gap:6px" title="Delete this show">${ic("trash")} Delete</button>
           <button type="button" class="btn sm" data-act="th-open" style="height:36px;padding:0 12px;background:var(--muted);border:1px solid var(--line-2,#d5cec6);color:var(--text);font-weight:600;border-radius:10px;flex-shrink:0;display:flex;align-items:center;gap:6px;white-space:nowrap" title="The show's own things (a basket, a magic lamp…): recolour or redesign them">📦 Things</button>
-          <button type="button" class="btn sm" data-act="rcp-open" style="height:36px;padding:0 12px;background:var(--muted);border:1px solid var(--line-2,#d5cec6);color:var(--text);font-weight:600;border-radius:10px;flex-shrink:0;display:flex;align-items:center;gap:6px;white-space:nowrap" title="The show's recipe: genre, world, flavour, audience, look and telling. Changes apply to the next episodes">🧪 Recipe</button>
+          <button type="button" class="btn sm" data-act="rcp-open" style="height:36px;padding:0 12px;background:var(--muted);border:1px solid var(--line-2,#d5cec6);color:var(--text);font-weight:600;border-radius:10px;flex-shrink:0;display:flex;align-items:center;gap:6px;white-space:nowrap" title="Everything chosen for this show: title, genre, recipe, language, aspect, continuity. Changes apply to the next episodes">✏️ Show settings</button>
           <button type="button" class="btn sm" data-act="q-open" style="height:36px;padding:0 12px;background:var(--muted);border:1px solid var(--line-2,#d5cec6);color:var(--text);font-weight:600;border-radius:10px;flex-shrink:0;display:flex;align-items:center;gap:6px;white-space:nowrap" title="Approved episodes made one after the other, e.g. overnight">🌙 Queue${S.queueCount ? ` (${S.queueCount})` : ""}</button>
           <button type="button" class="btn sm" data-act="mv-open" style="height:36px;padding:0 12px;background:var(--muted);border:1px solid var(--line-2,#d5cec6);color:var(--text);font-weight:600;border-radius:10px;display:flex;align-items:center;gap:6px;white-space:nowrap" title="Every movement the characters can do, for all series">🎬 Movements</button>
           <button class="btn sm primary" data-act="ser-new-show-btn" style="height:36px;display:flex;align-items:center;gap:6px">${ic("plus")} New 3D Series</button>
@@ -26237,12 +26304,41 @@
           drawSeriesStudio();
           return;
         }
-        if (a === "ser-fetch-pitches") {
-          const done = busy(b, "Analyzing prior episodes…");
+        if (a === "ser-fetch-pitches") {   // one AI request: a new set, kept in pitches.json with the others
+          const ep = (S.activeSeries?.episodes || []).length + 1;
+          const done = busy(b, "Writing a new set of pitches…");
           try {
-            S.serPitches = await api(`/api/series/${encodeURIComponent(S.activeSeriesId)}/pitches`);
+            const r = await send(`/api/series/${encodeURIComponent(S.activeSeriesId)}/pitch-sets`, { ep });
+            S.pitchSets = { sid: S.activeSeriesId, ep, sets: r.sets || [], chosen: r.chosen || null };
+            S.pitchSetId = r.new; S.pitchEdit = null;
+            toast("A new set of pitches is ready (the earlier sets are kept)", "ok");
           } catch (err) { toast(err.message, "bad"); }
           finally { done(); }
+          return drawSeriesStudio();
+        }
+        if (a === "ser-pitch-set") { S.pitchSetId = d.id; S.pitchEdit = null; return drawSeriesStudio(); }
+        if (a === "ser-pitch-set-del") {
+          if (!await ask(`Delete set ${d.n}?`, "Its pitches are removed from this episode's saved sets.", "Delete", true)) return;
+          const ep = S.pitchSets?.ep;
+          try {
+            await send(`/api/series/${encodeURIComponent(S.activeSeriesId)}/pitch-sets/${encodeURIComponent(d.id)}?ep=${ep}`, {}, "DELETE");
+            S.pitchSets.sets = S.pitchSets.sets.filter(x => x.id !== d.id);
+            if (S.pitchSetId === d.id) S.pitchSetId = S.pitchSets.sets.length ? S.pitchSets.sets[S.pitchSets.sets.length - 1].id : null;
+          } catch (err) { toast(err.message, "bad"); }
+          return drawSeriesStudio();
+        }
+        if (a === "ser-pitch-edit") { S.pitchEdit = +d.idx; return drawSeriesStudio(); }
+        if (a === "ser-pitch-edit-cancel") { S.pitchEdit = null; return drawSeriesStudio(); }
+        if (a === "ser-pitch-edit-save") {
+          const ps = S.pitchSets, set = ps?.sets.find(x => x.id === S.pitchSetId) || ps?.sets[ps.sets.length - 1];
+          if (!set) return;
+          const idx = +d.idx;
+          const body = { ep: ps.ep, title: $("#pe_title")?.value || "", logline: $("#pe_logline")?.value || "", hook: $("#pe_hook")?.value || "",
+            ...($("#pe_story") ? { story: $("#pe_story").value || "" } : {}) };
+          try {
+            set.pitches[idx] = await send(`/api/series/${encodeURIComponent(S.activeSeriesId)}/pitch-sets/${encodeURIComponent(set.id)}/${idx}`, body, "PUT");
+            S.pitchEdit = null; toast("Pitch saved", "ok");
+          } catch (err) { toast(err.message, "bad"); }
           return drawSeriesStudio();
         }
         if (a === "ser-set-scenes") {
@@ -26286,9 +26382,17 @@
           const s = S.activeSeries; if (!s || !S.rcp?.edit) return;
           const done = busy(b, "Saving…");
           try {
-            S.activeSeries = await send("/api/series/" + encodeURIComponent(s.id), { recipe: S.rcp.edit, format: $("#rcp_fmt")?.value || s.format || "" }, "PUT");
+            const title = $("#ss_title")?.value?.trim();
+            if ($("#ss_title") && !title) { done(); return toast("The show needs a title", "warn"); }
+            S.activeSeries = await send("/api/series/" + encodeURIComponent(s.id), {
+              recipe: S.rcp.edit, format: $("#rcp_fmt")?.value || s.format || "",
+              ...(title ? { title } : {}), ...($("#ss_genre") ? { genre: $("#ss_genre").value.trim() } : {}),
+              ...($("#ss_lang")?.value ? { default_language: $("#ss_lang").value } : {}),
+              ...($("#ss_ratio")?.value ? { aspect_ratio: $("#ss_ratio").value } : {}),
+              ...($("#ss_cont")?.value ? { continuity: $("#ss_cont").value } : {})
+            }, "PUT");
             $("#formdlg").close();
-            toast("Recipe saved: the next episodes follow it", "ok");
+            toast("Show settings saved: the next episodes follow them", "ok");
             drawSeriesStudio();
           } catch (e) { toast(e.message || "Could not save the recipe", "bad"); }
           finally { done(); }
@@ -26306,8 +26410,11 @@
           const sceneDur = S.serSceneDur || 60;
           const done = busy(b, "Writing script…");
           try {
+            const set = S.pitchSets?.sets?.find(x => x.id === S.pitchSetId) || S.pitchSets?.sets?.[S.pitchSets.sets.length - 1];
             S.draftScript = await send(`/api/series/${encodeURIComponent(S.activeSeriesId)}/script`, {
               pitch,
+              ep: (S.activeSeries?.episodes || []).length + 1,
+              pitch_ref: set ? { set_id: set.id, idx } : undefined,
               target_scenes: targetScenes,
               scene_duration: sceneDur,
               cast: serEpisodeCast(pitch),

@@ -71,6 +71,16 @@ def list_productions(series_id: str) -> list[dict]:
     return out
 
 
+def _kept_pitch(series_id: str, ep_num: int):
+    """The pitch an episode was written from (studio/pitch_store.py), marked as made in its set; every set stays."""
+    try:
+        from studio import pitch_store
+        return pitch_store.finish(series_id, ep_num)
+    except Exception as e:  # noqa: BLE001
+        log.warning("the pitch of episode %s was not kept: %s", ep_num, e)
+        return None
+
+
 def _design(character: dict, series: dict) -> None:
     """The AI designer gives a new character its 3D look; without an AI the word rules do it at render time."""
     try:
@@ -252,6 +262,7 @@ def _run_episode_pipeline(series_id: str, ep_num: int, script: dict, keep_finish
         "summary": script.get("synopsis", ""),
         "unresolved_hook": script.get("unresolved_hook", ""),
         "story_threads": script.get("story_threads") if isinstance(script.get("story_threads"), dict) else None,
+        "pitch": _kept_pitch(series_id, ep_num) if ok else None,   # the pitch it was made from (marked in its set)
         "narrative_walkthrough": script.get("narrative_walkthrough"),
         "featured_characters": sorted({ln.get("speaker") for sc in saved_scenes for ln in sc.get("lines", [])
                                        if ln.get("speaker") and ln.get("speaker").lower() != "narrator"}),

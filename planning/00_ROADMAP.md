@@ -8,8 +8,11 @@
 > Recipe (6 choices the whole show follows), ideas from 13 worlds with their places, pitches that travel, the story so
 > far kept between episodes (or standalone episodes), things in or on containers, absent characters in thought
 > bubbles and the 📦 Things page. The New 3D Series form asks the AI only when Get ideas, Suggest or Build series is
-> pressed. Tests: story 194, anim3d 45, sets 43, production 77, characters 45, sound 67, progress 37, queue 28,
-> speed 15, recipes 55 — all pass.
+> pressed, and every idea carries its whole recipe. Pitches are full story plans (the whole story, who does what, a
+> scene-by-scene outline with places), kept as sets in `pitches.json` (switch, edit, delete; the set an episode was
+> made from turns green), and every show setting can be changed after the show is made (✏️ Edit / Show settings).
+> Tests: story 194, anim3d 45, sets 43, production 77, characters 45, sound 67, progress 37, queue 28, speed 15,
+> recipes 68 — all pass.
 
 The plans grew one by one, so the same work appeared in several of them (the GPU encoder in 02, 08 and 18; voice
 effects in 18 and 19; the live preview in 09, 18 and 19; the shorts flywheel in 06, 08 and 18; wind, eyes and tails
@@ -148,8 +151,14 @@ format and followed by ideas, pitches, scripts, characters, places, music, look 
 two from one world, "More ideas" brings new ones, 30 built-in ideas); **pitches that travel**; **the story so far**
 (open threads, rivalries, standings) kept between episodes; kid-safe current affairs; 3 new formats and honest format
 names; all 57 places in the picker; things **in or on containers**; **absent characters in a thought bubble**; the
-📦 **Things page** (preview, recolour, redesign). Decided differently: the 5 tabs stay (owner), New Show stays one
-form with the recipe in it. Details in plans 15 and 16.
+📦 **Things page** (preview, recolour, redesign). Added after review with the owner (1 December): the New 3D Series
+form asks before opening and calls the AI only on Get ideas / Suggest / Build series; each idea carries its whole
+recipe, applied by Use This Blueprint; "Build series from this" reads the recipe from the pasted idea; Story
+continuity works (follow on, or standalone); **pitches as full story plans**, **kept in sets** in
+`data/series/<id>/pitches.json` (Refresh AI Ideas adds a set; switch, edit, delete; the set an episode was made from
+turns green and every set stays); **✏️ Show settings** edits the title, genre words, language, aspect, continuity,
+format and recipe after the show is made. Decided differently: the 5 tabs stay (owner), New Show stays one form with
+the recipe in it, editing uses its own dialog (so no characters are made again). Details in plans 15 and 16.
 
 The plan as it was agreed:
 - **First, refresh plans 15 and 16** (agreed 30 November) with what each recipe option can show now: Steps 1–2 and

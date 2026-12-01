@@ -147,6 +147,7 @@ what make the ideas varied.
 | 2. New Show | the 🧪 Show Recipe box in the existing New 3D Series form (chips, greyed pairs, "works best with" looks, 🎲 Surprise me); the format picker fills it; ideas follow it and show their places; Visual Style DNA, aspect and continuity folded into ⚙️ Fine-tune ("for AI pictures only"); the old 3D look picker replaced by the recipe's Look |
 | 3. Series page | **5 tabs kept** (owner's decision, 30 November); the recipe shown under the title; a 🧪 Recipe dialog changes it or switches the show to another format preset (also plan 08's format switcher); 📦 Things dialog (plan 14 Stage 4 leftover) |
 | 4. AI within the recipe | ideas, pitches, scripts, new characters and new places all get `recipes.brief` |
+| Added after review (1 December) | New 3D Series asks before opening (the app's own dialog); Aspect ratio and Story continuity back in the main form, continuity now saved and followed (`series["continuity"]`: arc or standalone); "Build series from this" reads the recipe; the 🧪 Recipe dialog became **✏️ Show settings** (title, genre words, language, aspect, continuity, format, recipe), opened also by ✏️ Edit beside the recipe tags under the title |
 
 Decided differently or not built: New Show stays one form (not 3 steps) and the idea cards show the cast as names,
 not 3D portraits with voices; the "Paste my idea" shortcut is the existing "Start from your own idea" box; "popular

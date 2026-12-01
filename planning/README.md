@@ -14,7 +14,8 @@ each left-over piece of every plan below is built. Start there.
 **Where we are (30 November 2026):** roadmap Steps 1–5 are complete and tested (living scenes with water, traffic
 and vehicle rides; better bodies and journeys; the "What's on screen" check and a full test episode; faster making with
 Stop, time left and the overnight queue; Show Recipes, ideas from many worlds, things in containers, thought bubbles
-for absent characters and the Things page). **Step 6 (richer look and sound) is next.**
+for absent characters, the Things page, pitches as full story plans kept in sets, and every show setting editable).
+**Step 6 (richer look and sound) is next.**
 
 ## Master Plan Registry
 

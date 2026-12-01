@@ -3485,9 +3485,70 @@ def _synthesize_draft_narrative_audio(sid: str, body: dict = Body(...)):
     return FileResponse(out, media_type="audio/mpeg", content_disposition_type="inline", headers=headers)
 
 
+def _pitch_ep(sid: str, ep) -> int:
+    """The episode the pitches are for: the one asked for, else the next one."""
+    try:
+        if ep is not None and int(ep) > 0:
+            return int(ep)
+    except (TypeError, ValueError):
+        pass
+    return len((memory.get_series(sid) or {}).get("episodes") or []) + 1
+
+
 @app.get("/api/series/{sid}/pitches")
 def _get_series_pitches(sid: str):
-    return storyteller.pitch_next_episodes(sid)
+    """(older pages) a new set of pitches, now also kept in the file."""
+    from studio import pitch_store, recipes
+    res = storyteller.pitch_next_episodes(sid)
+    if res:
+        s = memory.get_series(sid)
+        pitch_store.add_set(sid, _pitch_ep(sid, None), res, recipes.of_series(s) if s else None)
+    return res
+
+
+@app.get("/api/series/{sid}/pitch-sets")
+def _series_pitch_sets(sid: str, ep: int | None = None):
+    """The saved sets of pitches for an episode (no AI call)."""
+    from studio import pitch_store
+    if not memory.get_series(sid):
+        raise HTTPException(404, "Series not found")
+    return pitch_store.get(sid, _pitch_ep(sid, ep))
+
+
+@app.post("/api/series/{sid}/pitch-sets")
+def _series_pitch_set_new(sid: str, body: dict = Body(default={})):
+    """A new set of pitches for an episode: one AI request, kept in the file."""
+    from studio import pitch_store, recipes
+    s = memory.get_series(sid)
+    if not s:
+        raise HTTPException(404, "Series not found")
+    res = storyteller.pitch_next_episodes(sid)
+    if not res:
+        raise HTTPException(503, "No pitches came back. Check the AI page, then try again.")
+    ep = _pitch_ep(sid, (body or {}).get("ep"))
+    st = pitch_store.add_set(sid, ep, res, recipes.of_series(s))
+    ctx.bump()
+    return {**pitch_store.get(sid, ep), "new": st["id"]}
+
+
+@app.put("/api/series/{sid}/pitch-sets/{set_id}/{idx}")
+def _series_pitch_edit(sid: str, set_id: str, idx: int, body: dict = Body(...)):
+    """Change a saved pitch's title, story or hook."""
+    from studio import pitch_store
+    p = pitch_store.edit(sid, _pitch_ep(sid, body.get("ep")), set_id, idx, body)
+    if not p:
+        raise HTTPException(404, "Pitch not found")
+    ctx.bump()
+    return p
+
+
+@app.delete("/api/series/{sid}/pitch-sets/{set_id}")
+def _series_pitch_set_delete(sid: str, set_id: str, ep: int | None = None):
+    from studio import pitch_store
+    if not pitch_store.delete_set(sid, _pitch_ep(sid, ep), set_id):
+        raise HTTPException(404, "Set not found")
+    ctx.bump()
+    return {"ok": True}
 
 
 @app.post("/api/series/{sid}/script")
@@ -3511,6 +3572,13 @@ def _generate_series_script(sid: str, body: dict = Body(...)):
     )
     if isinstance(script, dict) and script.get("error"):
         raise HTTPException(503, script["error"])
+    try:   # the pitch (or own idea) this episode is written from, kept until the episode is made
+        from studio import pitch_store
+        ref = body.get("pitch_ref") if isinstance(body.get("pitch_ref"), dict) else {}
+        pitch_store.choose(sid, _pitch_ep(sid, body.get("ep")), pitch, str(ref.get("set_id") or ""),
+                           int(ref["idx"]) if str(ref.get("idx", "")).lstrip("-").isdigit() else None)
+    except Exception as e:  # noqa: BLE001
+        log.warning("the chosen pitch was not kept: %s", e)
     return script
 
 

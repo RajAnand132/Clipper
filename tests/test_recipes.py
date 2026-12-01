@@ -171,6 +171,31 @@ check("the first pitch picks up the last ending", "pays it off" in p)
 check("the story so far reaches the writer: open threads, rivalries, standings",
       "who tore the map?" in p and "Meera vs Kalu" in p and "Meera's team 2" in p)
 check("each pitch keeps only places the studio builds", pitches[0]["places"] == ["river"])
+check("each pitch is asked for as a complete story plan: the whole story, who does what, a scene-by-scene outline",
+      "COMPLETE STORY PLAN" in p and '"outline": 6-8 moments' in p and '"roles"' in p and "3-5 characters" in p
+      and all(k in storyteller.PITCH_SCHEMA["items"]["properties"] for k in ("story", "roles", "outline")))
+seen_script = {}
+
+
+def script_answer(m, prompt, *a, **k):
+    seen_script.setdefault("p", prompt)
+    raise RuntimeError("stop here")
+
+
+rich = {"title": "The Lost Robot", "logline": "A robot goes missing.", "hook": "h",
+        "story": "Meera finds the lab empty. The robot left a trail of bolts.",
+        "roles": [{"name": "Meera", "role": "follows the trail"}],
+        "outline": [{"place": "lab", "who": ["Meera"], "what": "She finds the empty lab."},
+                    {"place": "future_city", "who": ["Meera", "Raju"], "what": "They follow the bolts across the city."}]}
+with patch.object(ai, "models", return_value=["m"]), patch.object(storyteller.usage, "studio_call", side_effect=script_answer):
+    try:
+        storyteller.generate_episode_script(s["id"], rich, target_scenes=4, scene_duration=20)
+    except Exception:  # noqa: BLE001
+        pass
+sp = seen_script.get("p", "")
+check("the script writer gets the pitch's whole story, who does what and the outline to follow, in order",
+      "The whole story: Meera finds the lab empty" in sp and "Meera: follows the trail" in sp
+      and "STORY OUTLINE" in sp and "2. [future_city] Meera, Raju: They follow the bolts" in sp)
 check("the angles rotate from episode to episode, always with a journey",
       storyteller.pitch_angles(["a", "b"], 1)[0] == "a" and storyteller.pitch_angles(["a", "b"], 2)[0] == "b"
       and all(storyteller.pitch_angles(["a"], n)[2] == "journey_to_a_new_place" for n in range(1, 6)))
@@ -255,6 +280,56 @@ check("recolour changes every part of that colour, and its preview address chang
 check("a wrong colour is refused", client.post(f"/api/series/{made['id']}/things/magic-lamp/recolour", json={"color": "blue"}).status_code == 400)
 check("a thing can be deleted", client.delete(f"/api/series/{made['id']}/things/magic-lamp").json()["ok"]
       and client.get(f"/api/series/{made['id']}/things").json()["things"] == [])
+
+# ---------------------------------------------------------------- pitches kept in a file: sets, switch, edit, delete
+from studio import pitch_store, series as series_engine  # noqa: E402
+sid2 = made["id"]
+calls = {"n": 0}
+
+
+def three(series_id):
+    calls["n"] += 1
+    return [{"id": f"p{k}", "type": "adventure", "title": f"Pitch {calls['n']}.{k}", "logline": "l", "hook": "h",
+             "featured_characters": [], "places": ["lab"]} for k in range(3)]
+
+
+check("opening the tab: no saved sets yet, and no AI call",
+      client.get(f"/api/series/{sid2}/pitch-sets?ep=1").json()["sets"] == [] and calls["n"] == 0)
+with patch.object(storyteller, "pitch_next_episodes", side_effect=three):
+    r1 = client.post(f"/api/series/{sid2}/pitch-sets", json={"ep": 1}).json()
+    r2 = client.post(f"/api/series/{sid2}/pitch-sets", json={"ep": 1}).json()
+saved = client.get(f"/api/series/{sid2}/pitch-sets?ep=1").json()
+check("each new set is one AI call and is kept beside the earlier ones (Set 1, Set 2), with the recipe it was made with",
+      calls["n"] == 2 and [x["n"] for x in saved["sets"]] == [1, 2] and saved["sets"][1]["id"] == r2["new"]
+      and saved["sets"][0]["pitches"][0]["title"] == "Pitch 1.0" and saved["sets"][0]["recipe"]["look"] == "bright_toon")
+check("the sets are in the show's own pitches.json", (memory.SERIES_DIR / sid2 / "pitches.json").is_file())
+ed = client.put(f"/api/series/{sid2}/pitch-sets/{r1['new']}/1", json={"ep": 1, "title": "My own title", "hook": "A new hook"}).json()
+again = client.get(f"/api/series/{sid2}/pitch-sets?ep=1").json()["sets"][0]["pitches"][1]
+check("an edited pitch is saved in the file", ed["title"] == "My own title" and again["title"] == "My own title"
+      and again["hook"] == "A new hook" and again["edited"])
+check("a set can be deleted", client.delete(f"/api/series/{sid2}/pitch-sets/{r2['new']}?ep=1").json()["ok"]
+      and [x["n"] for x in client.get(f"/api/series/{sid2}/pitch-sets?ep=1").json()["sets"]] == [1])
+with patch.object(storyteller, "generate_episode_script", return_value={"title": "T", "scenes": []}):
+    client.post(f"/api/series/{sid2}/script", json={"pitch": again, "ep": 1, "target_scenes": 3,
+                                                    "pitch_ref": {"set_id": r1["new"], "idx": 1}})
+check("the pitch a script is written from is remembered", pitch_store.get(sid2, 1)["chosen"]["title"] == "My own title")
+kept = series_engine._kept_pitch(sid2, 1)
+left = pitch_store.get(sid2, 2)
+check("when the episode is made its pitch is kept with it, marked in its set (green), and every set stays for later",
+      kept["title"] == "My own title" and [x["n"] for x in left["sets"]] == [1]
+      and left["sets"][0]["pitches"][1]["made_ep"] == 1 and "made_ep" not in left["sets"][0]["pitches"][0]
+      and pitch_store.get(sid2, 1)["chosen"] is None)
+old = memory.SERIES_DIR / sid2 / "pitches.json"
+old.write_text(json.dumps({"episodes": {"3": {"sets": [{"id": "a", "n": 1, "pitches": [{"title": "Old"}]}],
+                                              "chosen": {"title": "Old"}}}}), encoding="utf-8")
+conv = pitch_store.get(sid2, 3)
+check("a pitch file from before (sets per episode) is read as the show's sets",
+      conv["sets"][0]["pitches"][0]["title"] == "Old" and conv["sets"][0]["for_ep"] == 3 and conv["chosen"]["title"] == "Old")
+show = client.put(f"/api/series/{sid2}", json={"title": "Renamed Show", "genre": "Space Comedy", "aspect_ratio": "9:16",
+                                               "continuity": "standalone", "default_language": "en"}).json()
+check("the show's title, genre words, aspect, continuity and language can be changed after it is made",
+      show["title"] == "Renamed Show" and show["genre"] == "Space Comedy" and show["aspect_ratio"] == "9:16"
+      and show["continuity"] == "standalone" and show["default_language"] == "en")
 page = Path("web/index.html").read_text(encoding="utf-8")
 kits_part = page[page.index("const SER_KITS = ["):page.index("].map", page.index("const SER_KITS = ["))]
 check("the series page's place picker offers all the studio's places",

@@ -1,0 +1,137 @@
+"""Episode pitches kept in a file, so none are lost and no AI call is wasted (the AI Pitches tab).
+
+Each press of "Refresh AI Ideas" asks the AI once and adds a numbered set to the show. Sets belong to the show, not to
+one episode, and are never removed by making an episode: the owner switches between them, edits any pitch, deletes a
+set by hand, and picks a pitch to write the script from, for this episode or a later one. When an episode is
+finished, the pitch it was made from is marked with that episode ("made_ep": shown green) and also kept with the
+episode, like its script.
+
+    data/series/<series>/pitches.json
+    {"sets": [{"id", "n", "made_at", "for_ep", "recipe", "pitches": [{..., "made_ep"?}]}],
+     "chosen": {"<ep>": {"pitch": {...}, "set_id": "...", "idx": 0}}}
+"""
+from __future__ import annotations
+
+import json
+import threading
+import time
+import uuid
+
+from studio import memory
+
+_lock = threading.Lock()
+EDITABLE = ("title", "logline", "hook", "story")
+
+
+def _file(sid: str):
+    return memory.SERIES_DIR / sid / "pitches.json"
+
+
+def _read(sid: str) -> dict:
+    f = _file(sid)
+    try:
+        d = json.loads(f.read_text(encoding="utf-8")) if f.is_file() else {}
+    except (OSError, ValueError):
+        d = {}
+    if "episodes" in d:   # the first version kept sets per episode: they become the show's sets
+        sets, chosen = list(d.get("sets") or []), dict(d.get("chosen") or {})
+        for ep, e in sorted(d.pop("episodes").items(), key=lambda kv: int(kv[0]) if str(kv[0]).isdigit() else 0):
+            for st in e.get("sets") or []:
+                st.setdefault("for_ep", int(ep) if str(ep).isdigit() else None)
+                sets.append(st)
+            if e.get("chosen"):
+                chosen[str(ep)] = {"pitch": e["chosen"]}
+        for i, st in enumerate(sets):
+            st["n"] = i + 1
+        d["sets"], d["chosen"] = sets, chosen
+    d.setdefault("sets", [])
+    d.setdefault("chosen", {})
+    return d
+
+
+def _write(sid: str, d: dict) -> None:
+    f = _file(sid)
+    f.parent.mkdir(parents=True, exist_ok=True)
+    part = f.with_suffix(".json.part")
+    part.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
+    part.replace(f)
+
+
+def get(sid: str, ep: int) -> dict:
+    """Every set of the show, and the pitch chosen for this episode (no AI call)."""
+    d = _read(sid)
+    ch = d["chosen"].get(str(int(ep))) or {}
+    return {"ep": int(ep), "sets": d["sets"], "chosen": ch.get("pitch")}
+
+
+def add_set(sid: str, ep: int, pitches: list, recipe: dict | None = None) -> dict:
+    """Keep a new set of pitches (made while episode `ep` was next); returns the set."""
+    with _lock:
+        d = _read(sid)
+        n = max([s.get("n", 0) for s in d["sets"]] or [0]) + 1
+        st = {"id": uuid.uuid4().hex[:10], "n": n, "made_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+              "for_ep": int(ep), "recipe": recipe or None,
+              "pitches": [dict(p) for p in pitches if isinstance(p, dict)]}
+        for i, p in enumerate(st["pitches"]):
+            p["id"] = p.get("id") or f"pitch_{i + 1}"
+            p.pop("made_ep", None)
+        d["sets"].append(st)
+        _write(sid, d)
+        return st
+
+
+def _set(d: dict, set_id: str):
+    return next((s for s in d["sets"] if s.get("id") == set_id), None)
+
+
+def edit(sid: str, ep: int, set_id: str, idx: int, fields: dict) -> dict | None:
+    """Change a pitch's title, story or hook; returns the pitch."""
+    with _lock:
+        d = _read(sid)
+        st = _set(d, set_id)
+        if not st or not (0 <= idx < len(st["pitches"])):
+            return None
+        p = st["pitches"][idx]
+        for k in EDITABLE:
+            if k in fields and fields[k] is not None:
+                p[k] = str(fields[k]).strip()[:1500]
+        p["edited"] = True
+        _write(sid, d)
+        return p
+
+
+def delete_set(sid: str, ep: int, set_id: str) -> bool:
+    with _lock:
+        d = _read(sid)
+        before = len(d["sets"])
+        d["sets"] = [s for s in d["sets"] if s.get("id") != set_id]
+        if len(d["sets"]) == before:
+            return False
+        _write(sid, d)
+        return True
+
+
+def choose(sid: str, ep: int, pitch, set_id: str = "", idx: int | None = None) -> None:
+    """Remember the pitch (or the owner's own idea, as text) an episode's script is written from, and which set it
+    came from."""
+    with _lock:
+        d = _read(sid)
+        p = pitch if isinstance(pitch, dict) else {"title": "", "logline": str(pitch or "")[:3000], "own": True}
+        d["chosen"][str(int(ep))] = {"pitch": p, "set_id": set_id or "", "idx": idx}
+        _write(sid, d)
+
+
+def finish(sid: str, ep: int) -> dict | None:
+    """The episode is made: its pitch is marked with the episode in its set (the set shows green; every set stays)
+    and handed back, to keep with the episode."""
+    with _lock:
+        d = _read(sid)
+        ch = d["chosen"].pop(str(int(ep)), None)
+        if ch is None:
+            return None
+        st = _set(d, ch.get("set_id") or "")
+        i = ch.get("idx")
+        if st is not None and isinstance(i, int) and 0 <= i < len(st["pitches"]):
+            st["pitches"][i]["made_ep"] = int(ep)
+        _write(sid, d)
+        return ch.get("pitch")

@@ -217,7 +217,7 @@ flowchart LR
 | **Roadmap Step 2: Better bodies and journeys** | Elbows and knees (the 125 recorded movements rebuilt with them), squash and stretch, journeys down a road to a far place with travelling cameras | **Built** |
 | **Stage 7: The check** (roadmap Step 3) | "What's on screen" per scene (everything mentioned, shown or not, with why) | **Built** (the full test episode made and checked) |
 | **Roadmap Step 4: Faster making and better control** (plans 18, 10, 02, 08) | One video encoder for every step; the next scene's voices made while one is drawn; frames handed on while the next is drawn; ⏹ Stop keeping everything; time left per format, look and height; the 🌙 overnight queue | **Built** |
-| **Plan 15: Ideas of every kind** (roadmap Step 5) | Ideas from 13 worlds with their places (never two from one world), pitches that travel, the story so far kept between episodes, kid-safe current affairs, 3 new formats | **Built** |
+| **Plan 15: Ideas of every kind** (roadmap Step 5) | Ideas from 13 worlds with their places and their own recipe, pitches that travel as full story plans kept in sets, the story so far kept between episodes, kid-safe current affairs, 3 new formats | **Built** |
 | **Plan 16: Show Recipes** (roadmap Step 5) | One clear way to make a show: 6 choices (genre, world, flavour, audience, look, telling) driving everything; a Recipe dialog per show | **Built** |
 | **Plan 14 Stage 4 leftovers** (roadmap Step 5) | The 📦 Things page (preview, recolour, redesign); characters named but absent shown in a thought bubble; things in or on containers | **Built** |
 

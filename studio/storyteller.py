@@ -51,6 +51,12 @@ PITCH_SCHEMA = {
             "hook": {"type": "STRING"},
             "featured_characters": {"type": "ARRAY", "items": {"type": "STRING"}},
             "places": {"type": "ARRAY", "items": {"type": "STRING"}},
+            "story": {"type": "STRING"},
+            "roles": {"type": "ARRAY", "items": {"type": "OBJECT", "properties": {
+                "name": {"type": "STRING"}, "role": {"type": "STRING"}}}},
+            "outline": {"type": "ARRAY", "items": {"type": "OBJECT", "properties": {
+                "place": {"type": "STRING"}, "who": {"type": "ARRAY", "items": {"type": "STRING"}},
+                "what": {"type": "STRING"}}}},
             "new_character": {
                 "type": "OBJECT",
                 "properties": {
@@ -240,6 +246,16 @@ Propose exactly 3 unique, compelling story concepts for upcoming Episode {ep_num
 Each must fit the format's tone and audience. Pick up prior hooks where it makes sense. Fill "new_character" only
 when a new person or creature joins the cast.
 {travel}
+EVERY PITCH IS A COMPLETE STORY PLAN, rich enough to write a whole episode of many scenes from it alone:
+- "logline": one or two sentences (the card's summary).
+- "story": the whole episode in 5-8 sentences: how it starts, the problem, how it grows (a setback or twist), the
+  climax, how it ends, and the hook for next time. Concrete events, not a vague promise.
+- "featured_characters": 3-5 characters from the show (use their exact names), so many voices take part.
+- "roles": for each featured character, what they do in THIS episode (who leads, who causes trouble, who solves it,
+  who is funny), one line each.
+- "places": 3-5 place ids where the story moves (from the list above): familiar ones of this show plus new ones.
+- "outline": 6-8 moments in order, one per scene or two: "place" (a place id from "places"), "who" (names) and
+  "what" happens there in one or two sentences, so the episode moves from place to place with a clear story.
 
 Format output strictly according to the schema.
 """
@@ -339,6 +355,16 @@ def generate_episode_script(
 
     if isinstance(pitch_or_idea, dict):
         pitch_text = f"Title: {pitch_or_idea.get('title')}\nPremise: {pitch_or_idea.get('logline')}\nHook: {pitch_or_idea.get('hook')}"
+        if pitch_or_idea.get("story"):
+            pitch_text += f"\nThe whole story: {pitch_or_idea['story']}"
+        roles = [r for r in pitch_or_idea.get("roles") or [] if isinstance(r, dict) and r.get("name")]
+        if roles:
+            pitch_text += "\nWho does what: " + "; ".join(f"{r['name']}: {r.get('role', '')}" for r in roles)
+        steps = [o for o in pitch_or_idea.get("outline") or [] if isinstance(o, dict) and o.get("what")]
+        if steps:
+            pitch_text += ("\nSTORY OUTLINE (follow it in order, spread over the scenes; each moment happens in its place):\n"
+                           + "\n".join(f"{k + 1}. [{o.get('place', '')}] {', '.join(o.get('who') or [])}: {o['what']}"
+                                        for k, o in enumerate(steps)))
         if pitch_or_idea.get("new_character"):
             nc = pitch_or_idea["new_character"]
             pitch_text += f"\nIntroduce New Character: {nc.get('name')} ({nc.get('species')}) - {nc.get('visual_anchor')}"

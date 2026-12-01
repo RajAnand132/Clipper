@@ -74,6 +74,14 @@ A show is described by **6 choices** (`studio/recipes.py`); the 25 formats are p
   asked once more. About 30 built-in ideas (no AI) cover every world, each with its places and a cast of four.
 - **Pitches** (`storyteller.pitch_next_episodes`): the angles rotate per episode, each pitch lists its places, one
   takes the cast somewhere new, and the first picks up the last ending.
+- **Pitches kept** (`studio/pitch_store.py`, `data/series/<id>/pitches.json`): every "New set of pitches" is one AI
+  call kept as a numbered set of the show, with the recipe it was made with; sets can be switched, edited and deleted
+  by hand, and stay for later episodes. The chosen pitch is kept with the finished episode (`episode["pitch"]`) and
+  marked `made_ep` in its set (shown green). Each pitch is a story plan: `story` (5–8 sentences), `roles` (who does
+  what), 3–5 `places` and an `outline` of 6–8 moments (place, who, what), which the script writer follows in order.
+  Routes: `GET/POST /api/series/{id}/pitch-sets`, `PUT .../pitch-sets/{set}/{n}`, `DELETE .../pitch-sets/{set}`.
+- **Show settings**: title, genre words, language, aspect, continuity (`series["continuity"]`: arc or standalone),
+  format and recipe, all editable after the show is made.
 - **The story so far**: each script also returns `story_threads` (open threads, rivalries, standings); the next
   pitches and scripts are given them.
 - **Kids News** and current affairs: no politics, wars, crime, tragedies, religion-sensitive topics, brands or real
@@ -313,7 +321,7 @@ so a slow computer only renders slower; it never drops frames.
 | `tests/test_production.py`, `tests/test_progress.py` | Making an episode, resuming, progress, time left, Stop |
 | `tests/test_queue.py` | The overnight queue: numbers, one at a time, failures, Stop, disk space, restart |
 | `tests/test_speed.py` | The video encoder choice and fallback, voices made ahead |
-| `tests/test_recipes.py` | Show Recipes, ideas from many worlds, pitches that travel, the story so far, containers, thought bubbles, the Things page |
+| `tests/test_recipes.py` | Show Recipes, ideas from many worlds with their recipe, pitches as story plans kept in sets, show settings, the story so far, containers, thought bubbles, the Things page |
 
 Run one with `.\.venv\Scripts\python tests\test_story.py` (each prints `ALL PASS`).
 

@@ -174,7 +174,9 @@ To eliminate generic "let's find out!" filler dialogue and make specialized seri
 | G. New formats | AI & Tech Stories, Kids News Recap, Future City Cartoon; example topics for all 25 formats |
 | I. No repeats, full context | the owner's other shows are given to the idea writer; place suggestions get the recipe, the show's idea and recent episodes; character suggestions get the recipe |
 | J. Deep genre writing, continuity | genre rules (detective, sports, sci-fi, drama) and grown-up dialogue rules in `recipes.brief`; scripts return `story_threads` (open threads, rivalries, standings), kept per episode and given to the next pitches and scripts (no extra AI call) |
-| H. Tests | `tests/test_recipes.py` |
+| Pitches kept and richer (1 December, after review) | each pitch is a story plan (`story`, `roles`, 3-5 `places`, an `outline` of 6-8 moments) that the script writer follows in order; pitches are kept as numbered sets of the show in `pitches.json` (`studio/pitch_store.py`): Refresh AI Ideas adds a set, sets can be switched, edited and deleted, the set an episode was made from turns green and every set stays |
+| Ideas carry their recipe | each idea (AI or built-in) has its whole recipe; Use This Blueprint and AI Suggest Whole Series set the recipe rows from it; ideas are fetched only on Get ideas or More ideas; a batch is always full (several ideas per chosen world when needed) |
+| H. Tests | `tests/test_recipes.py` (68 checks) |
 
 Not built: scene-prompt suggestions given the neighbouring scenes (part of I); a live news search (decision 2).
 

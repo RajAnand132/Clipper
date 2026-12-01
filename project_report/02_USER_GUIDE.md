@@ -311,8 +311,17 @@ that don't fit are greyed out (nothing scary for toddlers). **🎲 Surprise me**
 - **Build series from this** (your own story) also fills the recipe from your text.
 - **⚙️ Fine-tune** (folded): the picture style for AI pictures (the 3D studio uses the recipe's Look), aspect and
   continuity.
-- On the show page, the recipe is shown under the title. **🧪 Recipe** changes it (or switches the show to another
-  format) for the next episodes; episodes already made stay as they are.
+- On the show page, the recipe is shown under the title. **✏️ Edit** beside it (or **✏️ Show settings**) changes
+  anything chosen when the show was made: title, genre words,
+  language, aspect ratio, story continuity, format and recipe. Changes apply to the next episodes; episodes already
+  made stay as they are.
+- **Pitches are kept** (`data/series/<show>/pitches.json`). **Refresh AI Ideas** asks the AI once and adds a set
+  (Set 1, Set 2…, listed beside the button); switch between the sets to compare them, see which recipe each was made with, **✏️ Edit** a pitch
+  (saved at once) or delete a set. A reload or switching shows loses nothing and calls no AI. Sets belong to the show
+  and are never deleted by making an episode: a set an episode was made from turns **green**, and its pitch says
+  "✅ Made as Episode N"; every set stays to use for later episodes.
+- **Each pitch is a full story plan**: open **📜 The full story** on its card for the whole story, who does what
+  (3–5 characters) and a scene-by-scene outline with a place for each moment. The script is written to follow it.
 - **Next-episode pitches** happen in different places; one always takes the cast somewhere new, and one picks up
   where the last episode ended. Open story threads, rivalries and scores are remembered from episode to episode.
 - **📦 Things** (on the show page): the show's own things (a magic lamp, a school bag…) with a 3D picture of each.
