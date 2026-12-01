@@ -13,6 +13,7 @@ from unittest.mock import patch
 sys.path.insert(0, ".")
 data = Path(tempfile.mkdtemp(prefix="peakcut-chars-"))
 os.environ["PEAKCUT_DATA"] = str(data)
+os.environ["PEAKCUT_ACCOUNTS"] = "0"   # the Studio pages as the one owner (tests/run.py turns sign-in on for the others)
 
 from studio import ai, concepts, formats  # noqa: E402
 from studio.anim3d import characters as ch, worker  # noqa: E402

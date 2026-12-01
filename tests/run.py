@@ -86,6 +86,7 @@ def main() -> int:
                 ("AI Studio overnight queue: one at a time, Stop pauses, made by hand leaves it", ["tests/test_queue.py"]),
                 ("AI Studio speed: the video encoder, voices made ahead", ["tests/test_speed.py"]),
                 ("AI Studio Show Recipes and ideas of every kind, containers, thought bubbles, Things", ["tests/test_recipes.py"]),
+                ("AI Studio realistic episodes (Step 6): actions acted not spoken, the sky following the words", ["tests/test_realism.py"]),
                 ("live recording stops and empty stream URLs", ["tests/test_live.py"]),
                 ("deleting keeps what was not asked for; a stopped stream is skipped", ["tests/test_keep_on_delete.py"]),
                 ("content schedule: by day, moved, posted now, owner only", ["tests/test_schedule.py"]),

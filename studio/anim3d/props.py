@@ -22,7 +22,11 @@ log = logging.getLogger("peakcut.props")
 
 # packs that hold things (not buildings or roads), best first
 THING_PACKS = ["food", "furniture", "survival", "holiday", "pirate", "graveyard", "fantasy_town", "castle", "car",
-               "space", "platformer", "train", "nature", "city_roads"]
+               "space", "platformer", "train", "nature", "city_roads",
+               # plan 19 Ext 3A and 3C: a shop's goods, a dungeon, toy cars, then KayKit's (after Kenney's: same look)
+               "mini_shop", "mini_dungeon", "mini_arena", "toy_car", "retro_urban", "modular_buildings",
+               "kaykit_furniture", "kaykit_restaurant", "kaykit_halloween", "kaykit_space_base", "kaykit_dungeon",
+               "kaykit_city_builder"]
 
 RECIPE_SCHEMA = {
     "type": "OBJECT",

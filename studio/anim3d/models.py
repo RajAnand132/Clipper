@@ -50,6 +50,85 @@ def _glb_size(data: bytes) -> list[float] | None:
         return None
 
 
+# ---------------------------------------------------------------- other CC0 packs (plan 19 Ext 3C)
+# KayKit packs come as .gltf + .bin + one texture, in deeper folders, and in their own units. Each model is packed
+# into one self-contained .glb (so the 3D runtime loads it like a Kenney model, no loader change) and scaled so the
+# pack's models are as big as Kenney's of the same kind (a chair as big as a Kenney chair). Rigged characters are
+# never taken (they belong to Phase 2).
+# (measured 1 December: the middle height of each pack against Kenney's pack of the same kind — furniture 0.83 vs
+# 0.42, graveyard 1.5 vs 0.62, space 1.0 vs 0.6, castle 1.96 vs 1.01; city builder already matches)
+FOREIGN_SCALE = {"kaykit_city_builder": 1.0, "kaykit_furniture": 0.5, "kaykit_restaurant": 0.5,
+                 "kaykit_halloween": 0.45, "kaykit_space_base": 0.6, "kaykit_dungeon": 0.5}
+SKIP_FOREIGN = re.compile(r"character|rig|skeleton|anim|mannequin", re.I)
+
+
+def gltf_to_glb(gltf: dict, read, scale: float = 1.0) -> bytes:
+    """One .glb from a .gltf (its JSON), with its buffers and images read by read(uri) and packed inside; scale: the
+    whole model made bigger or smaller (a parent node over its scene's nodes)."""
+    import copy
+    j = copy.deepcopy(gltf)
+    blob = bytearray()
+    starts = []
+    for b in j.get("buffers", []):   # every buffer one after another in the binary chunk
+        while len(blob) % 4:
+            blob.append(0)
+        starts.append(len(blob))
+        blob += read(b["uri"]) if b.get("uri") else b""
+    for v in j.get("bufferViews", []):
+        v["byteOffset"] = v.get("byteOffset", 0) + starts[v.get("buffer", 0)]
+        v["buffer"] = 0
+    for im in j.get("images", []):   # textures inside the file too
+        if im.get("uri") and not im["uri"].startswith("data:"):
+            while len(blob) % 4:
+                blob.append(0)
+            data = read(im.pop("uri"))
+            j.setdefault("bufferViews", []).append({"buffer": 0, "byteOffset": len(blob), "byteLength": len(data)})
+            im["bufferView"] = len(j["bufferViews"]) - 1
+            im["mimeType"] = "image/png" if data[:4] == b"\x89PNG" else "image/jpeg"
+            blob += data
+    while len(blob) % 4:
+        blob.append(0)
+    j["buffers"] = [{"byteLength": len(blob)}]
+    if abs(scale - 1.0) > 1e-6:
+        for sc in j.get("scenes", []):
+            j.setdefault("nodes", []).append({"name": "peakcut_scale", "scale": [scale] * 3, "children": sc.get("nodes", [])})
+            sc["nodes"] = [len(j["nodes"]) - 1]
+    js = json.dumps(j, separators=(",", ":")).encode("utf-8")
+    js += b" " * (-len(js) % 4)
+    total = 12 + 8 + len(js) + 8 + len(blob)
+    return (b"glTF" + struct.pack("<II", 2, total) + struct.pack("<I", len(js)) + b"JSON" + js
+            + struct.pack("<I", len(blob)) + b"BIN\x00" + bytes(blob))
+
+
+def _foreign_pack(zf, pack: str, out: Path, items: list) -> None:
+    """A non-Kenney pack: every .gltf (or .glb) model in it, packed and scaled into the library."""
+    import posixpath
+    names = zf.namelist()
+    scale = FOREIGN_SCALE.get(pack, 1.0)
+    models = [n for n in names if n.lower().endswith((".gltf", ".glb")) and not SKIP_FOREIGN.search(n)]
+    for n in models:
+        base = n.rsplit("/", 1)[-1]
+        stem = re.sub(r"(\.gltf)+$", "", base.rsplit(".", 1)[0], flags=re.I)   # ("banner.gltf.glb": banner)
+        try:
+            if base.lower().endswith(".glb"):
+                data = zf.read(n)
+            else:
+                folder = posixpath.dirname(n)
+                data = gltf_to_glb(json.loads(zf.read(n)),
+                                   lambda uri, f=folder: zf.read(posixpath.normpath(posixpath.join(f, uri.replace("%20", " ")))),
+                                   scale)
+        except Exception as e:  # noqa: BLE001  (one odd model never stops the pack)
+            log.info("model %s/%s skipped: %s", pack, stem, e)
+            continue
+        if any(i["id"] == f"{pack}/{stem}" for i in items):
+            continue
+        (out / f"{stem}.glb").write_bytes(data)   # file names only: nothing in an archive writes outside the library
+        size = _glb_size(data)   # (the bounds as stored; the scale node makes it this much bigger)
+        items.append({"id": f"{pack}/{stem}", "pack": pack, "name": stem, "file": f"{pack}/{stem}.glb",
+                      "size": [round(v * scale, 3) for v in size] if size else None, "words": _words(stem),
+                      "source": "kaykit", "scale": scale})
+
+
 def _words(name: str) -> list[str]:
     """The words a model's file name holds: "tree_pineRoundA" → tree, pine, round; "building-skyscraper-a" → …"""
     s = re.sub(r"([a-z])([A-Z])", r"\1 \2", name)
@@ -66,6 +145,9 @@ def unpack() -> dict:
         (out / "Textures").mkdir(parents=True, exist_ok=True)
         with zipfile.ZipFile(z) as zf:
             names = zf.namelist()
+            if pack.startswith("kaykit_"):   # another maker's layout and units (plan 19 Ext 3C)
+                _foreign_pack(zf, pack, out, items)
+                continue
             folder = next((n.rsplit("/", 1)[0] for n in names if n.lower().endswith(".glb")), None)
             if folder is None:
                 continue

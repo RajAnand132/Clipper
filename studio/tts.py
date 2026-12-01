@@ -10,6 +10,8 @@ from pathlib import Path
 import re
 import edge_tts
 
+from studio import config
+
 log = logging.getLogger("peakcut.tts")
 
 SUPPORTED_LANGUAGES = {
@@ -52,10 +54,10 @@ VOICE_CATALOG = [
 
 def list_voices(lang: str | None = None, extras: bool = False) -> list[dict]:
     """Returns curated voices for character dialogues and narration.
-    extras: also the offline Kokoro voices (studio/kokoro.py), last. Only the voice picker asks for them, so
-    automatic casting and default narrators never use them."""
-    from studio import kokoro
-    pool = VOICE_CATALOG + (kokoro.catalog() if extras else [])
+    extras: also the offline Kokoro and Piper voices (studio/kokoro.py, studio/piper.py), last. Only the voice
+    picker asks for them, so automatic casting and default narrators never use them."""
+    from studio import kokoro, piper
+    pool = VOICE_CATALOG + (kokoro.catalog() + piper.catalog() if extras else [])
     if not lang or lang.lower() == "all":
         return pool
     tgt = lang.lower()
@@ -123,10 +125,17 @@ _FEMALE_VOICE_NAMES = {"neerja", "swara", "jenny", "aria", "ana", "sonia", "elvi
 def usable_voice(voice_id: str) -> str:
     """A voice that exists: this one when it is in the catalogue, else one of the same language and the same
     gender (e.g. the made-up 'hi-IN-NeerjaNeural' → 'hi-IN-SwaraNeural')."""
-    from studio import kokoro
+    from studio import kokoro, piper
     if any(v["id"] == voice_id for v in VOICE_CATALOG):
         return voice_id
     vid = str(voice_id or "")
+    if piper.is_piper(vid):   # a downloaded Piper voice: kept while it is there, else a voice of its language
+        name = vid[len(piper.PREFIX):]
+        if name in piper.VOICES and piper.ready(name):
+            return vid
+        lang, gender = piper.VOICES.get(name, ("es", "male", "", ""))[:2]
+        same = [v for v in list_voices(lang) if v["gender"] == gender] or list_voices(lang) or list_voices("en")
+        return same[0]["id"]
     if kokoro.is_kokoro(vid):   # an offline voice you picked: kept while its model is there, else a voice like it
         if kokoro.available() and vid[len(kokoro.PREFIX):] in kokoro.VOICES:
             return vid
@@ -208,11 +217,36 @@ async def _stream_tts(text: str, voice_id: str, out_audio: Path, rate: str = "+0
     return all_words
 
 
+def offline_voice(voice_id: str) -> str | None:
+    """An offline voice for when the online one cannot be reached: Kokoro for Hindi and English, Piper for Spanish;
+    the same gender where there is one. None when nothing for that language is downloaded, or when
+    PEAKCUT_OFFLINE_VOICE=0 (then making stops and waits for the internet, as before)."""
+    from studio import kokoro, piper
+    if str(config.env("PEAKCUT_OFFLINE_VOICE") or "1").strip() in ("0", "false", "no", "off"):
+        return None
+    vid = str(voice_id or "")
+    known = next((v for v in VOICE_CATALOG if v["id"] == vid), None)
+    lang = (known or {}).get("lang") or vid[:2].lower()
+    name = vid.split("-")[-1].replace("Neural", "").lower()
+    gender = (known or {}).get("gender") or ("female" if name in _FEMALE_VOICE_NAMES else "male")
+    pool = [v for v in kokoro.catalog() + piper.catalog() if v["lang"] == lang]
+    pick = next((v for v in pool if v["gender"] == gender), pool[0] if pool else None)
+    return pick["id"] if pick else None
+
+
 def synthesize_scene_voice(text: str, voice_id: str, out_audio: Path, rate: str = "+0%", pitch: str = "+0Hz") -> list[dict]:
     """Synchronous wrapper to synthesize speech and extract word boundaries."""
     if not text.strip():
         return []
-    from studio import kokoro
+    from studio import kokoro, piper
+    if piper.is_piper(voice_id):
+        voice_id = usable_voice(voice_id)   # (the voice may have been removed since it was picked)
+        if piper.is_piper(voice_id):
+            try:
+                return piper.synthesize(text, voice_id, out_audio, rate=_pct(rate), pitch=_hz(pitch))
+            except Exception as e:  # noqa: BLE001
+                log.error("Piper voice %s failed: %s", voice_id, e)
+                return []
     if kokoro.is_kokoro(voice_id):
         voice_id = usable_voice(voice_id)   # the model folder may have been removed since the voice was picked
         if kokoro.is_kokoro(voice_id):
@@ -235,7 +269,13 @@ def synthesize_scene_voice(text: str, voice_id: str, out_audio: Path, rate: str 
         log.error("no sound for this line with voice %s: %.40s", voice_id, text)
         return []
     except VoiceServiceError:
-        raise   # no internet: the caller stops instead of making silent scenes
+        # no internet (or the service refuses for a while): an offline voice of the same language and gender says
+        # it, when one is downloaded (plan 19 Ext 3D); else the caller stops instead of making silent scenes
+        alt = offline_voice(voice_id)
+        if not alt:
+            raise
+        log.warning("voice service unreachable: %s speaks with the offline voice %s", voice_id, alt)
+        return synthesize_scene_voice(text, alt, out_audio, rate=rate, pitch=pitch)
     except Exception as e:  # noqa: BLE001
         log.error("TTS synthesis error with voice %s: %s", voice_id, e)
         return []
@@ -288,6 +328,13 @@ EMOTION_PROSODY = {  # small, believable nudges on top of the voice's own settin
 }
 
 
+# a character's voice made to fit what they are (plan 20 part I): ffmpeg filters, each ending in ","; the length
+# of the line never changes (the mouth and the captions keep their times)
+VOICE_FX = {
+    "robot": "flanger=delay=1.5:depth=1.2:speed=9:regen=40,aecho=0.8:0.7:9:0.35,",
+}
+
+
 def synthesize_lines(lines: list[dict], out_audio: Path, gap: float = 0.35) -> tuple[list[dict], list[tuple[float, float]]]:
     """Speak a scene line by line, each in its own voice, joined with short natural pauses.
 
@@ -299,6 +346,7 @@ def synthesize_lines(lines: list[dict], out_audio: Path, gap: float = 0.35) -> t
     from studio import animals
     out_audio.parent.mkdir(parents=True, exist_ok=True)
     parts, words, spans = [], [], []      # parts: (file, length, pause after it)
+    fx_of = {}                            # part number: the voice effect on it (VOICE_FX)
     t = 0.0
     for i, ln in enumerate(lines):
         text = animals.stage_free(ln.get("text") or "")     # "(धीरे से)" and "[laughs]" are directions, not words
@@ -329,6 +377,8 @@ def synthesize_lines(lines: list[dict], out_audio: Path, gap: float = 0.35) -> t
             if part.is_file() and part.stat().st_size >= 500:
                 dur = _get_duration(part) or (max((x["e"] for x in w), default=0.0) + 0.3)
                 words += [{"w": x["w"], "s": round(x["s"] + t, 3), "e": round(x["e"] + t, 3)} for x in w]
+                if ln.get("voice_fx") in VOICE_FX:
+                    fx_of[len(parts)] = VOICE_FX[ln["voice_fx"]]
                 parts.append((part, dur, gap))
                 t += dur + gap
         if t > start:
@@ -338,7 +388,7 @@ def synthesize_lines(lines: list[dict], out_audio: Path, gap: float = 0.35) -> t
     cmd = ["ffmpeg", "-y", "-v", "error"]
     for p, _d, _g in parts:
         cmd += ["-i", str(p)]
-    chain = "".join(f"[{i}:a]aresample=48000,aformat=channel_layouts=mono,apad=pad_dur={parts[i][2] if i < len(parts) - 1 else 0.01}[a{i}];"
+    chain = "".join(f"[{i}:a]aresample=48000,aformat=channel_layouts=mono,{fx_of.get(i, '')}apad=pad_dur={parts[i][2] if i < len(parts) - 1 else 0.01}[a{i}];"
                     for i in range(len(parts)))
     chain += "".join(f"[a{i}]" for i in range(len(parts))) + f"concat=n={len(parts)}:v=0:a=1[out]"
     cmd += ["-filter_complex", chain, "-map", "[out]", "-c:a", "libmp3lame", "-b:a", "128k", str(out_audio)]

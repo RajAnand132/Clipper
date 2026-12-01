@@ -12,6 +12,7 @@ from pathlib import Path
 sys.path.insert(0, ".")
 data = Path(tempfile.mkdtemp(prefix="peakcut-sets-"))
 os.environ["PEAKCUT_DATA"] = str(data)
+os.environ["PEAKCUT_ACCOUNTS"] = "0"   # the Studio pages as the one owner (tests/run.py turns sign-in on for the others)
 
 from studio import formats  # noqa: E402
 from studio.anim3d import director, sets, worker  # noqa: E402

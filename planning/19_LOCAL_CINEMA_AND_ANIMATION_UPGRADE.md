@@ -118,4 +118,38 @@ flowchart LR
 
 1. **Blender Headless `Eevee` Hero-Episode Preset**: Add an optional local `tools/blender/render_scene.py` preset for flagship season premieres/finales using Blender's fast Eevee rasterizer while keeping WebGL Three.js as the everyday default.
 2. **Procedural `InstancedMesh` Crowds & Ambient Wildlife** (**built**: Step 1; traffic, moving water, headlights, a traffic signal and vehicle rides added 30 November): Spawn background pedestrians, spectators, birds, or fish via a single GPU `InstancedMesh` draw call so busy cities, stadiums, and forests feel alive within the 2 GB VRAM budget.
+3. **Extra Local CC0 Asset Packs & Offline Voices (Independent — does not impact Step 6)** — **built 1 December 2026**, with these
+   differences from the plan below, each found when the source was checked:
+   - 3A: Kenney's "mini-market" is now called "mini-shop"; all six packs are CC0 and come as .glb.
+   - 3B: public-domain recordings were found only for forest birds, rain and a river stream (Wikimedia Commons;
+     OpenGameArt refuses scripted downloads). Crickets, city traffic and market crowds stay made here; the
+     beds are mixed at the levels already used (each bed at its own steady loudness under the dialogue and music).
+     Wikimedia then refused scripted downloads too, so the group was replaced (1 December, owner's decision) by 349
+     BigSoundBank.com recordings (CC0-like, no credit) in 18 kinds (`studio/ambient_sounds.json`), made small on the
+     way; new kinds sea, farm, station, children, room, cave, hospital (plus factory, fire, church for later) with
+     a close kind or silence when empty; the owner's own files in a kind's folder are used first.
+   - 3C: KayKit packs only (city builder, furniture, restaurant, Halloween, space base, dungeon): Quaternius packs
+     are not downloadable by a script (Google Drive, itch.io, Patreon) and most have no glTF. KayKit's .gltf files are
+     packed into single .glb files and scaled by `models.FOREIGN_SCALE` (measured against Kenney's).
+   - 3D: only two Piper voices may be used commercially (es_ES davefx, es_MX ald). The Hindi Piper voices and the US
+     English ones checked are non-commercial (CC BY-NC-SA), and the small French and German ones are trained from a
+     non-commercial voice. Offline Hindi and English come from Kokoro, which `tts.offline_voice` uses with Piper when
+     the online voices cannot be reached (`PEAKCUT_OFFLINE_VOICE=0` turns this off). The Piper voices also need
+     the `piper-phonemize-fix` package (sherpa-onnx 2.0 no longer turns text into speech sounds for Piper itself);
+     `fetch_assets piper` installs it with pip (pinned 1.2.2); until it is installed the voices are neither listed
+     nor used.
+   - **3A. Extra Kenney `.glb` Kits (`CC0`, zero loader changes)**:
+     - **Update `studio/fetch_assets.py`**: Append `mini-market`, `mini-dungeon`, `mini-arena`, `retro-urban-kit`, `modular-buildings`, and `toy-car-kit` to `KENNEY_PACKS` (stored in `data/assets/models/_zips/`).
+     - **Verify**: Run `.venv\Scripts\python.exe -m studio.fetch_assets 3d` and `.venv\Scripts\python.exe -m studio.anim3d.models` to confirm `models.json` indexes the new props/buildings cleanly.
+   - **3B. `CC0` Ambient Soundscapes (`data/music/ambient/`)**:
+     - **Update `studio/fetch_assets.py`**: Add an `ambient` download group (loopable CC0 `.ogg`/`.mp3` beds: `forest_birds`, `rain`, `city_traffic`, `night_crickets`, `market_crowd`, `river_stream`) into `data/music/ambient/`.
+     - **Update `studio/sfx.py` & `studio/production.py`**: Map each scene's set/weather to a quiet ambient bed (`-22 dB` to `-26 dB` under dialogue/music) so scenes never go dead between lines; fall back cleanly if files are missing.
+   - **3C. Quaternius & KayKit `CC0` `.glb` Prop/Set Packs**:
+     - **Update `studio/fetch_assets.py` & `studio/anim3d/models.py`**: Download stylized prop packs into `data/assets/models/_zips/` and add a small scale/folder normalizer in `models.unpack()` so non-Kenney folder layouts and unit scales match Kenney props in `models.json` and the Prop Vault. *(Props/buildings only; rigged characters remain in Phase 2.)*
+   - **3D. Piper TTS Offline Neural Voices (`MIT` — `rhasspy/piper-voices`)**:
+     - **Update `studio/fetch_assets.py`**: Add an optional `piper` voice group downloading lightweight `.onnx` + `.onnx.json` models (English, Hindi, Spanish, French, German) into `data/assets/voices/piper/`.
+     - **Update `studio/tts.py`**: Register Piper voices in `list_voices(..., extras=True)` alongside `kokoro.py` and use them as an automatic offline fallback when `edge-tts` is unreachable or rate-limited.
+   - **Verification**:
+     - Run `.venv\Scripts\python.exe -m studio.fetch_assets status`
+     - Run `.venv\Scripts\python.exe tests/test_anim3d.py`, `tests/test_sound.py`, `tests/test_sets.py`, and `tests/test_story.py` (all must pass with no regressions).
 3. **Local WebGL Live Preview Player in Script Review**: Embed `render.html` in the Script Review tab so creators can scrub blocking, path-walking, and camera cuts locally at 30–60 fps before starting headless frame capture.

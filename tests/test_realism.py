@@ -1,0 +1,435 @@
+"""Roadmap Step 6 (plan 20, Realistic episodes): each part's checks, as it is built.
+
+    python tests/test_realism.py
+
+Part 1: words spoken, actions acted (F); the sky follows the words (E). Offline, no browser."""
+import os
+import re
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, ".")
+os.environ["PEAKCUT_DATA"] = tempfile.mkdtemp(prefix="peakcut-realism-")
+os.environ["PEAKCUT_AI_PROVIDER"] = "none"
+os.environ["PEAKCUT_AI_KEY"] = ""
+
+from studio import animals, directions, formats  # noqa: E402
+from studio.anim3d import director, story  # noqa: E402
+
+
+def check(name, condition):
+    if not condition:
+        raise AssertionError(name)
+    print(f"PASS {name}")
+
+
+# ---------------------------------------------------------------- F. words spoken, actions acted
+cases = {
+    "भौं-भौं! अपनी पूँछ हिलाते हुए मुझे तो यह जादुई फल लगता है!": "भौं-भौं! (अपनी पूँछ हिलाते हुए) मुझे तो यह जादुई फल लगता है!",
+    "ऊ-ऊ! पेड़ की डाली पर लटकते हुए ज़रा बताओ तो सही": "ऊ-ऊ! (पेड़ की डाली पर लटकते हुए) ज़रा बताओ तो सही",
+    "बा-आ! अपनी नाक सूंघते हुए यहाँ तो खज़ाने की गंध आ रही है!": "बा-आ! (अपनी नाक सूंघते हुए) यहाँ तो खज़ाने की गंध आ रही है!",
+    "भौं-भौं! डरकर पीछे हटते हुए अरे बाप रे!": "भौं-भौं! (डरकर पीछे हटते हुए) अरे बाप रे!",
+    "ऊ-ऊ! ताली बजाते हुए हूरा! यह बहुत मज़ेदार है": "ऊ-ऊ! (ताली बजाते हुए) हूरा! यह बहुत मज़ेदार है",
+    "Woof! Wagging my tail, I think this is magic fruit!": "Woof! (Wagging my tail) I think this is magic fruit!",
+}
+check("an action written into the spoken words is put in brackets: the real words stay spoken",
+      all(directions.bracket(a) == b for a, b in cases.items()))
+check("the voice then says only the words (brackets are never read)",
+      animals.stage_free(directions.bracket("भौं-भौं! अपनी पूँछ हिलाते हुए मुझे तो यह जादुई फल लगता है!"))
+      == "भौं-भौं! मुझे तो यह जादुई फल लगता है!")
+keep = ["देखो माँ! यहाँ हवा में तैरते हुए स्वादिष्ट लड्डू और ताजे फल हैं!",
+        "गोलू, देखो! आसमान में वह चमकती हुई रोशनी कैसी अजीब सी लग रही है!",
+        "बा-आ! आसमान में उड़ते हुए इन बड़े जहाजों को देखकर मुझे बहुत डर लग रहा है!",
+        "ऊ-ऊ! अरे वाह, मुझे भी पेड़ से कूदकर देखना है!",
+        "अब हमें इस नक्शे से छिपे हुए खजाने का रास्ता मिल गया है!",
+        "(हंसते हुए) अरे वाह, देखो ना!",
+        "Look at those floating lights, they are pretty!"]
+check("a description that is part of what is said is never moved (floating laddoos, a glowing light, 'I want to jump')",
+      all(directions.bracket(t) == t for t in keep))
+sc = {"scenes": [{"dialogue": "x", "lines": [
+    {"speaker": "Sheru", "text": "भौं-भौं! अपनी पूँछ हिलाते हुए मुझे तो यह जादुई फल लगता है!"},
+    {"speaker": "Narrator", "text": "हँसते हुए सब घर लौटे।"},
+    {"speaker": "Meera", "text": "चलो घर चलें!"}]}]}
+check("a whole script: the dog's direction moved, the narrator and plain lines untouched, the dialogue text follows",
+      directions.fix(sc) == 1 and sc["scenes"][0]["lines"][1]["text"] == "हँसते हुए सब घर लौटे।"
+      and "(अपनी पूँछ हिलाते हुए)" in sc["scenes"][0]["dialogue"])
+
+# ---------------------------------------------------------------- E. the sky follows the words
+check("what the sun or moon does is read from the line: sets, rises, or is simply there",
+      [story.sky_motion(t) for t in ("देखो सूरज ढल रहा है", "सूरज डूब गया", "सुबह हो गई, सूरज निकल आया", "the sun rose",
+                                      "the sun is setting", "आज धूप कितनी अच्छी है", "सूरज")]
+      == ["set", "set", "rise", "rise", "set", "stay", "stay"])
+series = {"default_language": "hi", "characters": [{"name": "Meera", "species": "Kid"}, {"name": "Raju", "species": "Kid"},
+                                                   {"name": "Golu", "species": "Bear"}]}
+
+
+def sky_spec(text):
+    ws = text.split()
+    words = [{"w": w, "s": round(0.6 + k * 0.4, 2), "e": round(0.95 + k * 0.4, 2)} for k, w in enumerate(ws)]
+    sc = {"setting": "field", "set": {"kit": "field"}, "characters": ["Meera", "Raju", "Golu"],
+          "lines": [{"speaker": "Meera", "text": text}]}
+    return director.build_spec(sc, series, formats.get("kids_3d"), "hi", [(0.6, 0.6 + len(ws) * 0.4)], words, 8.0, 1,
+                               "16:9", "sky", size=(320, 180), fps=12)
+
+
+for text, motion in (("देखो सूरज ढल रहा है, शाम हो गई", "set"), ("सुबह हो गई, सूरज निकल आया", "rise")):
+    sp = sky_spec(text)
+    sun = [f for f in sp["story"]["fx"] if f["name"] == "sun"]
+    looks = [l for l in sp["story"]["looks"] if l.get("at")]
+    check(f"a {'setting' if motion == 'set' else 'rising'} sun: shown {'setting' if motion == 'set' else 'rising'}, the camera on the sky, some (not all) look "
+          f"towards the horizon, not straight up",
+          sun and sun[0]["motion"] == motion and any(s["kind"] == "sky" for s in sp["shots"])
+          and looks and all(l["at"][1] <= 6.0 for l in looks) and all(len(l["who"]) < 3 for l in looks)
+          and not any(e["emo"] == "surprised" for e in sp["emotions"]))
+sp = sky_spec("आज धूप कितनी अच्छी है")
+check("sunshine: the sun is simply there — no sky shot, nobody looks up",
+      [f.get("motion") for f in sp["story"]["fx"] if f["name"] == "sun"] == ["stay"]
+      and not any(s["kind"] == "sky" for s in sp["shots"]) and not [l for l in sp["story"]["looks"] if l.get("at")])
+js = Path("web/studio3d/story.js").read_text(encoding="utf-8")
+check("the 3D sun sinks and reddens for a sunset, rises and warms for a sunrise, stays put otherwise",
+      'd.motion === "set"' in js and 'd.motion === "rise"' in js)
+# ---------------------------------------------------------------- A. film-like camera, B. natural acting
+SIZE = director.SIZE
+talk = [("Meera", "Raju, did you see the old lamp near the window today?", "happy"),
+        ("Raju", "Yes Meera, it was glowing all night long, very strange.", "surprised"),
+        ("Meera", "We should look at it closely after school today.", "calm"),
+        ("Raju", "Wow! That is a great plan, let us go together!", "excited"),
+        ("Meera", "First we finish our homework, then we go.", "calm"),
+        ("Raju", "Hmm, okay, but quickly please, I cannot wait!", "happy"),
+        ("Meera", "Look there! The lamp is moving by itself!", "scared"),
+        ("Raju", "Everyone stay calm, we will be fine together.", "calm")]
+
+
+def talk_spec(seed_key="talk", n=1, said=None, join=None):
+    words, spans, t, lines = [], [], 0.5, []
+    for who, text, emo in said or talk:
+        s0 = t
+        for w in text.split():
+            words.append({"w": w, "s": round(t, 2), "e": round(t + 0.3, 2)}); t += 0.36
+        spans.append((s0, t)); t += 0.45
+        lines.append({"speaker": who, "text": text, "emotion": emo})
+    sc = {"setting": "room", "set": {"kit": "room"}, "characters": ["Meera", "Raju"], "lines": lines,
+          **({"_join": join} if join else {})}
+    return director.build_spec(sc, series, formats.get("kids_3d"), "en", spans, words, t + 1.5, n, "16:9", seed_key,
+                               size=(320, 180), fps=12)
+
+
+sp = talk_spec()
+talk_shots = [x for x in sp["shots"] if x["kind"] in SIZE]
+jumps = sum(1 for a2, b2 in zip(sp["shots"], sp["shots"][1:]) if a2["kind"] in SIZE and b2["kind"] in SIZE
+            and abs(SIZE[a2["kind"]] - SIZE[b2["kind"]]) >= 2)
+check("talking is filmed in long, steady shots: no flurry of cuts, no big-small jumps between them",
+      len(sp["shots"]) <= 9 and sorted(x["t1"] - x["t0"] for x in talk_shots)[len(talk_shots) // 2] >= 3.5 and jumps == 0)
+check("every shot has a move and a height from its mood (push, drift, arc, follow, handheld, ...), never the same move "
+      "twice in a row",
+      all(x.get("move") and x.get("angle") in ("eye", "low", "high") for x in talk_shots)
+      and all(a2.get("move") != b2.get("move") for a2, b2 in zip(sp["shots"], sp["shots"][1:]) if a2.get("move") and b2.get("move")))
+check("no cut to someone just because their name is said", not any(x.get("named") for x in sp["shots"]))
+acts = [a2["type"] for a2 in sp["actions"]]
+check("small gestures on a budget: few nods, pointing only when the words point, no automatic end-of-scene jump every time",
+      acts.count("nod") <= 4 and acts.count("point") <= 2
+      and sum(1 for k in range(12) if any(a2["type"] == "jump" and a2["t0"] > talk_spec(f"e{k}")["duration"] - 3
+                                          for a2 in talk_spec(f"e{k}")["actions"])) < 6)
+rt = Path("web/studio3d/runtime.js").read_text(encoding="utf-8")
+check("every movement eased in and out and varied each time, in the character's own style; talking moves on the words",
+      rt.count("eased(c, a, t, (t) =>") >= 29 and "c.moveStyle" in rt and "function aimMove" in rt
+      and "the hands and head move on the stressed words" in rt)
+
+# ---------------------------------------------------------------- C. scenes open in different ways
+opens = [talk_spec("metro:1", n)["staging"] for n in range(1, 6)]
+check("each scene opens its own way (busy, from the back, from the side, together, a reveal): never two alike in a row",
+      len(set(opens)) == 5 and all(a2 != b2 for a2, b2 in zip(opens, opens[1:]))
+      and talk_spec("metro:1", 1)["staging"] != talk_spec("metro:2", 1)["staging"])
+
+# ---------------------------------------------------------------- G. what a stage direction says, the body does
+dsp = talk_spec("dirs", said=[("Meera", "(wagging her tail) Look, I found it!", "happy"),
+                              ("Raju", "(laughing) That is so funny, Meera!", "happy"),
+                              ("Meera", "(scratching her head) Where did it go now?", "calm")])
+done = {(a2["who"], a2["type"]) for a2 in dsp["actions"] if a2.get("direction")}
+check("a bracketed direction is acted while the words are spoken: a tail wag, a laugh, a head scratch",
+      {t2 for _, t2 in done} >= {"wag", "laugh", "scratch"}
+      and all(k in rt for k in ('"wag"', '"sniff"', '"laugh"', '"scratch"', '"tremble"', '"bow"')))
+import zlib  # noqa: E402
+from studio import sfx  # noqa: E402
+sfx_dir = Path(os.environ["PEAKCUT_DATA"]) / "music" / "sfx"
+old_dir, sfx.USER_DIR = sfx.USER_DIR, sfx_dir
+sfx_dir.mkdir(parents=True, exist_ok=True)
+import numpy as np  # noqa: E402
+import wave  # noqa: E402
+for k2, name in enumerate(("dog_bark.wav", "dog_bark_2.wav", "dog_bark-3.wav")):
+    with wave.open(str(sfx_dir / name), "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(44100)
+        w.writeframes((np.sin(np.arange(4410) * (0.05 + k2 * 0.05)) * 9000).astype(np.int16).tobytes())
+takes = {round(float(abs(sfx.effect(f"dog_bark~{k2}")).sum()), 1) for k2 in range(12)}
+sfx.USER_DIR = old_dir
+check("your own recorded sounds come in several takes (dog_bark, dog_bark_2, dog_bark-3): a dog does not bark one "
+      "recording every time", len(takes) >= 2)
+
+# ---------------------------------------------------------------- L. scenes join with movement, never a fade
+from studio import production  # noqa: E402
+a_ = {"setting": "park", "set": {"kit": "park", "time": "day"}}
+check("how one scene hands over to the next is worked out: the same place, a new place, or later",
+      production._join_kind(a_, dict(a_)) == "same"
+      and production._join_kind(a_, {"setting": "school", "set": {"kit": "classroom", "time": "day"}}) == "place"
+      and production._join_kind(a_, {"setting": "park", "set": {"kit": "park", "time": "night"}}) == "time")
+j1 = talk_spec("join", join={"prev": "place", "next": "time"})
+j2 = talk_spec("join", join={"prev": "time", "next": "place"})
+j3 = talk_spec("join", join={"prev": "same", "next": "same"})
+check("a new place is arrived at from above, time passing goes through the sky, the same place carries straight on; "
+      "the scene leaves rising up and away or into the sky",
+      j1["shots"][0].get("move") == "descend" and j1["shots"][-1]["kind"] == "sky_up"
+      and j2["shots"][0]["kind"] == "sky_down" and j2["shots"][-1]["kind"] == "crane_up"
+      and j3["shots"][0]["kind"] == "wide" and j3["shots"][-1]["kind"] not in ("sky_up", "crane_up", "pull")
+      and all(k in rt for k in ('"sky_up"', '"sky_down"', '"crane_up"', 'move === "descend"')))
+
+# ---------------------------------------------------------------- M2. narration brought to life
+nsp = talk_spec("narr", said=[
+    ("Narrator", "Meera picked up the ball from the grass.", ""),
+    ("Raju", "Throw it to me, Meera!", "excited"),
+    ("Narrator", "Raju felt sad, he missed the catch.", ""),
+    ("Narrator", "They searched everywhere for hours, under every bush and every tree.", ""),
+    ("Narrator", "Later Raju ran across the park to the gate as fast as he could.", "")])
+nacts = {(a2["who"], a2["type"]) for a2 in nsp["actions"] if a2.get("narrated")}
+check("what the narrator says someone does, they do at the words (Meera picks the ball up; they search; Raju runs)",
+      ("meera", "reach_down") in nacts and ("raju", "look_around") in nacts and ("meera", "look_around") in nacts
+      and any(w2.get("run") for c2 in nsp["cast"] if c2["id"] == "raju" for w2 in c2["walk"]) and "P.last.run" in rt)
+check("a feeling the narrator tells is on the face", any(e2["who"] == "raju" and e2["emo"] == "sad" for e2 in nsp["emotions"]))
+nshots = [x for x in nsp["shots"] if x.get("narr")]
+check("under the narrator the camera follows who it names, a summary becomes a few short moving views, never a still "
+      "picture",
+      any(x["kind"] == "medium" and x.get("target") == "raju" and x["move"] == "follow" for x in nshots)
+      and sum(1 for x in nshots if x.get("montage")) >= 2
+      and all(x.get("move") not in (None, "hold") for x in nshots))
+check("a word that only contains an action is not taken for one (खा in दिखाया, दी in नदी, डर in अंदर)",
+      not any(rx.search("नदी के अंदर मछलियाँ दिखाई दीं और दिखाया") for a3, rx in director.NARR_ACTS if a3 in ("eat", "give"))
+      and not any(rx.search("अंदर") for f3, rx in director.NARR_FEEL if f3 == "scared"))
+
+# ---------------------------------------------------------------- I. picture and sound
+fol = sfx.plan_scene({"world": {"preset": "park"},
+                      "cast": [{"id": "a", "walk": [{"t0": 1, "t1": 2, "pts": [[0, 0], [4, 0]], "kind": "move", "run": True}]}],
+                      "actions": [{"who": "a", "type": "clap", "t0": 3, "t1": 4}, {"who": "a", "type": "eat", "t0": 5, "t1": 6},
+                                  {"who": "a", "type": "reach_down", "t0": 7, "t1": 8}]}, [], [], [], {}, 10)
+names = [n.split("~")[0] for _, n, _ in fol]
+steps = [t3 for t3, n, _ in fol if n.startswith("step_")]
+check("what people do is heard: claps in time with the hands, a bite, a thing set down; a run has quick feet",
+      names.count("clap") >= 2 and "bite" in names and "set_down" in names
+      and len(steps) >= 2 and steps[1] - steps[0] < 0.25)
+check("voices sit in the place: a little room sound indoors, a long echo in a cave, nothing added outdoors",
+      "aecho" in production._room_sound({"world": {"preset": "room"}})
+      and production._room_sound({"world": {"preset": "cave"}}) != production._room_sound({"world": {"preset": "room"}})
+      and production._room_sound({"world": {"preset": "park"}}) == "")
+from studio import tts  # noqa: E402
+check("a robot sounds like a robot (the line's length unchanged)", "robot" in tts.VOICE_FX and "atempo" not in tts.VOICE_FX["robot"])
+dawn = director._time_events([{"text": "Next morning the sun rose over the hills.", "s": 0.5, "e": 3.0}],
+                             [{"w": "the", "s": 1.6, "e": 1.8}], 8.0)
+lsp = talk_spec("later", said=[("Narrator", "A few days later, everyone met at the park again.", ""),
+                               ("Meera", "Hello Raju, how are you today?", "happy")])
+check("morning comes through the colours of dawn; 'a few days later' goes up into the sky and back, never a fade to black",
+      [e3["to"] for e3 in dawn][:1] in (["dawn"], ["later"]) and any(e3["to"] == "day" for e3 in dawn)
+      and "DAWN" in rt and "out to black" not in rt
+      and any(x["kind"] == "sky_up" for x in lsp["shots"]) and any(x["kind"] == "sky_down" for x in lsp["shots"]))
+check("rooms by day are lit all round (faces never in gloom)", "roomLit" in rt)
+
+# ---------------------------------------------------------------- O and P. facing each other; the episode's own opening and ending
+check("people in a talk face each other and stay turned to whoever spoke last (no swinging back after every line)",
+      "turnTo(before), turnTo(cur)" in rt)
+head, cards = production._cards_ass({"_title": {"show": "Metro City", "ep": 2, "title": "The Space Trip", "before": "First Day"},
+                                     "_ending": {"next": "The Lost Robot"}}, "en", 1280, 720, 14.0)
+check("the first scene opens with the show's title card (and last time's story), the last ends with 'see you next time'; "
+      "they pop in and out, never fade",
+      "Style: Card" in head and any("Metro City" in c3 for c3 in cards) and any("Episode 2: The Space Trip" in c3 for c3 in cards)
+      and any("Last time: First Day" in c3 for c3 in cards) and any("Next time: The Lost Robot" in c3 for c3 in cards)
+      and not any("\\fad" in c3 for c3 in cards)
+      and production._cards_ass({"_title": {"show": "मेट्रो", "ep": 1, "title": "सैर", "before": ""}}, "hi", 1280, 720, 9.0)[1][0].count("Noto Sans Devanagari") == 1)
+
+# ---------------------------------------------------------------- J and Q. YouTube-safe; the checks after making
+from studio import storyteller  # noqa: E402
+fm = formats.get("chhota_bheem")
+check("no format copies another show (its name, look and story are our own); every story is told the safety rules",
+      not re.search(r"bheem|dholakpur|chutki|kalia|jaggu", " ".join(str(v) for v in (fm["name"], fm.get("description"),
+                                                                                   fm.get("visual"), fm.get("story"))), re.I)
+      and "imitate another show" in " ".join(storyteller.SAFE_RULE.split())
+      and Path("studio/storyteller.py").read_text(encoding="utf-8").count("{SAFE_RULE}") == 3)
+pr = Path("studio/production.py").read_text(encoding="utf-8")
+check("scenes of a 3D episode are joined straight (their own camera moves carry over): no crossfade, whatever the count",
+      'trans = "cut" if anim3d.enabled_for(fmt)' in pr)
+check("after making, the episode is looked through for still pictures, black pictures and long silences",
+      all(k in pr for k in ("freezedetect", "blackdetect", "silencedetect", "_picture_checks(master")))
+# ---------------------------------------------------------------- H. music by place and feeling
+from studio import soundtrack  # noqa: E402
+kth = soundtrack.theme_for(formats.get("kids_3d"))
+said1 = lambda e3: [{"emotion": e3}]  # noqa: E731
+check("the place gives a scene its music: a temple devotional, a bazaar folk, a space station synths, a festival "
+      "upbeat, night soft; fear and sadness still win; horror shows keep their own sound",
+      soundtrack.scene_mood(said1("happy"), kth, place="temple courtyard")[0] == "devotional"
+      and soundtrack.scene_mood(said1("calm"), kth, place="village bazaar")[0] == "world"
+      and soundtrack.scene_mood(said1("excited"), kth, place="space station")[0] == "synth"
+      and soundtrack.scene_mood(said1("happy"), kth, place="birthday party")[0] == "upbeat"
+      and soundtrack.scene_mood(said1(""), kth, place="park at night")[0] == "lullaby"
+      and soundtrack.scene_mood(said1("sad"), kth, place="temple")[0] == "emotional"
+      and soundtrack.scene_mood(said1("calm"), soundtrack.theme_for(formats.get("horror")), place="temple")[0] != "devotional")
+check("a feeling varies between a few moods from scene to scene (a happy kids scene: upbeat, playful or quirky)",
+      {soundtrack.scene_mood(said1("happy"), kth, place="park", seed=k3)[0] for k3 in range(20)} == {"upbeat", "playful", "quirky"})
+reach = {m3 for th3 in soundtrack.THEMES.values() for k3 in ("calm", "tense", "sad", "happy", "wonder")
+         for m3 in ([th3[k3]] if isinstance(th3[k3], str) else th3[k3])} | {m3 for m3, _ in soundtrack.PLACE_MOODS}
+check("every mood folder can be chosen (none of the 16 sits unused)", set(soundtrack.MOODS) <= reach)
+lib = Path(os.environ["PEAKCUT_DATA"]) / "music"
+for f3 in ("playful/Holiday Weasel.mp3", "quirky/Holiday Weasel.mp3", "quirky/Other.mp3"):
+    (lib / f3).parent.mkdir(parents=True, exist_ok=True); (lib / f3).write_bytes(b"x")
+old_lib, soundtrack.MUSIC_DIR = soundtrack.MUSIC_DIR, lib
+seen3: set = set()
+picks = [soundtrack.music_track("playful", 1, seen3).name, soundtrack.music_track("quirky", 1, seen3).name]
+soundtrack.MUSIC_DIR = old_lib
+check("a track in two mood folders is still never used twice in one episode", picks == ["Holiday Weasel.mp3", "Other.mp3"])
+# ---------------------------------------------------------------- no two episodes alike, not talking heads
+st_ = storyteller
+kids3 = st_.shapes_for("kids", [], "show:1")
+check("each episode's three ideas get three different story shapes", len(set(kids3)) == 3 and all(s in st_.EPISODE_SHAPES for s in kids3))
+lately = ["chase", "mix_up", "journey", "competition", "the_plan", "rescue"]
+check("a shape the show used lately is not offered again while others are left",
+      not set(st_.shapes_for("kids", lately, "show:7")) & set(lately))
+light = [s for s, (_d, t) in st_.EPISODE_SHAPES.items() if "light" in t.split()]
+check("once every shape has been used, the one used longest ago comes back first",
+      st_.shapes_for("kids", light, "show:30", 1) == [light[0]])
+check("a horror show never gets a comedy shape; explainers and news keep their own format",
+      not {"mix_up", "competition", "big_day", "role_swap"} & set(st_.shapes_for("horror", [], "h:1", 9))
+      and st_.shapes_for("doc", [], "d:1") == [] and st_.shapes_for("motivation", [], "m:1") == [])
+past = {"past_episodes": [{"shape": "chase"}, {"pitch": {"shape": "secret"}}, {"shape": "not_a_shape"}]}
+check("the shapes of past episodes are read from the episode or the pitch it was made from",
+      st_.recent_shapes(past) == ["chase", "secret"])
+rule = st_.variety_rule(12)
+check("the script is told: at most a third talk scenes, never two in a row, never opening on talk, every scene doing something",
+      "At most 4" in rule and "never two" in rule and "scene 1 is never" in rule and '"activity"' in rule
+      and all(k in rule for k in st_.SCENE_KINDS))
+vc = st_.variety_check([{"scene_kind": "talk"}, {"scene_kind": "talk", "activity": "x"}, {"scene_kind": "chase", "activity": "y"}])
+check("a written script's variety is measured (talk in a row, missing kinds, scenes with nothing done)",
+      vc["talk_in_a_row"] == 2 and vc["missing"] == ["travel", "discovery or reveal"] and vc["no_activity"] == [1])
+src_ = Path("studio/storyteller.py").read_text(encoding="utf-8")
+check("the script and its ideas carry the shape and the scene kinds, and the acting is told what the scene is",
+      "{_shape_rule(shape)}{variety_rule(target_scenes)" in src_ and '"scene_kind": {"type": "STRING"}' in src_
+      and "WHAT THIS SCENE IS" in src_ and "STORY SHAPES" in src_)
+
+
+def kind_spec(kind, kit, text):
+    wd, spans, lines_, t = [], [], [], 0.5   # the same narration twice: the first line opens the scene
+    for _ in range(2):
+        s0 = t
+        for w in text.split():
+            wd.append({"w": w, "s": round(t, 2), "e": round(t + 0.3, 2)}); t += 0.36
+        spans.append((s0, t)); t += 0.45
+        lines_.append({"speaker": "Narrator", "text": text, "emotion": "calm"})
+    sc = {"setting": kit, "set": {"kit": kit, "time": "morning"}, "characters": ["Meera", "Raju"], "scene_kind": kind,
+          "activity": "walking to the temple on the hill", "lines": lines_}
+    return director.build_spec(sc, series, formats.get("kids_3d"), "en", spans, wd, t + 2.0, 2, "16:9",
+                               f"kind:{kind}", size=(320, 180), fps=12)
+
+
+calm_text = "The morning was bright and the little lane was quiet and full of colour and light today."
+check("a montage scene's narration becomes quick moving views of the place",
+      any(s.get("montage") for s in kind_spec("montage", "village", calm_text)["shots"])
+      and not any(s.get("montage") for s in kind_spec("quiet", "village", calm_text)["shots"]))
+check("a travel scene puts the cast on the road from its first line, the camera travelling with them",
+      (kind_spec("travel", "village", calm_text)["world"] or {}).get("road")
+      and not (kind_spec("quiet", "village", calm_text)["world"] or {}).get("road"))
+page_ = Path("web/index.html").read_text(encoding="utf-8")
+jobs_src = Path("studio/acting_jobs.py").read_text(encoding="utf-8")
+check("each scene's acting gets 150 s, written on the server two scenes at a time, a failed scene tried up to 3 times",
+      'Studio: scene acting", s.get("title", ""), timeout=150' in src_ and "TRIES = 3" in jobs_src and "AT_ONCE = 2" in jobs_src
+      and "/draft/acting" in page_ and "function serDraftPoll" in page_)
+check("each kept script's card counts its acting, lines and prompts; Approve and Queue wait until it is ready",
+      "function serKeptHealth(" in page_ and 'class="ser-kept-counts"' in page_ and 'class="ser-kept-bottom"' in page_
+      and "function serScriptHealth" in page_ and 'id="ser_gate"' in page_
+      and "if (!h.ready) return toast(" in page_)
+check("while an episode is made, every progress bar shows a moving band (even at 0%) and the spinners keep turning",
+      ".pp-bar.live::after" in page_ and "@keyframes pp-sweep" in page_ and "const serSweep = () =>" in page_
+      and page_.count("${serSpin()}") >= 3)
+check("the series tabs: AI Pitches -> Script Review & Approval -> Production -> Episodes; Production follows what is made",
+      '{ t: "prod", icon: "🎬", label: "Production"' in page_ and 'else if (S.serTab === "prod") {' in page_
+      and page_.index('{ t: "script", icon: "📝"') < page_.index('{ t: "prod", icon: "🎬"') < page_.index('{ t: "episodes"')
+      and 'S.serTab = "prod";   // straight to the Production tab' in page_ and 'id="ser_tab_prod_sub"' in page_
+      and 'S.serTab !== "prod" ? serProdBannerHtml' in page_)
+init_src = Path("studio/anim3d/__init__.py").read_text(encoding="utf-8")
+check("Things is a tab after Character Vault and Locations (not a header button; no second Show settings button); its "
+      "delete sits on the picture's corner and asks first; a thing's picture is the thing alone on a plain studio",
+      '{ t: "things", icon: "📦"' in page_ and page_.index('{ t: "places"') < page_.index('{ t: "things"')
+      and 'data-act="th-open" style=' not in page_ and "✏️ Show settings</button>" not in page_
+      and 'class="btn sm icon th-del"' in page_ and 'ask(`Delete “${d.name}”?`' in page_
+      and 'world["preset"] = "studio_plain"' in init_src and 'c["hide"] = 0.0' in init_src
+      and "studio_plain:" in Path("web/studio3d/sets.js").read_text(encoding="utf-8"))
+import subprocess as _sp  # noqa: E402
+fp_code = ("import sys; sys.path.insert(0, '.'); from studio import production, formats\n"
+           "s = {'characters': [{'name': n, 'species': 'Kid', 'visual_anchor': n} for n in ('Chotu', 'Bhooton', 'Dadi Ji')]}\n"
+           "fmt = formats.get('kids_3d')\n"
+           "sc = production.normalize_scene({'setting': 'kitchen', 'characters': ['Bhooton', 'Chotu', 'Dadi Ji'], 'lines': "
+           "[{'speaker': 'Chotu', 'text': 'Hello'}, {'speaker': 'Dadi Ji', 'text': 'Come'}]}, s, fmt, 'en')\n"
+           "print(production._content_hash(sc, fmt, fmt['aspect_ratio']), [c['name'] for c in sc['cast']])\n")
+fps = {_sp.run([sys.executable, "-c", fp_code], capture_output=True, text=True, env={**os.environ, "PYTHONHASHSEED": str(k)}).stdout.strip()
+       for k in (1, 2, 3, 4, 5)}
+check("a scene's fingerprint is the same at every start of PeakCut (its cast in a fixed order): a finished scene is "
+      "never drawn again after a restart", len(fps) == 1 and "['Bhooton', 'Chotu', 'Dadi Ji']" in next(iter(fps)))
+from studio import production as _prod  # noqa: E402
+_s3 = {"characters": [{"name": n, "species": "Kid", "visual_anchor": n} for n in ("Chotu", "Bhooton", "Dadi Ji")]}
+_f3 = formats.get("kids_3d")
+_sc3 = _prod.normalize_scene({"setting": "kitchen", "characters": ["Bhooton", "Chotu", "Dadi Ji"],
+                              "lines": [{"speaker": "Chotu", "text": "Hello"}]}, _s3, _f3, "en")
+import itertools as _it  # noqa: E402
+_old = _prod._content_hash(_sc3, _f3, _f3["aspect_ratio"], [_prod.anim3d.characters.design_for(c, _f3) for c in reversed(_sc3["cast"])])
+check("a scene finished before this fix (its cast then in a random order) is still recognised as unchanged",
+      _prod._same_content(_old, _prod._content_hash(_sc3, _f3, _f3["aspect_ratio"]), _sc3, _f3, _f3["aspect_ratio"])
+      and not _prod._same_content("0123456789abcdef", _prod._content_hash(_sc3, _f3, _f3["aspect_ratio"]), _sc3, _f3, _f3["aspect_ratio"]))
+from unittest.mock import patch as _patch  # noqa: E402
+from studio import series as _series, memory as _mem  # noqa: E402
+_epd = _mem.SERIES_DIR / "resume-show" / "episodes" / "ep_001"
+_epd.mkdir(parents=True, exist_ok=True)
+(_epd / "script.json").write_text('{"title": "T", "scenes": [{"lines": []}]}', encoding="utf-8")
+_seen = {}
+with _patch.object(_series, "start_episode_production", side_effect=lambda sid, n, sc, keep_finished=False, **k: _seen.update(k=keep_finished, sc=sc) or {"ok": True}):
+    _series.resume_episode_production("resume-show", 1)
+    plain = _seen["k"]
+    _series.save_episode_script("resume-show", 1, {"title": "T, changed", "scenes": [{"lines": []}], "_draft_id": "x", "_resume": {}})
+    _series.resume_episode_production("resume-show", 1)
+check("a stopped episode resumes keeping every finished scene; once its script is changed in Script Review, the "
+      "changes are saved into it and only the changed scenes are made again",
+      plain is True and _seen["k"] == "unchanged" and _seen["sc"]["title"] == "T, changed" and "_draft_id" not in _seen["sc"])
+check("no queue buttons beside Approve or Resume (every approved episode is in the common queue already); a reopened "
+      "episode's script says to resume it from the banner or Production",
+      'data-act="ser-approve-queue"' not in page_ and 'data-act="ser-prod-queue"' not in page_
+      and "Resume it with <b>▶ Resume production</b> in the banner above" in page_)
+check("several episodes at once: Production lists each with its own buttons (the followed one marked); the banner "
+      "resumes the only one by number, or opens the queue when there are several; Approve names the episode it makes",
+      "function serProdBannerHtml" in page_ and "🌙 Open the queue" in page_ and "Resume Episode ${n}" in page_
+      and "👁 Following (below)" in page_ and "Approve & Start Full Production${S.draftNextEp ? ` · Episode ${S.draftNextEp}`" in page_)
+check("whatever is being loaded shows a turning loader, never the words alone (queue, movements, things, settings…)",
+      ".ldr::before" in page_ and '<div class="ldr">Loading the queue…</div>' in page_
+      and '<div class="ldr">Loading the movements…</div>' in page_ and '<div class="ldr">Loading the things…</div>' in page_
+      and '<p class="sub">Loading the queue…</p>' not in page_)
+srv_ = Path("studio/server.py").read_text(encoding="utf-8")
+check("a new thing's picture arrives without a reload (the stand-in is never cached; it is asked again for up to 3 "
+      "minutes, on the picture as drawn now); every small spinner exists and keeps turning in the sidebar",
+      'media_type="image/svg+xml", headers={"Cache-Control": "no-store"}' in srv_ and 'cache: n > 0 ? "reload"' in page_
+      and "n < 30" in page_ and re.search(r"\n\s+\.spin \{", page_) and '<div class="ldr" style="padding:60px 20px">Loading Series Studio' in page_)
+check("an open show has no language picker in its header (chosen in New Show, changed in ✏️ Edit); the button is "
+      "'New Show' (a show can be a picture, a video or a series), with no '3D series' left in its labels",
+      'searchPicker("ser_lang_select"' not in page_ and "New 3D Series" not in page_ and '${ic("plus")} New Show</button>' in page_
+      and 'modalPick("ss_lang", "Language"' in page_)
+check("deleting a kept script asks first, naming its set, option and take",
+      'ask("Delete this script?", `${which}' in page_)
+check("any button stays busy until its request has finished, even when the page draws itself again meanwhile",
+      "const BUSY = new Map();" in page_ and "busyRefresh(true)" in page_ and "if (key) BUSY.delete(key);" in page_)
+check("a long script shows a running clock on its button and every other Write button waits",
+      "function writeScriptBtn" in page_ and 'id="ser_write_clock"' in page_ and "S.writingScript" in page_
+      and "writeScriptBtn(`p:${cur?.id" in page_ and "writeScript(`p:${set?.id" in page_)   # (the set and option: no other set looks busy)
+said_n = "Look at the big tree over there now"
+wn = [{"w": w, "s": round(0.5 + i * 0.36, 2), "e": round(0.8 + i * 0.36, 2)} for i, w in enumerate(said_n.split())]
+noisy = {"setting": "village", "set": {"kit": "village"}, "characters": ["Meera", "Raju"],
+         "lines": [{"speaker": "Meera", "text": said_n, "emotion": "calm",
+                    "do": [{"who": "Meera", "act": "None"}, {"who": "Narrator", "act": "null"},
+                           {"who": "Meera and Raju (implied group setup via narrator context or just Meera)", "act": "wave"},
+                           {"who": "Meera", "act": "point", "target": "tree", "at": "tree"}]}]}
+sp_n = director.build_spec(noisy, series, formats.get("kids_3d"), "en", [(0.5, 0.5 + len(wn) * 0.36)], wn, 6.0, 1,
+                           "16:9", "noisy", size=(320, 180), fps=12)
+dropped_n = " ".join((sp_n.get("acting") or {}).get("dropped") or [])
+check("'None' actions and the AI's own reasoning never show up as things that could not be done",
+      "None" not in dropped_n and "null" not in dropped_n and "implied" not in dropped_n)
+print("ALL PASS")

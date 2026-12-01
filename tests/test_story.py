@@ -153,8 +153,11 @@ words_react = [{"w": "lovely", "s": 0.6, "e": 1.0}, {"w": "Look", "s": 4.5, "e":
 sp_react = director.build_spec(sc_react, {"default_language": "en", "characters": [{"name": "Chiku"}, {"name": "Pinky"}]},
                                kids, "en", [(0.4, 2.8), (3.0, 7.2), (7.4, 9.5)], words_react, 10.0, 2, "16:9", "react",
                                size=(320, 180), fps=12)
-check("mentioning a character inserts a close-up reaction shot",
-      any(s["kind"] == "close" and s.get("target") == "pinky" and 4.5 <= s["t0"] <= 5.5 for s in sp_react["shots"]))
+# (plan 20 part A: a name said is no longer a cut to that person — it made a flurry of short shots; long, steady
+# shots now, see tests/test_realism.py)
+check("mentioning a character does not cut away to them just for the name",
+      not any(s.get("named") for s in sp_react["shots"])
+      and not any(s["kind"] == "close" and s.get("target") == "pinky" and 4.9 <= s["t0"] <= 5.2 for s in sp_react["shots"]))
 check("the real film look is the default", sp_react.get("render_style") == "cinematic")
 sp_toon = director.build_spec(sc_react, {"default_language": "en", "look": "toon", "characters": [{"name": "Chiku"}, {"name": "Pinky"}]},
                               kids, "en", [(0.4, 2.8), (3.0, 7.2), (7.4, 9.5)], words_react, 10.0, 2, "16:9", "react",
@@ -215,9 +218,13 @@ check("a colour said after the thing counts too ('केले बिल्क�
 
 named = spec_for([("Balu", "अरे चिकी भाई, ज़रा इस पेड़ को तो देखो!", "excited"), ("Chiki", "क्या हुआ बालू भाई?", "curious"),
                   ("Balu", "यह किसी शरारती बंदर की करतूत है!", "happy")], jj, seed="m3")
-closes = [s for s in named["shots"] if s.get("named")]
-check("'चिकी' in Hindi cuts to Chiki", any(s["target"] == "chiki" and s["t0"] < 3.5 for s in closes))
-check("'बंदर' (monkey) cuts to Chiki the langur, the monkey of the cast", any(s["target"] == "chiki" and s["t0"] > 6 for s in closes))
+# (plan 20 part A: a name said no longer cuts to that person; who a word names is still known — the narration acts it)
+jj_cast = [{"id": "balu", "name": "Balu", "kind": "sloth bear"}, {"id": "chiki", "name": "Chiki", "kind": "langur monkey"},
+           {"id": "tinku", "name": "Tinku", "kind": "elephant calf"}]
+check("'चिकी' in Hindi is Chiki", (director._who_is_named("चिकी", jj_cast, "balu") or {}).get("id") == "chiki"
+      and not [s for s in named["shots"] if s.get("named")])
+check("'बंदर' (monkey) is Chiki the langur, the monkey of the cast",
+      (director._who_is_named("बंदर", jj_cast, "balu") or {}).get("id") == "chiki")
 check("and no second monkey appears", not [p for p in named["story"]["props"] if p["name"] == "monkey"])
 check("a monkey is still shown when nobody in the scene is one",
       any(p["name"] == "monkey" for p in spec_for([("Balu", "देखो वहाँ एक बंदर बैठा है!", "surprised"),
@@ -320,18 +327,21 @@ check("'हिलने लगे': they sway from that word", all(any(e["do"] =
 check("'नारियल गिर गया': the coconut falls at 'गिर'", any(p["name"] == "coconut" and any(e["do"] == "fall" for e in p.get("events", []))
                                                        for p in pr4))
 check("'मेरे हाथ में … चाबी': the key is in Balu's hand", any(p["name"] == "key" and p["how"] == "hand" and p["who"] == "balu" for p in pr4))
-check("'सब देखो', 'चलो दोस्तों': a group shot at the word", any(s.get("group") and s["kind"] == "wide" for s in spec4["shots"]))
+# (plan 20 part A: "सब", "दोस्तों" no longer cut to a wide group shot at the word — it made a flurry of short shots)
+check("'सब देखो', 'चलो दोस्तों': no cut away just for the word", not any(s.get("group") for s in spec4["shots"]))
 R7 = [("Balu", "चलो आज का दिन शुरू करते हैं।"), ("Chiki", "अरे वाह! मैंने आज पहली बार इतना बड़ा इंद्रधनुष देखा, कितना सुंदर है!"),
       ("Balu", "हाँ, सच में बहुत सुंदर है।")]
 sp7, ws7, t7 = timed(R7)
-spec7 = director.build_spec({"setting": "jungle", "lines": [{"speaker": a, "text": b, "emotion": "excited"} for a, b in R7]},
+# (plan 20 part A: a listener's reaction shot is for a real surprise or fright, not every excited line)
+spec7 = director.build_spec({"setting": "jungle", "lines": [{"speaker": a, "text": b, "emotion": "surprised"} for a, b in R7]},
                             {"default_language": "hi", "characters": jj}, kids, "hi", sp7, ws7, t7 + 1, 2, "16:9", "s7",
                             size=(320, 180), fps=12)
 spk7 = {round(l["e"], 2): l["who"] for l in spec7["lines"]}
-check("an exciting line ends on a listener's reaction (not the speaker's face)",
+check("a surprising line ends on a listener's reaction (not the speaker's face)",
       any(s.get("react") and s["kind"] == "close" and s["target"] != spk7.get(round(s["t1"], 2)) for s in spec7["shots"]))
 talking = [s for s in spec4["shots"] if s["kind"] in ("close", "ots", "two", "wide") and not s.get("narr")]
-check("no shot of people talking lasts more than 6.5 seconds", all(s["t1"] - s["t0"] <= 6.6 for s in talking))
+# (plan 20 part A: talking shots hold 5-8 seconds and never more than about 11)
+check("no shot of people talking lasts more than 11 seconds", all(s["t1"] - s["t0"] <= 11.1 for s in talking))
 
 # the Prop Vault (the library checks use the real model library when this machine has it)
 from studio.anim3d import models as libmod  # noqa: E402
@@ -915,7 +925,8 @@ with patch.object(director._motions, "recipe", lambda n: {"keys": [{"at": 0}], "
 steer = [a for a in rspec_s["actions"] if a.get("type") == "motion" and a["name"] == "drive"]
 check("the driver steers while it drives (arms only, so they stay sitting); nobody else does",
       len(steer) == 1 and steer[0]["who"] == "meera" and steer[0].get("only") == "arms"
-      and steer[0]["t0"] <= autos[0]["events"][0]["t"])
+      and steer[0]["t0"] <= next(p_ for p_ in rspec_s["story"]["props"] if p_["name"] == "auto")["events"][0]["t"])
+# (its own auto: since plan 20 part C the seed also chooses how the scene opens, so "ride_s" opens unlike "ride")
 if worker.available():
     with worker.Browser() as b:
         okr = b.snapshot(rspec, rt + 2, data / "ride_auto.jpg") and b.snapshot(rspec2, rt + 2, data / "ride_away.jpg")

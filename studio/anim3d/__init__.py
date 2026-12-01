@@ -202,8 +202,9 @@ def handmade_preview(act: str, fmt: dict, out_gif: Path, browser=None) -> bool:
 
 
 def thing_preview(series: dict, prop: dict, fmt: dict, out_jpg: Path, browser=None) -> bool:
-    """A still of one of the series' own things (the Things page), shown the way a scene shows it: a character
-    names it and the camera cuts in to it."""
+    """A still of one of the series' own things (the Things page): the thing alone, on a plain studio floor in
+    front of a plain backdrop (no character, no garden), the camera close on it. (The scene is still built the
+    way a story shows a thing, a line naming it, so the thing is made exactly as in an episode.)"""
     name = prop.get("name") or ""
     who = {"name": "Meera", "species": "Kid", "visual_anchor": "a cheerful girl"}
     text = f"Look {name} here"
@@ -216,11 +217,22 @@ def thing_preview(series: dict, prop: dict, fmt: dict, out_jpg: Path, browser=No
                                    [(0.4, 0.4 + len(ws) * 0.35)], words, 4.0, 1, "16:9", f"thing-{prop.get('id')}",
                                    size=(480, 360), fps=12)
         spec["finish"] = False
-        for c in spec["cast"]:   # already there, a little to the side, so the thing is seen clearly
-            c["walk"] = [w for w in c.get("walk", []) if w["kind"] != "in"]; c["show"] = None; c["x"] = -2.2
+        for c in spec["cast"]:   # the character who named it is never seen: the picture is the thing alone
+            c["walk"] = []; c["show"] = None; c["hide"] = 0.0; c["x"] = -30.0
         made = [p for p in spec["story"]["props"] if str(p.get("name", "")).startswith("vault:")]
         if not made:
             return False
+        spec["story"]["props"] = made[:1]   # only the thing (no other things of the place)
+        size = float(prop.get("size") or made[0].get("size") or 0.6)
+        made[0]["scale"] = round(max(1.0, min(6.0, 1.6 / max(0.1, size))) * float(made[0].get("scale") or 1.0), 2)   # (fills the picture)
+        for k in ("fx", "bubbles", "places"):
+            if isinstance(spec["story"].get(k), list):
+                spec["story"][k] = []
+        world = spec.setdefault("world", {})
+        world["preset"] = "studio_plain"   # a plain studio (web/studio3d/sets.js): no garden, no grass, no sky
+        world["time"], world["weather"] = "noon", "clear"
+        for k in ("lib", "landmarks", "paths", "road", "set_things"):
+            world.pop(k, None)
         made[0]["how"] = "set"
         made[0]["t0"] = 0.0
         made[0]["x"] = 0.0

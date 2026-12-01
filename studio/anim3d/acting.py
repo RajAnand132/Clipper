@@ -72,6 +72,8 @@ WITH_THINGS = {"pick", "hold", "put", "give", "eat", "peel", "throw", "open", "p
                "hide", "climb", "run", "board", "row", "drive", "enter_through", "exit_through", "travel",
                "close", "kick", "read", "cook", "bat"}
 LONG_OK = {"think", "look_around", "point", "nod", "shrug", "wave", "sing", "pray"}   # may go on while talking (at most 3.5 s)
+# what the AI sometimes writes when a line has no action: not an action, never listed as one that could not be done
+NO_ACTION = {"", "none", "null", "nil", "n/a", "na", "nothing", "no_action", "no_movement", "idle", "-"}
 SHORT = {"jump": 1.25, "bounce": 0.9, "dance": 2.4, "wave": 1.4, "nod": 1.0, "shrug": 1.0, "fly": 4.0, "namaste": 1.8,
          "salute": 1.8, "pray": 3.0, "sing": 3.5}
 TARGETED = {"walk_to", "come_closer", "hug", "touch", "point", "look_at", "pick", "hold", "put", "give", "eat", "peel",
@@ -186,9 +188,15 @@ def plan(sc: dict, cast: list, lines: list, words: list, total: float) -> dict:
         for d in raw.get("do") or []:
             if not isinstance(d, dict):
                 continue
+            act_raw = str(d.get("act") or "").strip()
+            if re.sub(r"[\s-]+", "_", act_raw.lower()) in NO_ACTION:   # "None", "null": nothing to do, nothing to list
+                continue
+            who_raw = str(d.get("who") or raw.get("speaker") or "").strip()
             act, who = _canon(d.get("act")), _who(d.get("who") or raw.get("speaker"), cast, ids)
-            plain = f"{d.get('who') or raw.get('speaker')}: {d.get('act')}"
+            plain = f"{who_raw[:40]}: {act_raw[:40]}"
             if who is None:
+                if len(who_raw) > 40 or len(who_raw.split()) > 5:
+                    continue   # (the AI thinking out loud where a name belongs: not a character, not worth listing)
                 out["dropped"].append(f"{plain} (not in this scene)")
                 continue
             target = (d.get("target") or d.get("to") or d.get("thing")) if act in TARGETED else None

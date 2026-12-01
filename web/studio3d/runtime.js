@@ -244,6 +244,10 @@ function buildCharacter(d) {
   applyParts(c, d);   // costumes, features, held item, pose, effect (parts.js)
   const s = d.scale || 1;
   c.root.scale.setScalar(s); c.scale = s;
+  // how this character moves: a robot stiff and exact, an old one slower and smaller, a child quick and big,
+  // an animal lively (plan 20 part B)
+  c.moveStyle = d.type === "robot" ? { spd: 0.85, amp: 0.8 } : d.age === "old" ? { spd: 0.78, amp: 0.75 }
+    : d.age === "child" ? { spd: 1.15, amp: 1.08 } : d.type !== "human" ? { spd: 1.1, amp: 1.0 } : { spd: 1, amp: 0.95 };
   return c;
 }
 
@@ -273,13 +277,19 @@ function buildWorld(scene, w, seed) {
   const indoor = preset === "room" || !!(kit && kit.indoor);
   scene.background = skyTexture(...mood.sky);
   scene.fog = new THREE.Fog(mood.fog, indoor ? 30 : (mood.fogNear ?? (w.mood === "dark" ? 10 : 22)), indoor ? 80 : (mood.fogFar ?? (w.mood === "dark" ? 38 : 70)));
-  scene.add(new THREE.HemisphereLight(mood.hemi[0], mood.hemi[1], mood.hemi[2]));
+  if (kit && kit.backdrop) {   // a plain studio: one soft colour behind, the floor fading into it
+    scene.background = new THREE.Color(kit.backdrop);
+    scene.fog = new THREE.Fog(kit.backdrop, 14, 40);
+  }
+  // indoors by day a room is lit all round (lamps, windows): more soft light, so faces never sit in gloom (plan 20 part I)
+  const roomLit = indoor && !["night", "dark", "space"].includes(w.mood);
+  scene.add(new THREE.HemisphereLight(mood.hemi[0], mood.hemi[1], mood.hemi[2] * (roomLit ? 1.3 : 1)));
   const sun = new THREE.DirectionalLight(mood.sun[0], mood.sun[1]);
   sun.position.set(...mood.sunPos); sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.radius = 4;
   Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 1, far: 60 });
   scene.add(sun);
-  const fill = new THREE.DirectionalLight(0xffffff, w.mood === "night" || w.mood === "dark" ? 0.5 : 0.35); fill.position.set(4, 4, 12); scene.add(fill);
+  const fill = new THREE.DirectionalLight(roomLit ? 0xfff3e2 : 0xffffff, w.mood === "night" || w.mood === "dark" ? 0.5 : roomLit ? 0.6 : 0.35); fill.position.set(4, 4, 12); scene.add(fill);
   const particles = [], trees = [];
   let sea = null, foam = null;
   const addParticles = (n, colors, kind) => {
@@ -726,6 +736,37 @@ function sitPose(c, k) {
   c.root.position.y -= 0.32 * (c.scale || 1) * k;
 }
 // squash and stretch (k > 0 stretched tall and thin, k < 0 squashed low and wide; knees bend when squashed)
+// every movement eased in and out, never the same twice, in the character's own style (plan 20 part B):
+// the movement is worked out at its own (varied) speed, then blended from the pose before it, so nothing snaps
+const POSE_KEYS = ["x", "y", "z"];
+function snapPose(c) {
+  const r = o => o ? [o.rotation.x, o.rotation.y, o.rotation.z] : null;
+  return { arms: c.arms.map(r), joints: c.arms.concat(c.legs).map(l => l && l.userData.joint ? l.userData.joint.rotation.x : null),
+           legs: c.legs.map(r), head: r(c.head), body: r(c.body), bodyPos: c.body.position.toArray(),
+           scale: c.body.scale.toArray(), y: c.root.position.y };
+}
+function blendPose(c, pre, k) {
+  const mix = (o, v) => { if (o && v) POSE_KEYS.forEach((key, i) => { o.rotation[key] = v[i] + (o.rotation[key] - v[i]) * k; }); };
+  c.arms.forEach((o, i) => mix(o, pre.arms[i])); c.legs.forEach((o, i) => mix(o, pre.legs[i]));
+  mix(c.head, pre.head); mix(c.body, pre.body);
+  c.arms.concat(c.legs).forEach((l, i) => { const j = l && l.userData.joint; if (j && pre.joints[i] != null) j.rotation.x = pre.joints[i] + (j.rotation.x - pre.joints[i]) * k; });
+  ["x", "y", "z"].forEach((key, i) => { c.body.position[key] = pre.bodyPos[i] + (c.body.position[key] - pre.bodyPos[i]) * k;
+    c.body.scale[key] = pre.scale[i] + (c.body.scale[key] - pre.scale[i]) * k; });
+  c.root.position.y = pre.y + (c.root.position.y - pre.y) * k;
+}
+const vary = (a, c, n) => { const x = Math.sin((a.t0 * 12.9898 + (c.seed || 0) * 78.233 + n * 37.719)) * 43758.5453; return x - Math.floor(x); };
+// timed: a move with its own timing built in (a jump's crouch, take-off and landing): never sped up or slowed, and
+// not eased in (it would land in the air); only its size varies
+function eased(c, a, t, fn, timed = false) {
+  const st = c.moveStyle || { spd: 1, amp: 1 };
+  const spd = timed ? 1 : st.spd * (0.85 + 0.3 * vary(a, c, 1)), amp = st.amp * (0.82 + 0.3 * vary(a, c, 2));   // each use a little different
+  const pre = snapPose(c);
+  fn(a.t0 + (t - a.t0) * spd);
+  const d = Math.max(0.05, a.t1 - a.t0), r = Math.min(0.3, d * 0.3);
+  const k = (timed ? 1 : Math.min(ease(clamp01((t - a.t0) / r)), ease(clamp01((a.t1 - t) / r)))) * Math.min(1.15, Math.max(timed ? 0.9 : 0, amp));
+  if (Math.abs(k - 1) > 0.002) blendPose(c, pre, k);
+}
+
 function squash(c, k) {
   c.body.scale.y *= 1 + k; c.body.scale.x *= 1 - k * 0.5; c.body.scale.z *= 1 - k * 0.5;
   if (k < 0) c.legs.forEach(l => bend(l, -k * 5));
@@ -856,20 +897,33 @@ function animateCharacter(c, t) {
     if (c.riding.walk != null) walkPose(c, c.riding.walk * 10, 1);
   } else if (P.moving) {
     const amt = Math.min(1, P.last.len / 1.4) * (P.u < 0.88 ? 1 : (1 - P.u) / 0.12);
-    walkPose(c, (t - P.last.t0) * (P.last.len < 2 ? 9 : 11), amt);
+    // a run the narrator tells of (director.py _narrated_walk): quicker, bigger strides, leaning into it
+    walkPose(c, (t - P.last.t0) * (P.last.run ? 17 : P.last.len < 2 ? 9 : 11), P.last.run ? Math.min(1.35, amt * 1.35) : amt);
+    if (P.last.run) c.body.rotation.x += 0.16 * amt;
     if (turns(P.last)) yaw = P.dir;
   } else if (P.last && turns(P.last) && P.since < 0.5) {
     let d = c.restYaw - P.dir; d = Math.atan2(Math.sin(d), Math.cos(d));   // the short way round
     yaw = P.dir + d * ease(P.since / 0.5);
   }
   if (!P.moving && !c.riding) {   // listening: turn the whole body a little towards whoever talks (the head does the rest)
-    const sp = S.cast[spk];
-    if (sp && sp !== c && sp.root.visible) {
-      const ln = (S.spec.lines || []).find(l => t >= l.s - 0.05 && t <= l.e + 0.2);
-      const k = ln ? ease(clamp01((t - ln.s) / 0.5)) * ease(clamp01((ln.e + 0.2 - t) / 0.4)) : 0;
-      let d = Math.atan2(sp.root.position.x - P.x, sp.root.position.z - P.z) - yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
-      yaw += Math.max(-0.45, Math.min(0.45, d * 0.35)) * k;
-    }
+    // people in a talk face each other (plan 20 part O): a listener turns to whoever speaks and stays turned until
+    // someone else speaks (no swinging back after every line); the speaker turns a little to the one they talk to.
+    // The narrator does not count: they keep facing the last one who spoke.
+    const said = (S.spec.lines || []).filter(l => l.who && S.cast[l.who] && l.s - 0.05 <= t);
+    const turnTo = (l) => {
+      if (!l) return 0;
+      let to = S.cast[l.who], most = 0.45, part = 0.35;
+      if (to === c) {   // speaking: towards the nearest one listening
+        to = Object.values(S.cast).filter(o => o !== c && o.root.visible)
+          .sort((a, b) => Math.abs(a.root.position.x - P.x) - Math.abs(b.root.position.x - P.x))[0];
+        most = 0.3; part = 0.25;
+      }
+      if (!to || !to.root.visible) return 0;
+      let d = Math.atan2(to.root.position.x - P.x, to.root.position.z - P.z) - yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
+      return Math.max(-most, Math.min(most, d * part));
+    };
+    const cur = said[said.length - 1], before = said[said.length - 2];
+    if (cur) yaw += lerp(turnTo(before), turnTo(cur), ease(clamp01((t - cur.s) / 0.5)));
     c.body.rotation.z += Math.sin(t * 0.8 + c.seed * 3) * 0.022;   // standing: a slow shift of weight
   }
   c.root.rotation.y = yaw;
@@ -884,63 +938,101 @@ function animateCharacter(c, t) {
   }
   // talking: nod and gesture
   if (spk === c.id) {
-    c.head.rotation.x = Math.sin(t * 7) * 0.05 * (open > 0 ? 1 : 0.3);
-    c.arms[0].rotation.x = -0.35 + Math.sin(t * 4.5 + c.seed) * 0.25;
-    c.arms[1].rotation.x = -0.15 + Math.sin(t * 3.7 + 1) * 0.12;
-    bend(c.arms[0], -0.55 - Math.sin(t * 4.5 + c.seed) * 0.2); bend(c.arms[1], -0.3);   // talking hands
-    c.body.rotation.x = 0.04;
+    // talking (plan 20 part B): the hands and head move on the stressed words — a gesture that rises and settles —
+    // not one loop for the whole line; which hand, how high and how far change from word to word
+    const st = c.moveStyle || { spd: 1, amp: 1 };
+    let beat = 0, side = 0;
+    for (const w of S.spec.words || []) {
+      if (w.who !== c.id || w.s > t || t - w.s > 1.0) continue;
+      const h = Math.sin(w.s * 91.7 + (c.seed || 0) * 13.1);   // the same for a word every time it is drawn
+      if (w.e - w.s < 0.26 && h < 0.4) continue;   // short, unstressed words: no gesture
+      const env = Math.sin(Math.PI * clamp01((t - w.s) / (0.95 / st.spd)));
+      if (env > beat) { beat = env; side = h; }
+    }
+    const g = beat * st.amp, hand = side > 0 ? 0 : 1;
+    c.arms[hand].rotation.x = -0.22 - g * (0.5 + 0.25 * Math.abs(side));
+    bend(c.arms[hand], -0.4 - g * 0.55);
+    c.arms[1 - hand].rotation.x = -0.1 - g * 0.12; bend(c.arms[1 - hand], -0.25);
+    c.head.rotation.x = -g * 0.07 + Math.sin(t * 1.3 + (c.seed || 0)) * 0.015 * (open > 0 ? 1 : 0.5);
+    c.head.rotation.z = side * g * 0.06;
+    c.body.rotation.x = 0.03 + g * 0.02;
   }
   let a;
-  if ((a = active(t, c.id, "wave"))) { const u = t - a.t0; c.arms[1].rotation.z = 2.5 + Math.sin(u * 11) * 0.35; c.arms[1].rotation.x = 0; }
-  if ((a = active(t, c.id, "jump"))) {
+  if ((a = active(t, c.id, "wave"))) eased(c, a, t, (t) => { const u = t - a.t0; c.arms[1].rotation.z = 2.5 + Math.sin(u * 11) * 0.35; c.arms[1].rotation.x = 0; });
+  if ((a = active(t, c.id, "jump"))) eased(c, a, t, (t) => {
     const jt = (t - a.t0) % 0.62, up = Math.max(0, Math.sin(Math.PI * jt / 0.5));
     c.root.position.y = up * 0.45; c.arms[0].rotation.z = -2.4; c.arms[1].rotation.z = 2.4;
     squash(c, jt < 0.5 ? 0.13 * Math.sin(Math.PI * jt / 0.5) : -0.16 * Math.sin(Math.PI * (jt - 0.5) / 0.12));
-  }
-  if ((a = active(t, c.id, "bounce"))) {
+  }, true);
+  if ((a = active(t, c.id, "bounce"))) eased(c, a, t, (t) => {
     const ph = (t - a.t0) * 7, h = Math.abs(Math.sin(ph));
     c.root.position.y = h * 0.12; squash(c, h > 0.25 ? 0.06 * h : -0.08 * (1 - h / 0.25));
-  }
-  if ((a = active(t, c.id, "nod"))) { c.head.rotation.x = Math.sin((t - a.t0) * 9) * 0.16; }
-  if ((a = active(t, c.id, "point"))) { c.arms[1].rotation.x = -1.45; c.arms[1].rotation.z = 0.15; }
-  if ((a = active(t, c.id, "look_around"))) { c.head.rotation.y = Math.sin((t - a.t0) * 1.8) * 0.6; }
-  if ((a = active(t, c.id, "dance"))) { const u = t - a.t0; c.body.rotation.z = Math.sin(u * 6) * 0.15; c.arms[0].rotation.z = -1.6 + Math.sin(u * 6) * 0.6; c.arms[1].rotation.z = 1.6 + Math.sin(u * 6) * 0.6; c.root.position.y = Math.abs(Math.sin(u * 6)) * 0.1; }
-  if ((a = active(t, c.id, "think"))) { c.arms[1].rotation.x = -0.9; c.arms[1].rotation.z = 0.35; bend(c.arms[1], -2.1); c.head.rotation.z = 0.12; }
+  }, true);
+  if ((a = active(t, c.id, "nod"))) eased(c, a, t, (t) => { c.head.rotation.x = Math.sin((t - a.t0) * 9) * 0.16; });
+  if ((a = active(t, c.id, "point"))) eased(c, a, t, (t) => { c.arms[1].rotation.x = -1.45; c.arms[1].rotation.z = 0.15; });
+  if ((a = active(t, c.id, "look_around"))) eased(c, a, t, (t) => { c.head.rotation.y = Math.sin((t - a.t0) * 1.8) * 0.6; });
+  if ((a = active(t, c.id, "dance"))) eased(c, a, t, (t) => { const u = t - a.t0; c.body.rotation.z = Math.sin(u * 6) * 0.15; c.arms[0].rotation.z = -1.6 + Math.sin(u * 6) * 0.6; c.arms[1].rotation.z = 1.6 + Math.sin(u * 6) * 0.6; c.root.position.y = Math.abs(Math.sin(u * 6)) * 0.1; });
+  // what a stage direction asks of the body (studio/anim3d/director.py DIR_GESTURES, plan 20 parts F and G)
+  if ((a = active(t, c.id, "wag"))) eased(c, a, t, (t) => {   // a happy tail: fast and wide, the body wiggling with it
+    const u = t - a.t0;
+    for (const o of c.swayers || []) if (o.userData.sway === "tail") { o.rotation.y = o.userData.r0.y + Math.sin(u * 15) * 0.7; o.position.x = o.userData.p0.x + Math.sin(u * 15) * 0.09; }
+    c.body.rotation.y = Math.sin(u * 15) * 0.08; c.root.position.y += Math.abs(Math.sin(u * 7.5)) * 0.03;
+  });
+  if ((a = active(t, c.id, "sniff"))) eased(c, a, t, (t) => {   // nose down, small quick dips
+    const u = t - a.t0; c.head.rotation.x = 0.38 + Math.abs(Math.sin(u * 11)) * 0.08; c.body.rotation.x = 0.14;
+    c.head.rotation.y = Math.sin(u * 1.6) * 0.3;
+  });
+  if ((a = active(t, c.id, "laugh"))) eased(c, a, t, (t) => {   // shoulders shaking, head back, a hand to the belly
+    const u = t - a.t0; c.body.position.y = Math.abs(Math.sin(u * 16)) * 0.025; c.head.rotation.x = -0.22 + Math.sin(u * 16) * 0.04;
+    c.arms[0].rotation.x = -0.6; bend(c.arms[0], -1.4); c.body.rotation.x = -0.05;
+  });
+  if ((a = active(t, c.id, "scratch"))) eased(c, a, t, (t) => {   // a hand up to the head, scratching
+    const u = t - a.t0; c.arms[1].rotation.x = -2.5; c.arms[1].rotation.z = 0.5 + Math.sin(u * 14) * 0.12; bend(c.arms[1], -1.6);
+    c.head.rotation.z = 0.12;
+  });
+  if ((a = active(t, c.id, "tremble"))) eased(c, a, t, (t) => {   // shaking with fear, hunched
+    const u = t - a.t0; c.body.rotation.z = Math.sin(u * 38) * 0.04; c.body.rotation.x = 0.12; c.head.rotation.x = 0.15;
+    c.arms.forEach((ar, i) => { ar.rotation.x = -0.5; bend(ar, -1.2); ar.rotation.z = (i ? -1 : 1) * 0.3; });
+  });
+  if ((a = active(t, c.id, "bow"))) eased(c, a, t, (t) => {   // a polite bow, and up again
+    const u = clamp01((t - a.t0) / Math.max(0.4, a.t1 - a.t0)); c.body.rotation.x = Math.sin(Math.PI * u) * 0.5; c.head.rotation.x = Math.sin(Math.PI * u) * 0.2;
+  });
+  if ((a = active(t, c.id, "think"))) eased(c, a, t, (t) => { c.arms[1].rotation.x = -0.9; c.arms[1].rotation.z = 0.35; bend(c.arms[1], -2.1); c.head.rotation.z = 0.12; });
   // holding something (story.js "hand"): the arm comes forward, so the thing is shown in front of them
   if ((S.story?.props || []).some(p => p.how === "hand" && p.who === c.id && t >= p.t0 && t <= p.t1)) { c.arms[1].rotation.x = -1.15; c.arms[1].rotation.z = c.arms[1].userData.rest * 0.4; }
   // with things and the body (plan 14, Stage 5; director._with_things_after decides when)
   const kin = a2 => ease(clamp01((t - a2.t0) / 0.35)) * ease(clamp01((a2.t1 - t) / 0.35));
-  if ((a = active(t, c.id, "reach_up"))) { const k = kin(a); c.arms[1].rotation.x = -2.9 * k; c.arms[1].rotation.z = 0.1; c.root.position.y += 0.14 * k; c.head.rotation.x = -0.3 * k; }
-  if ((a = active(t, c.id, "reach_down"))) { const k = kin(a); c.body.rotation.x = 0.55 * k; c.arms[1].rotation.x = -0.9 * k; c.head.rotation.x = 0.3 * k; }
-  if ((a = active(t, c.id, "give"))) { const k = kin(a); c.arms[1].rotation.x = -1.45 * k; }
-  if ((a = active(t, c.id, "throw"))) { const u = clamp01((t - a.t0) / Math.max(0.2, a.t1 - a.t0)); c.arms[1].rotation.x = u < 0.45 ? -3.0 * (u / 0.45) : -3.0 + (u - 0.45) / 0.55 * 2.6; c.body.rotation.x = u > 0.45 ? 0.15 : -0.1; }
-  if ((a = active(t, c.id, "eat"))) { const u = t - a.t0, k = kin(a); c.arms[1].rotation.x = (-0.9 + Math.sin(u * 5) * 0.15) * k; c.arms[1].rotation.z = 0.35 * k; bend(c.arms[1], (-1.9 + Math.sin(u * 5) * 0.3) * k); c.head.rotation.x = Math.sin(u * 9) * 0.05; }
-  if ((a = active(t, c.id, "peel"))) { const u = t - a.t0, k = kin(a); c.arms[0].rotation.x = -1.25 * k; c.arms[1].rotation.x = (-1.3 + Math.sin(u * 7) * 0.2) * k; c.arms[0].rotation.z = -0.35 * k; c.arms[1].rotation.z = 0.35 * k; c.head.rotation.x = 0.25 * k; }
-  if ((a = active(t, c.id, "push"))) { const k = kin(a); c.arms[0].rotation.x = -1.5 * k; c.arms[1].rotation.x = -1.5 * k; c.body.rotation.x = 0.22 * k; }
-  if ((a = active(t, c.id, "clap"))) { const u = t - a.t0, g = 0.3 + 0.3 * Math.abs(Math.sin(u * 11)); c.arms[0].rotation.x = -1.0; c.arms[1].rotation.x = -1.0; bend(c.arms[0], -0.7); bend(c.arms[1], -0.7); c.arms[0].rotation.z = -g; c.arms[1].rotation.z = g; }
+  if ((a = active(t, c.id, "reach_up"))) eased(c, a, t, (t) => { const k = kin(a); c.arms[1].rotation.x = -2.9 * k; c.arms[1].rotation.z = 0.1; c.root.position.y += 0.14 * k; c.head.rotation.x = -0.3 * k; });
+  if ((a = active(t, c.id, "reach_down"))) eased(c, a, t, (t) => { const k = kin(a); c.body.rotation.x = 0.55 * k; c.arms[1].rotation.x = -0.9 * k; c.head.rotation.x = 0.3 * k; });
+  if ((a = active(t, c.id, "give"))) eased(c, a, t, (t) => { const k = kin(a); c.arms[1].rotation.x = -1.45 * k; });
+  if ((a = active(t, c.id, "throw"))) eased(c, a, t, (t) => { const u = clamp01((t - a.t0) / Math.max(0.2, a.t1 - a.t0)); c.arms[1].rotation.x = u < 0.45 ? -3.0 * (u / 0.45) : -3.0 + (u - 0.45) / 0.55 * 2.6; c.body.rotation.x = u > 0.45 ? 0.15 : -0.1; });
+  if ((a = active(t, c.id, "eat"))) eased(c, a, t, (t) => { const u = t - a.t0, k = kin(a); c.arms[1].rotation.x = (-0.9 + Math.sin(u * 5) * 0.15) * k; c.arms[1].rotation.z = 0.35 * k; bend(c.arms[1], (-1.9 + Math.sin(u * 5) * 0.3) * k); c.head.rotation.x = Math.sin(u * 9) * 0.05; });
+  if ((a = active(t, c.id, "peel"))) eased(c, a, t, (t) => { const u = t - a.t0, k = kin(a); c.arms[0].rotation.x = -1.25 * k; c.arms[1].rotation.x = (-1.3 + Math.sin(u * 7) * 0.2) * k; c.arms[0].rotation.z = -0.35 * k; c.arms[1].rotation.z = 0.35 * k; c.head.rotation.x = 0.25 * k; });
+  if ((a = active(t, c.id, "push"))) eased(c, a, t, (t) => { const k = kin(a); c.arms[0].rotation.x = -1.5 * k; c.arms[1].rotation.x = -1.5 * k; c.body.rotation.x = 0.22 * k; });
+  if ((a = active(t, c.id, "clap"))) eased(c, a, t, (t) => { const u = t - a.t0, g = 0.3 + 0.3 * Math.abs(Math.sin(u * 11)); c.arms[0].rotation.x = -1.0; c.arms[1].rotation.x = -1.0; bend(c.arms[0], -0.7); bend(c.arms[1], -0.7); c.arms[0].rotation.z = -g; c.arms[1].rotation.z = g; });
   // everyday actions (added 30 November)
-  if ((a = active(t, c.id, "kick"))) {   // back-swing, then the foot swings through (the thing flies: story.js)
+  if ((a = active(t, c.id, "kick"))) eased(c, a, t, (t) => {   // back-swing, then the foot swings through (the thing flies: story.js)
     const u = clamp01((t - a.t0) / Math.max(0.3, a.t1 - a.t0));
     c.legs[0].rotation.x = u < 0.35 ? 0.55 * ease(u / 0.35) : 0.55 - 1.9 * ease((u - 0.35) / 0.3) * (u < 0.8 ? 1 : 1 - (u - 0.8) / 0.2);
     c.body.rotation.x = -0.12 * kin(a); c.arms[0].rotation.z = -0.5 * kin(a); c.arms[1].rotation.z = 0.5 * kin(a);
-  }
-  if ((a = active(t, c.id, "read"))) {   // both hands holding it in front, looking down at it
+  });
+  if ((a = active(t, c.id, "read"))) eased(c, a, t, (t) => {   // both hands holding it in front, looking down at it
     const k = kin(a); c.arms[0].rotation.x = -1.05 * k; c.arms[1].rotation.x = -1.05 * k;
     c.arms[0].rotation.z = 0.3 * k; c.arms[1].rotation.z = -0.3 * k; bend(c.arms[0], -0.9 * k); bend(c.arms[1], -0.9 * k);
     c.head.rotation.x = 0.3 * k + Math.sin(t * 0.9) * 0.03;
-  }
-  if ((a = active(t, c.id, "stir"))) {   // stirring the pot round and round
+  });
+  if ((a = active(t, c.id, "stir"))) eased(c, a, t, (t) => {   // stirring the pot round and round
     const k = kin(a), u = t - a.t0;
     c.arms[0].rotation.x = (-0.85 + Math.sin(u * 6) * 0.15) * k; c.arms[0].rotation.z = (0.2 + Math.cos(u * 6) * 0.2) * k;
     bend(c.arms[0], -0.6 * k); c.body.rotation.x = 0.12 * k; c.head.rotation.x = 0.28 * k;
-  }
-  if ((a = active(t, c.id, "bat"))) {   // the bat up behind, then the swing through
+  });
+  if ((a = active(t, c.id, "bat"))) eased(c, a, t, (t) => {   // the bat up behind, then the swing through
     const u = clamp01((t - a.t0) / Math.max(0.4, a.t1 - a.t0)), k = kin(a);
     const sw = u < 0.45 ? 0 : ease((u - 0.45) / 0.25);
     c.arms[0].rotation.x = (-1.6 + sw * 0.9) * k; c.arms[1].rotation.x = (-1.6 + sw * 0.9) * k;
     c.arms[0].rotation.z = 0.5 * k; c.arms[1].rotation.z = -0.5 * k;
     c.body.rotation.y = (0.7 - sw * 1.5) * k;
-  }
+  });
   for (const kind of ["high_five", "shake_hands", "hug"]) {   // two characters meet: each steps half the gap, they face, hands meet
     if (!(a = active(t, c.id, kind))) continue;
     const o = S.cast[a.at_who];
@@ -964,14 +1056,14 @@ function animateCharacter(c, t) {
     if (kind === "high_five") { const u = t - a.t0; arm.rotation.x = -2.6 * k; arm.rotation.z = 0.15 * k; bend(arm, -0.2 * k); c.root.position.y += Math.max(0, Math.sin(u * 9)) * 0.03 * k; }
     else { arm.rotation.x = (-1.3 + Math.sin(t * 14) * 0.14) * k; arm.rotation.z = 0.25 * k; bend(arm, -0.35 * k); }
   }
-  if ((a = active(t, c.id, "fly"))) {   // up, arms out like wings, a slow glide, and down again
+  if ((a = active(t, c.id, "fly"))) eased(c, a, t, (t) => {   // up, arms out like wings, a slow glide, and down again
     const u = clamp01((t - a.t0) / Math.max(0.5, a.t1 - a.t0));
     const h = ease(clamp01(u / 0.25)) * ease(clamp01((1 - u) / 0.22));
     c.root.position.y += 2.1 * h * (c.scale || 1) + Math.sin(t * 2.2) * 0.12 * h;
     c.root.position.x += Math.sin((t - a.t0) * 0.9) * 0.5 * h;
     c.arms[0].rotation.z = (-1.35 + Math.sin(t * 6) * 0.18) * h; c.arms[1].rotation.z = (1.35 - Math.sin(t * 6) * 0.18) * h;
     c.legs[0].rotation.x = 0.35 * h; c.legs[1].rotation.x = 0.25 * h; c.body.rotation.x = 0.15 * h;
-  }
+  });
   for (const kind of ["namaste", "pray"]) {   // folded hands at the chest (a small bow; praying: head bowed, eyes shut)
     if (!(a = active(t, c.id, kind))) continue;
     const k = kin(a);
@@ -980,27 +1072,27 @@ function animateCharacter(c, t) {
     c.body.rotation.x = (kind === "pray" ? 0.08 : 0.16 * Math.sin(Math.PI * clamp01((t - a.t0) / 1.2))) * k;
     c.head.rotation.x = (kind === "pray" ? 0.32 : 0.12) * k;
   }
-  if ((a = active(t, c.id, "salute"))) {   // right hand up to the forehead
+  if ((a = active(t, c.id, "salute"))) eased(c, a, t, (t) => {   // right hand up to the forehead
     const k = kin(a); c.arms[0].rotation.x = -2.25 * k; c.arms[0].rotation.z = 0.75 * k; bend(c.arms[0], -1.9 * k);
-  }
-  if ((a = active(t, c.id, "sing"))) {   // arms open, swaying to the tune
+  });
+  if ((a = active(t, c.id, "sing"))) eased(c, a, t, (t) => {   // arms open, swaying to the tune
     const k = kin(a), u = t - a.t0;
     c.arms[0].rotation.x = -0.7 * k; c.arms[1].rotation.x = -0.7 * k;
     c.arms[0].rotation.z = (-0.75 + Math.sin(u * 2.4) * 0.12) * k; c.arms[1].rotation.z = (0.75 + Math.sin(u * 2.4) * 0.12) * k;
     c.body.rotation.z = Math.sin(u * 2.4) * 0.07 * k; c.head.rotation.z = Math.sin(u * 2.4 + 0.4) * 0.08 * k; c.head.rotation.x = -0.1 * k;
-  }
+  });
   if ((a = active(t, c.id, "sit")) && !c.riding) groundSit(c, kin(a));   // (on a seat: the ride above sits them)
-  if ((a = active(t, c.id, "sleep"))) { const k = kin(a); groundSit(c, k); c.head.rotation.x = 0.5 * k; c.head.rotation.z = 0.25 * k; c.body.rotation.x = 0.2 * k; }
-  if ((a = active(t, c.id, "hide"))) { const k = kin(a); crouchPose(c, k); c.head.rotation.x = 0.35 * k; c.arms[0].rotation.x = -1.6 * k; c.arms[1].rotation.x = -1.6 * k; }
-  if ((a = active(t, c.id, "fall"))) { const u = clamp01((t - a.t0) / Math.max(0.3, a.t1 - a.t0)), f = u < 0.3 ? ease(u / 0.3) : u < 0.7 ? 1 : 1 - ease((u - 0.7) / 0.3); c.root.rotation.x = 1.3 * f; c.root.position.y += 0.18 * f; c.arms[0].rotation.x = -2.2 * f; c.arms[1].rotation.x = -2.2 * f; }
-  if ((a = active(t, c.id, "climb"))) { const u = t - a.t0, k = kin(a); c.root.position.y += Math.min(1.6, u * 0.8) * k; c.arms[0].rotation.x = (-2.6 + Math.sin(u * 6) * 0.4) * k; c.arms[1].rotation.x = (-2.6 - Math.sin(u * 6) * 0.4) * k; c.legs[0].rotation.x = Math.sin(u * 6) * 0.5 * k; c.legs[1].rotation.x = -Math.sin(u * 6) * 0.5 * k; }
-  if ((a = active(t, c.id, "row"))) { const u = t - a.t0; c.arms[0].rotation.x = -1.0 + Math.sin(u * 3) * 0.6; c.arms[1].rotation.x = -1.0 + Math.sin(u * 3) * 0.6; c.body.rotation.x = Math.sin(u * 3) * 0.12; }
+  if ((a = active(t, c.id, "sleep"))) eased(c, a, t, (t) => { const k = kin(a); groundSit(c, k); c.head.rotation.x = 0.5 * k; c.head.rotation.z = 0.25 * k; c.body.rotation.x = 0.2 * k; });
+  if ((a = active(t, c.id, "hide"))) eased(c, a, t, (t) => { const k = kin(a); crouchPose(c, k); c.head.rotation.x = 0.35 * k; c.arms[0].rotation.x = -1.6 * k; c.arms[1].rotation.x = -1.6 * k; });
+  if ((a = active(t, c.id, "fall"))) eased(c, a, t, (t) => { const u = clamp01((t - a.t0) / Math.max(0.3, a.t1 - a.t0)), f = u < 0.3 ? ease(u / 0.3) : u < 0.7 ? 1 : 1 - ease((u - 0.7) / 0.3); c.root.rotation.x = 1.3 * f; c.root.position.y += 0.18 * f; c.arms[0].rotation.x = -2.2 * f; c.arms[1].rotation.x = -2.2 * f; });
+  if ((a = active(t, c.id, "climb"))) eased(c, a, t, (t) => { const u = t - a.t0, k = kin(a); c.root.position.y += Math.min(1.6, u * 0.8) * k; c.arms[0].rotation.x = (-2.6 + Math.sin(u * 6) * 0.4) * k; c.arms[1].rotation.x = (-2.6 - Math.sin(u * 6) * 0.4) * k; c.legs[0].rotation.x = Math.sin(u * 6) * 0.5 * k; c.legs[1].rotation.x = -Math.sin(u * 6) * 0.5 * k; });
+  if ((a = active(t, c.id, "row"))) eased(c, a, t, (t) => { const u = t - a.t0; c.arms[0].rotation.x = -1.0 + Math.sin(u * 3) * 0.6; c.arms[1].rotation.x = -1.0 + Math.sin(u * 3) * 0.6; c.body.rotation.x = Math.sin(u * 3) * 0.12; });
   // learned movements (the Motion Vault): any action the script named that is not hand-made
   for (const m of S.spec.actions || []) {
     if (m.type === "motion" && m.who === c.id && t >= m.t0 && t <= m.t1 && S.spec.motions && S.spec.motions[m.name])
       playMotion(c, S.spec.motions[m.name], m.t0, m.t1, t, m.only);
   }
-  if ((a = active(t, c.id, "shrug"))) { c.arms[0].rotation.z = -0.9; c.arms[1].rotation.z = 0.9; c.body.position.y += 0.03; }
+  if ((a = active(t, c.id, "shrug"))) eased(c, a, t, (t) => { c.arms[0].rotation.z = -0.9; c.arms[1].rotation.z = 0.9; c.body.position.y += 0.03; });
   if (emo === "sad") { c.head.rotation.x = 0.28; c.body.rotation.x = 0.08; }
   if (emo === "angry") { c.arms[0].rotation.z = -0.55; c.arms[1].rotation.z = 0.55; c.body.rotation.x = 0.1; c.root.position.y += Math.abs(Math.sin(t * 9)) * 0.03; }
   if (emo === "scared") { c.root.position.x += Math.sin(t * 40) * 0.02; c.body.rotation.x = -0.08; c.arms[0].rotation.x = -1.2; c.arms[1].rotation.x = -1.2; }
@@ -1022,7 +1114,7 @@ function wobble(t, k) { return Math.sin(t * 0.71 + k * 1.3) * 0.5 + Math.sin(t *
 const APERTURE = { close: 0.95, medium: 0.8, ots: 0.85, two: 0.55, wide: 0.28, establish: 0.2, pull: 0.22 };
 
 // the light changing as the narration says (director._time_events): night falls, evening, morning; "a few days later"
-// fades to black and back
+// goes up into the sky and back (director.py), never a fade
 function timeLight(t) {
   const evs = (S.spec.time_events || []).slice().sort((a, b) => a.t - b.t);
   if (!evs.length) return;
@@ -1034,11 +1126,12 @@ function timeLight(t) {
   }
   const L = S.light0;
   // each change blends from how it looked to the new look: night, evening (sunset), morning (day)
-  const LOOKS = { night: [MOODS.night, 0.62, 0.35], evening: [MOODS.sunset, 0.9, 0.75], day: [MOODS.day, 1, 1] };
+  const DAWN = { sky: ["#5d6fb8", "#f4a08a", "#ffd9a6"], fog: 0xf2c4a8, sun: [0xffb27a] };   // first light: pink and gold
+  const LOOKS = { night: [MOODS.night, 0.62, 0.35], evening: [MOODS.sunset, 0.9, 0.75], dawn: [DAWN, 0.85, 0.7], day: [MOODS.day, 1, 1] };
   let sky = L.sky.map(c => c.clone()), fog = L.fog && L.fog.clone(), sunC = L.sunC && L.sunC.clone(), expK = 1, lightK = 1, fade = 1;
   for (const e of evs) {
     const d = t - e.t; if (d < 0) continue;
-    if (e.to === "later" && d < 1.6) fade = Math.min(fade, Math.abs(d - 0.8) / 0.8);   // a few days later: out to black and back
+    // (a few days later: the camera goes up into the sky and back, director.py; never a fade to black)
     const look = LOOKS[e.to]; if (!look) continue;
     const u = ease(clamp01(d / 2.5)), [m, ek, lk] = look;
     sky = sky.map((c, i) => c.lerp(new THREE.Color(m.sky[i]), u));
@@ -1078,8 +1171,31 @@ function placeCamera(t) {
   const dofScale = (S.spec.render_style || "cinematic") === "toon" ? 0.0 : 1.0;
   S.look.aperture = story || !fp ? 0.06 : APERTURE[sh.kind] * dofScale;
   // handheld: a slight, slow drift of aim and a little roll; a touch more on close shots, like a real operator
-  const k = sh && sh.kind === "close" ? 1.25 : sh && sh.kind === "establish" ? 0.6 : 1;
+  const k = (sh && sh.kind === "close" ? 1.25 : sh && sh.kind === "establish" ? 0.6 : 1) * (sh && sh.move === "handheld" ? 2.6 : 1);
   cam.rotateY(wobble(t, 1) * 0.0045 * k); cam.rotateX(wobble(t, 2) * 0.0035 * k); cam.rotateZ(wobble(t, 3) * 0.003 * k);
+}
+
+// the shot's move and height (studio/anim3d/director.py _camera_moves, plan 20 part A): from where the shot's own
+// framing puts the camera, a real operator's move over the shot — in, out, sideways, around, up — and an eye-level,
+// low or high camera; then it looks at the point the framing chose
+function aimMove(sh, u, cam, x, y, z) {
+  const look = new THREE.Vector3(x, y, z), p = cam.position, e = ease(u);
+  const off = p.clone().sub(look), dist = Math.max(0.5, off.length());
+  switch (sh.move) {
+    case "push": p.copy(look.clone().add(off.multiplyScalar(1 - 0.14 * e))); break;
+    case "creep": p.copy(look.clone().add(off.multiplyScalar(1 - 0.09 * e))); break;
+    case "pull": p.copy(look.clone().add(off.multiplyScalar(1 + 0.14 * e))); break;
+    case "drift": { const side = new THREE.Vector3(-off.z, 0, off.x).normalize(); p.addScaledVector(side, (u - 0.5) * Math.min(1.4, dist * 0.18)); break; }
+    case "arc": { const a = (u - 0.5) * 0.32 * ((Math.floor(sh.t0 * 5.3) % 2) ? 1 : -1), c = Math.cos(a), s = Math.sin(a);
+      p.set(look.x + off.x * c - off.z * s, p.y, look.z + off.x * s + off.z * c); break; }
+    case "rise": p.y += 0.9 * e; break;
+    case "follow": { const side = new THREE.Vector3(-off.z, 0, off.x).normalize(); p.addScaledVector(side, Math.sin(u * Math.PI) * 0.35); break; }
+    default: break;   // "hold" and "handheld" stay where the framing put them (handheld sways in placeCamera)
+  }
+  if (sh.angle === "low") p.y = Math.max(0.45, p.y - Math.min(0.9, dist * 0.16));   // a little below the eyes, looking up
+  else if (sh.angle === "high") p.y += Math.min(1.6, dist * 0.28);                    // above, looking down
+  if (p.y < 0.35) p.y = 0.35;
+  cam.lookAt(look);
 }
 
 function placeShot(t) {
@@ -1110,7 +1226,7 @@ function placeShot(t) {
   if (sh.kind === "medium" && tgt) {   // from the chest up: the face and the hands (someone holding something)
     const hp = headPos(tgt), sc = tgt.scale || 1, d = Math.max(3.2, fitBoth(1.3 * sc + 0.6, 1.05 * sc + 0.4));
     cam.position.set(hp.x + arc * 0.4 + 0.5, hp.y - 0.1 * sc, hp.z + d + 0.3 - u * 0.25);
-    cam.lookAt(hp.x, hp.y - 0.55 * sc, hp.z);
+    aimMove(sh, u, cam, hp.x, hp.y - 0.55 * sc, hp.z);
     return sh;
   }
   if ((sh.kind === "close" || sh.kind === "ots") && tgt) {
@@ -1120,23 +1236,42 @@ function placeShot(t) {
     if (sh.kind === "close") {
       const d = Math.max(3.6, fitBoth(1.05 * sc + 0.45, headH));
       cam.position.set(hp.x + side * d * 0.36 + u * side * 0.12 + arc * 0.3, hp.y + 0.08 * sc, hp.z + d * 0.92 - u * 0.32);
-      cam.lookAt(hp.x, hp.y - 0.12 * sc, hp.z);
+      aimMove(sh, u, cam, hp.x, hp.y - 0.12 * sc, hp.z);
     } else {
       const op = headPos(oth || tgt), dOts = Math.max(3.2, fitBoth(1.1 * sc + 0.5, headH));
       cam.position.set(op.x + side * 0.9 + (op.x - hp.x) * 0.35 + arc * 0.25, op.y + 0.22 * sc, op.z + dOts - u * 0.35);
-      cam.lookAt(hp.x, hp.y - 0.12 * sc, hp.z);
+      aimMove(sh, u, cam, hp.x, hp.y - 0.12 * sc, hp.z);
     }
   } else if (sh.kind === "two" && tgt && oth) {
     const a = headPos(tgt), b = headPos(oth), mx = (a.x + b.x) / 2, half = Math.abs(a.x - b.x) / 2 + 1.4;
     const d = fitDist(half);
     cam.position.set(mx + arc * 1.2, Math.max(a.y, b.y) * 0.8 + 0.4, d - u * 0.7);
-    cam.lookAt(mx, Math.max(a.y, b.y) * 0.62, 0);
+    aimMove(sh, u, cam, mx, Math.max(a.y, b.y) * 0.62, 0);
   } else {
     const half = (maxX - minX) / 2 + 2.5;
     let d = Math.max(7.8, fitDist(half) * 1.15);
     let y = topY * 0.45 + 0.95, dz = -u * 1.0, dx = arc * 1.6;
     if (sh.kind === "establish") { d *= 1.38; y += 0.55; dz = -u * 1.6; dx = lerp(-1.2, 0, ease(u)); }
     if (sh.kind === "pull") { dz = u * 3.5; y += u * 1.0; }
+    // joining scenes with movement, never a fade (studio/anim3d/director.py, plan 20 part L)
+    if (sh.kind === "sky_up" || sh.kind === "sky_down") {   // time passes: up into the sky, or down from it
+      const e = ease(sh.kind === "sky_up" ? u : 1 - u);
+      cam.position.set(cx + dx * 0.3, y + e * 0.6, d * 0.95);
+      cam.lookAt(cx, lerp(topY * 0.72, 22, e), lerp(0, -30, e));
+      return sh;
+    }
+    if (sh.kind === "crane_up") {   // to another place: rising high and away over the scene
+      const e = ease(u);
+      cam.position.set(cx + dx * 0.5, y + e * 7.5, d + e * 5.5);
+      cam.lookAt(cx, lerp(topY * 0.72, 0, e), lerp(0, -10, e));
+      return sh;
+    }
+    if (sh.kind === "establish" && sh.move === "descend") {   // arriving: coming down into the new place
+      const e = ease(u);
+      cam.position.set(cx + lerp(-1.2, 0, e), y + (1 - e) * 7.5, d * 1.38 + (1 - e) * 5.5);
+      cam.lookAt(cx, lerp(0, topY * 0.72, e), lerp(-10, 0, e));
+      return sh;
+    }
     if (sh.kind === "scenic") {   // the narrator: a slow sweep across the place, looking past the cast into the set
       // far back and to one side, so the place fills the picture and the cast is small in it
       const dir = (Math.floor(sh.t0 * 3.1) % 2) ? 1 : -1, e = ease(u);
@@ -1151,7 +1286,8 @@ function placeShot(t) {
       return sh;
     }
     cam.position.set(cx + dx, y, d + dz);
-    cam.lookAt(cx, topY * 0.72, 0);
+    if (sh.move && (sh.kind !== "establish" || sh.reveal) && sh.kind !== "pull") aimMove(sh, u, cam, cx, topY * 0.72, 0);   // (a "reveal" opening: the camera arcs round to them)
+    else cam.lookAt(cx, topY * 0.72, 0);
   }
   return sh;
 }

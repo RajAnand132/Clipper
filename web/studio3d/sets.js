@@ -103,6 +103,8 @@ const indian = K => (K.w.culture || "indian") === "indian";
 
 // ---------------------------------------------------------------- the kits
 export const KITS = {
+  // a plain studio: nothing built, a soft floor and a plain backdrop (the Things page's pictures of one object)
+  studio_plain: { ground: 0xeae3da, backdrop: 0xf6f1ea, build(K) {} },
   temple: { ground: 0xd9c8a6, build(K) {
     const stone = ancient(K) ? 0xc9a77a : 0xe8d2a8;
     box(K, 9, 0.6, 6, stone, 0, 0.3, -12); for (let k = 0; k < 3; k++) box(K, 5 - k * 0.6, 0.25, 0.6, stone, 0, 0.12 + k * 0.25, -8.7 - k * 0.6);

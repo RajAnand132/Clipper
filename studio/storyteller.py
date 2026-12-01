@@ -4,6 +4,7 @@ and writes full multi-character scripts with 3D visual generation prompts.
 """
 from __future__ import annotations
 
+import itertools
 import json
 import logging
 import random
@@ -51,6 +52,7 @@ PITCH_SCHEMA = {
             "hook": {"type": "STRING"},
             "featured_characters": {"type": "ARRAY", "items": {"type": "STRING"}},
             "places": {"type": "ARRAY", "items": {"type": "STRING"}},
+            "shape": {"type": "STRING"},
             "story": {"type": "STRING"},
             "roles": {"type": "ARRAY", "items": {"type": "OBJECT", "properties": {
                 "name": {"type": "STRING"}, "role": {"type": "STRING"}}}},
@@ -144,6 +146,8 @@ SCRIPT_SCHEMA = {
                     "lines": LINES_SCHEMA,
                     "shots": SHOTS_SCHEMA,
                     "teaser": {"type": "BOOLEAN"},
+                    "scene_kind": {"type": "STRING"},
+                    "activity": {"type": "STRING"},
                     "music": {"type": "STRING"},
                     "set": {"type": "OBJECT", "properties": {
                         "place": {"type": "STRING"}, "kit": {"type": "STRING"}, "era": {"type": "STRING"},
@@ -154,7 +158,8 @@ SCRIPT_SCHEMA = {
                 "required": ["scene_num", "duration_sec", "setting", "speaker", "dialogue", "visual_prompt"]
             }
         },
-        "music_mood": {"type": "STRING"}
+        "music_mood": {"type": "STRING"},
+        "shape": {"type": "STRING"}
     },
     "required": ["title", "synopsis", "scenes"]
 }
@@ -176,6 +181,125 @@ SINGLE_SCENE_SCHEMA = {
 }
 
 
+# ---------------------------------------------------------------- no two episodes alike
+# The shape of an episode's story: what drives it from start to end. Each episode of a show gets a different one
+# (none repeats until the others fitting the show have been used), so a show is not the same talk-walk-solve every
+# week. shape -> (what it means for the writer, the kinds of show it suits: light, dark, calm)
+EPISODE_SHAPES = {
+    "race_against_time": ("a deadline drives everything (the sun is setting, the train leaves at six, the guests arrive "
+                          "soon); the scenes get quicker towards the end; the clock is seen and said", "light dark"),
+    "chase": ("someone or something is chased, or the cast chases it, through several places; running, hiding, near "
+              "misses in most scenes", "light dark"),
+    "mystery_trail": ("clues found one by one in different places; each scene ends on a new clue or a wrong guess; the "
+                      "answer surprises but was fair", "light dark calm"),
+    "the_plan": ("the cast makes a clever plan and everyone gets a job; it goes wrong in the middle; they improvise and "
+                 "win", "light dark"),
+    "journey": ("a trip from one place to another with stops and obstacles on the way; the road itself is the story "
+                "(walking, a boat, a cart, a bus), seen from above and beside", "light dark calm"),
+    "competition": ("a race, match, contest or show: rivals, practice, a setback, the big event with a watching crowd",
+                    "light"),
+    "mix_up": ("a misunderstanding or a swap (the wrong box, a mixed-up message, look-alikes) snowballs into comedy "
+               "until it is untangled", "light"),
+    "rescue": ("someone or something is lost, trapped or in danger: the search, a brave act, the reunion",
+               "light dark calm"),
+    "build_or_invent": ("the cast makes something (a cart, a machine, a show, a garden, a boat); it fails, they improve "
+                        "it, it works at the big moment", "light calm"),
+    "new_arrival": ("a newcomer (an animal, a neighbour, a robot, a visitor) changes the usual day: first trouble or "
+                    "fear, then friendship", "light dark calm"),
+    "big_day": ("getting ready for an event (a festival, a birthday, a wedding, a launch) while things go wrong one "
+                "after another", "light"),
+    "secret": ("someone is hiding something; the others notice odd behaviour and follow; the reveal and what it "
+               "changes", "light dark"),
+    "role_swap": ("characters swap jobs, places or abilities for a day and learn what the other's life is like",
+                  "light"),
+    "two_groups": ("the cast splits into two groups on separate missions; scenes cut between them; they meet again at "
+                   "the climax", "light dark"),
+    "flashback_tale": ("something today opens a story from the past, shown as memories (thought bubbles), and the "
+                       "ending comes back to today", "light dark calm"),
+    "night_adventure": ("everything happens from dusk to dawn: lanterns, stars, night sounds, shadows that turn out to "
+                        "be something else", "light dark calm"),
+}
+# the kind of show, from its music theme (recipes.theme): which shapes suit it; explainers and news keep their format
+SHAPE_TONE = {"horror": "dark", "thriller": "dark", "noir": "dark", "drama": "dark", "bedtime": "calm"}
+NO_SHAPES = {"doc", "motivation"}
+
+# what each scene is, so an episode is a mix of moments and not people standing and talking
+SCENE_KINDS = {
+    "action": "something physical happens: climbing, carrying, fixing, falling, a storm hits",
+    "chase": "running after or away from someone or something",
+    "travel": "going from one place to another, on foot or in a vehicle",
+    "discovery": "finding something: a clue, a hidden door, a creature, a map",
+    "reveal": "a surprise is shown: who did it, what was inside, the real plan",
+    "comedy": "a funny bit acted out: a slip, a mix-up, a gag, a silly face-off",
+    "montage": "time passing in quick views: searching everywhere, practising, getting ready",
+    "celebration": "a win, a festival, a dance, a feast",
+    "quiet": "a calm or emotional moment between two characters",
+    "talk": "mainly a conversation (a plan, an argument, an explanation)",
+    "flashback": "a memory or a story told in thought bubbles",
+}
+
+
+def recent_shapes(ctx: dict, n: int = 6) -> list[str]:
+    """The shapes of the show's latest episodes, newest last."""
+    out = []
+    for ep in (ctx.get("past_episodes") or [])[-n:]:
+        sh = ep.get("shape") or ((ep.get("pitch") or {}).get("shape") if isinstance(ep.get("pitch"), dict) else "")
+        if sh in EPISODE_SHAPES:
+            out.append(sh)
+    return out
+
+
+def shapes_for(theme: str, recent: list, seed: str, k: int = 3) -> list[str]:
+    """k different story shapes that suit the show's kind and were not used in its latest episodes (the oldest used
+    come back first once every suitable one has been used). [] for explainers and news."""
+    if theme in NO_SHAPES:
+        return []
+    tone = SHAPE_TONE.get(theme, "light")
+    fit = [s for s, (_d, tones) in EPISODE_SHAPES.items() if tone in tones.split()]
+    fresh = [s for s in fit if s not in recent]
+    rnd = random.Random(seed)
+    rnd.shuffle(fresh)
+    used = [s for s in recent if s in fit]   # oldest first: those are the ones to bring back first
+    pool = fresh + [s for s in dict.fromkeys(used) if s not in fresh]
+    return pool[:k]
+
+
+def _shape_rule(shape: str) -> str:
+    if shape not in EPISODE_SHAPES:
+        return ""
+    return (f'STORY SHAPE OF THIS EPISODE: "{shape}" = {EPISODE_SHAPES[shape][0]}. Build the whole episode on it, in '
+            f"this show's own tone, so it feels different from the show's other episodes.\n")
+
+
+def variety_rule(n_scenes: int) -> str:
+    """The rule that keeps an episode from being people standing and talking."""
+    talk_max = max(1, n_scenes // 3)
+    return f"""NOT TALKING HEADS (critical): an animated episode is mostly things HAPPENING, seen.
+- Every scene sets "scene_kind", one of: {", ".join(f"{k} ({v})" for k, v in SCENE_KINDS.items())}.
+- At most {talk_max} "talk" scenes in the whole episode, never two "talk" scenes in a row, and scene 1 is never
+  "talk": open on something happening (an action, a chase, a discovery, a gag, the place coming alive).
+- The episode includes at least one action or chase, one travel, one discovery or reveal, and one comedy, celebration
+  or quiet moment. Neighbouring scenes are different kinds.
+- Every scene sets "activity": what the characters are physically DOING in it, in English (e.g. "pushing a cart up
+  the hill", "searching the market stalls", "building a raft", "running from the bees"), never "talking". Even in a
+  "talk" scene they talk WHILE doing something (cooking, mending, walking, climbing, packing).
+- Open scenes in different ways: mid-action, on a close-up of a thing, on a sound, on a wide view of the place, on a
+  character entering, on a joke. Not every scene starts with the narrator describing the place.
+- Mix scene lengths in feeling: quick punchy scenes for action and chases, slower ones for quiet moments.
+"""
+
+
+def variety_check(scenes: list) -> dict:
+    """How varied the written episode is: the scene kinds, talk scenes in a row, and what is missing."""
+    kinds = [str(s.get("scene_kind") or "").strip().lower() for s in scenes]
+    talk = sum(1 for k in kinds if k == "talk")
+    in_row = max((len(list(g)) for k, g in itertools.groupby(kinds) if k == "talk"), default=0)
+    want = {"action or chase": {"action", "chase"}, "travel": {"travel"}, "discovery or reveal": {"discovery", "reveal"}}
+    return {"kinds": kinds, "talk_scenes": talk, "talk_in_a_row": in_row,
+            "missing": [name for name, ks in want.items() if not ks & set(kinds)],
+            "no_activity": [i + 1 for i, s in enumerate(scenes) if not str(s.get("activity") or "").strip()]}
+
+
 # ---------------------------------------------------------------- Pitches
 # The angles rotate from episode to episode (plan 15 D): the show's own angle, a broader one, and always one that
 # takes the cast somewhere new.
@@ -190,6 +314,9 @@ def pitch_angles(own: list, ep_num: int) -> list[str]:
     broad = [a for a in BROAD_ANGLES if a != first]
     second = broad[(ep_num - 1) % len(broad)]
     return [first, second, "journey_to_a_new_place"]
+
+
+last_pitch_error = ""   # why the latest ideas request came back empty (shown on the page)
 
 
 def pitch_next_episodes(series_id: str, scenes: int = 0, scene_sec: int = 0) -> list[dict]:
@@ -226,9 +353,14 @@ The "{angles[2]}" pitch takes the cast SOMEWHERE NEW, outside their usual world,
 (the same characters, a new place: a jungle family can visit a future city and still be themselves).
 {"CONTINUITY: the first pitch picks up the latest unresolved hook directly and pays it off (not just a mention)." if latest_hook and ctx.get("continuity") != "standalone" else ""}
 {recipes.CURRENT_AFFAIRS_RULE if rec.get("genre") == "news" else ""}"""
+    shapes = shapes_for(recipes.theme(rec), recent_shapes(ctx), f"{series_id}:{ep_num}")
+    if shapes:   # three different story shapes, none used in the show's latest episodes
+        travel += ("\nSTORY SHAPES: the three pitches are built on three DIFFERENT shapes, so this episode does not feel "
+                   "like the last ones. Set \"shape\" on each, in order:\n"
+                   + "\n".join(f'- pitch {i + 1}: "{s}" = {EPISODE_SHAPES[s][0]}' for i, s in enumerate(shapes)) + "\n")
     prompt = f"""You are the Lead Story Director for the series "{ctx.get('title')}".
 Genre: {ctx.get('genre')}
-{_brief_rule(ctx)}{_places_rule(ctx)}{_threads_rule(ctx)}{formats.story_brief(fmt)}
+{_brief_rule(ctx)}{SAFE_RULE}{_places_rule(ctx)}{_threads_rule(ctx)}{formats.story_brief(fmt)}
 {lang_inst}
 
 EXISTING CHARACTERS:
@@ -262,9 +394,11 @@ Format output strictly according to the schema.
 """
 
     models = ai.models() or ["gemini-2.5-flash", "gemini-3.5-flash-lite"]
+    why = ""
     for m in models:
         try:
-            raw = usage.studio_call(m, prompt, PITCH_SCHEMA, "Studio: episode ideas", ctx.get("title", ""), timeout=30)
+            # three whole story plans with their outlines are a long answer: 30 s was too short (read timeouts)
+            raw = usage.studio_call(m, prompt, PITCH_SCHEMA, "Studio: episode ideas", ctx.get("title", ""), timeout=90)
             res = raw[0] if isinstance(raw, tuple) else raw
             if isinstance(res, list) and len(res) >= 2:
                 # Ensure ids are populated; only places the 3D studio can build are kept
@@ -272,16 +406,25 @@ Format output strictly according to the schema.
                     if not p.get("id"):
                         p["id"] = f"pitch_{i+1}"
                     p["places"] = [k for k in (p.get("places") or []) if k in recipes.KIT_NAMES][:4]
+                    if p.get("shape") not in EPISODE_SHAPES:   # (a shape the list does not know: the one asked for)
+                        p["shape"] = shapes[i] if i < len(shapes) else ""
                 return res
         except Exception as e:
             log.warning("Storyteller pitch call failed on model %s: %s", m, e)
+            why = "it took too long" if "timed out" in str(e).lower() or "timeout" in str(e).lower() else str(e)[:120]
 
-    # Fallback if AI provider is unreachable
+    # The AI is set up but did not answer: say so plainly (the page shows it) instead of handing over the built-in
+    # example ideas, which have nothing to do with this show. The examples are only for when no AI is set up at all.
+    if ai.ready():
+        global last_pitch_error
+        last_pitch_error = f"The AI did not send the ideas back ({why or 'no usable answer'}). Press again: it usually works on the next try."
+        return []
     rnd = random.Random(f"{series_id}-{ep_num}")
     home = rnd.sample(pool, min(len(pool), 4)) if pool else ["village", "farm"]
     out = _fallback_pitches(ep_num, chars)
-    for p, places in zip(out, [home[:2], home[2:4] or home[:1], rnd.sample(away, 2)]):
+    for i, (p, places) in enumerate(zip(out, [home[:2], home[2:4] or home[:1], rnd.sample(away, 2)])):
         p["places"] = places
+        p["shape"] = shapes[i] if i < len(shapes) else ""
     return out
 
 
@@ -385,9 +528,14 @@ def generate_episode_script(
     else:
         target_min = max(1, round(target_scenes * scene_duration / 60))
     fmt = formats.resolve(memory.get_series(series_id))
+    # the story shape: the pitch's own, else a fresh one for this show (none of its latest episodes used it)
+    theme = recipes.theme(recipes.of_series(memory.get_series(series_id)))
+    shape = pitch_or_idea.get("shape") if isinstance(pitch_or_idea, dict) else ""
+    if shape not in EPISODE_SHAPES:
+        shape = next(iter(shapes_for(theme, recent_shapes(ctx), f"{series_id}:{ctx.get('next_episode_num', 1)}", 1)), "")
     prompt = f"""You are the Lead Screenwriter & Visual Director for the YouTube series "{ctx.get('title')}".
 Genre: {ctx.get('genre')}
-{_brief_rule(ctx)}{_places_rule(ctx)}{_threads_rule(ctx)}{formats.story_brief(fmt)}
+{_brief_rule(ctx)}{SAFE_RULE}{NARRATION_RULE}{_places_rule(ctx)}{_threads_rule(ctx)}{formats.story_brief(fmt)}
 Aspect Ratio: {ctx.get('aspect_ratio', '16:9')}
 {lang_rule}
 
@@ -397,6 +545,7 @@ CHARACTER VAULT & VISUAL ANCHORS:
 EPISODE PREMISE:
 {pitch_text}
 {cast_rule}
+{_shape_rule(shape)}{variety_rule(target_scenes) if theme not in NO_SHAPES else ""}
 TASK:
 Write a complete, captivating, long-form YouTube episode script with EXACTLY {target_scenes} scenes (target duration: ~{target_min} minutes total).
 
@@ -444,10 +593,12 @@ MANDATORY RULES FOR LONG-FORM VIDEO & SCENE LENGTH:
     dolly_in|dolly_out|pan_left|pan_right|tilt_up|tilt_down|zoom_punch|creep_in|drift_left|drift_right|shake|static}}.
     Vary framing (wide, medium, close-up, detail). The first shot's visual_prompt equals 'visual_prompt'.
 4d. Set "teaser": true on the ONE scene that would make the best 45-second vertical teaser (the most gripping moment).
-4e. Set "music_mood" for the episode: one of calm|playful|wonder|lullaby|epic|horror|tension|emotional|upbeat|synth|chiptune|quirky|jazz_noir.
+4e. Set "music_mood" for the episode: one of calm|playful|wonder|lullaby|epic|horror|tension|emotional|upbeat|synth|chiptune|quirky|jazz_noir|devotional|world|electronic.
     EVERY scene sets its own "music" from the same list, chosen for what happens in it (a chase is tension or
     epic, a mystery is wonder or quirky, a sad goodbye is emotional, a festival or a win is upbeat, a journey is
-    playful, bedtime is lullaby). Change the music when the feeling changes; do not give every scene the same one.
+    playful, bedtime is lullaby; and the place: a temple or prayer is devotional, a village, bazaar or desert is world,
+    space, a lab or the future is synth, a modern city is electronic, an arcade is chiptune, a detective night is
+    jazz_noir). Change the music when the feeling changes; do not give every scene the same one.
 4f. A line may list sound effects heard as it is said, in "sfx": any of door_creak, knock, car_engine, car_horn,
     phone_ring, bell, thunder, wind_gust, clock_tick, bird, sparkle, heartbeat, horror_hit, whoosh, boing, pop,
     firework, splash, dog_bark, dog_growl, cat_meow, cow_moo, lion_roar, duck_quack, goat_baa, horse_neigh,
@@ -458,6 +609,9 @@ MANDATORY RULES FOR LONG-FORM VIDEO & SCENE LENGTH:
     in then, "(पास आकर)" steps closer, "(पीछे हटते हुए)" steps back, "(टहलते हुए)" paces, "(X के कंधे पर हाथ रखते
     हुए)" goes up to X, "(जाते हुए)" on their last line walks them off. Include 2-4 physical stage directions per scene
     so characters actively move, approach each other, react, and explore instead of standing still.
+    NEVER write an action or a body movement in the spoken words: it would be read aloud and not acted. WRONG:
+    "भौं-भौं! अपनी पूँछ हिलाते हुए मुझे तो यह जादुई फल लगता है!" RIGHT: "(अपनी पूँछ हिलाते हुए) भौं-भौं! मुझे तो यह
+    जादुई फल लगता है!" The words a character really says stay spoken; what they do goes in the brackets.
     Use the sound effects only where the story needs them (a knock at the door, a car arriving), at most two per scene.
 4g. The animation shows what the lines talk about. Write lines that name concrete things and happenings the viewer
     can see — including colors or sizes when descriptive (e.g. "गुलाबी केला" / "pink banana", "सुनहरा सेब" / "golden apple"):
@@ -486,10 +640,15 @@ MANDATORY RULES FOR LONG-FORM VIDEO & SCENE LENGTH:
     why = ""
     # every model gets a second try: now and then a long answer comes back unreadable or too slow, and asking
     # again almost always works (a one-model setup would otherwise fall straight through)
+    slow: set = set()
     for m in [x for x in models for _ in range(2)]:
+        if m in slow:   # a model that ran out of time is not asked again (the same answer would be as long)
+            continue
         try:
-            # (the acting is added afterwards, scene by scene: write_acting; a long script still gets 2 minutes)
-            raw = usage.studio_call(m, prompt, SCRIPT_SCHEMA, "Studio: episode script", ctx.get("title", ""), timeout=120)
+            # (the acting is added afterwards, scene by scene: write_acting.) A 12-scene, 12-minute Hindi episode is
+            # one very long answer: 120 s ran out (1 December), so a long script gets up to 5 minutes
+            wait = max(150, min(300, round(target_scenes * scene_duration * 0.45)))
+            raw = usage.studio_call(m, prompt, SCRIPT_SCHEMA, "Studio: episode script", ctx.get("title", ""), timeout=wait)
             res = raw[0] if isinstance(raw, tuple) else raw
             if isinstance(res, dict) and "scenes" in res and len(res["scenes"]) >= 3:
                 # Ensure voice_ids, default camera motions, and target durations
@@ -511,6 +670,13 @@ MANDATORY RULES FOR LONG-FORM VIDEO & SCENE LENGTH:
                 res["length_check"] = {"target_sec": scene_duration * len(res["scenes"]),
                                        "estimated_sec": round(sum(said) / WORDS_PER_SEC.get(lang, 2.3) + 2 * len(said)),
                                        "short_scenes": [i + 1 for i, n in enumerate(said) if n < want * 0.75]}
+                res["shape"] = shape   # (kept with the episode: the next ones take a different shape)
+                for s in res["scenes"]:
+                    k = str(s.get("scene_kind") or "").strip().lower()
+                    s["scene_kind"] = k if k in SCENE_KINDS else ""
+                res["variety_check"] = variety_check(res["scenes"])
+                if res["variety_check"]["talk_in_a_row"] > 1 or res["variety_check"]["missing"]:
+                    log.info("script variety for %s: %s", series_id, res["variety_check"])
                 res["narrative_walkthrough"] = build_narrative_walkthrough(series_id, res, ep_num=len(ctx.get("episodes", [])) + 1)
                 if cast:   # who the user chose, and anyone the AI still left without a line
                     res["cast"] = cast
@@ -519,10 +685,15 @@ MANDATORY RULES FOR LONG-FORM VIDEO & SCENE LENGTH:
         except Exception as e:
             log.warning("Storyteller script generation failed on model %s: %s", m, e)
             why = "it took too long" if "timed out" in str(e).lower() or "timeout" in str(e).lower() else str(e)[:120]
+            if why == "it took too long":
+                slow.add(m)
 
     # The AI is set up but could not write it (twice): say so plainly rather than hand over an example story
     # that has nothing to do with the idea. The built-in example is only for when no AI is set up at all.
     if ai.ready():
+        if why == "it took too long":
+            return {"error": f"The AI took too long to write {target_scenes} scenes in one go. Press the button again, "
+                             "or choose fewer scenes (or shorter ones) for this episode."}
         return {"error": f"The AI could not write this script ({why or 'no usable answer'}). Press the button again: "
                          "it usually works on the next try."}
     # Robust multi-scene episodic fallback (for long-form videos: up to 24 scenes). It is a farm story, so only
@@ -701,7 +872,7 @@ def generate_single_scene(series_id: str, context: dict) -> dict:
 
     prompt = f"""You are the Lead Screenwriter & Visual Director for the 3D animated series "{ctx.get('title')}".
 Genre: {ctx.get('genre')}
-{_brief_rule(ctx)}{_places_rule(ctx)}Global 3D Visual Style: {ctx.get('visual_style')}
+{_brief_rule(ctx)}{SAFE_RULE}{NARRATION_RULE}{_places_rule(ctx)}Global 3D Visual Style: {ctx.get('visual_style')}
 Aspect Ratio: {ctx.get('aspect_ratio', '16:9')}
 {lang_rule}
 
@@ -1325,6 +1496,22 @@ def _lengthen_short_scenes(script: dict, scene_duration: float, lang: str, serie
                 log.warning("lengthening a scene failed: %s", e)
 
 
+# every story is YouTube-safe and safe for children (plan 20 part J): our own characters, nothing a child could copy
+# and get hurt by, nothing mean
+SAFE_RULE = """YOUTUBE AND CHILD SAFETY (always): an original story with original characters only. Never use, copy or
+imitate another show's characters, names, catchphrases, villages, songs or look (for example no Chhota Bheem, Motu
+Patlu, Doraemon, Peppa Pig, Shiva). Nothing a child could copy and get hurt by: no playing with fire, matches, knives,
+medicines, electricity or plastic bags, no climbing high places alone, no running into roads, no going off with
+strangers. No real brands, no gore, no bullying shown as fun, no jokes about bodies, skin colour, caste or religion.
+Kindness, courage and cleverness win.
+"""
+# narrator lines that can be shown (plan 20 part M2): the 3D director acts what they say
+NARRATION_RULE = """NARRATOR LINES: say what can be SHOWN, who does what, where, with what ("राजू दौड़कर नदी की ओर गया",
+"मीरा ने पेड़ से आम तोड़ा", "Meera picked up the ball"), and how they feel ("सब खुश हो गए"), not abstract summaries;
+never repeat what a character has just said.
+"""
+
+
 def _brief_rule(ctx: dict) -> str:
     """The creator's own concept for the series (pasted when it was created): every idea and script follows it."""
     b = str(ctx.get("brief") or "").strip()
@@ -1401,10 +1588,19 @@ def write_acting(series_id: str, scene: dict) -> dict:
     cast = "\n".join(f"- {n} ({chars.get(n, {}).get('species', 'character')})" for n in who) or "- (only the narrator)"
     numbered = "\n".join(f"{k}. {ln.get('speaker', 'Narrator')}: {str(ln.get('text', ''))[:400]}" for k, ln in enumerate(lines))
     st = scene.get("set") if isinstance(scene.get("set"), dict) else {}
+    kind = str(scene.get("scene_kind") or "").strip().lower()
+    doing = str(scene.get("activity") or "").strip()[:160]
+    what = (f"WHAT THIS SCENE IS: {kind} ({SCENE_KINDS[kind]})." if kind in SCENE_KINDS else "") + \
+           (f" What they are doing: {doing}. Act it all through the scene (walking, carrying, searching, picking up, "
+            f"running...), on the lines where it fits." if doing else "")
+    if kind in ("action", "chase", "travel"):
+        what += (" Keep the characters moving: walk_to, run, climb, look_around on most lines, not standing still"
+                 + ("; \"travel\" (target: where they are going) on the line where they set off." if kind == "travel" else "."))
     prompt = f"""You direct the acting of ONE scene of the animated series "{s.get('title', '')}" ({s.get('genre', '')}).
 The lines are spoken as written; you only decide what the characters DO while they are said, so the video shows
 people doing things and not only talking.
 PLACE: {scene.get('setting', '')} {('(' + str(st.get('place') or st.get('kit') or '') + ')') if st else ''}
+{what}
 CHARACTERS IN THE SCENE:
 {cast}
 THE LINES (numbered):
@@ -1442,7 +1638,9 @@ Write:
 """
     for m in ai.models() or ["gemini-2.5-flash", "gemini-3.5-flash-lite"]:
         try:
-            raw = usage.studio_call(m, prompt, ACTING_SCHEMA, "Studio: scene acting", s.get("title", ""), timeout=60)
+            # a long scene (60 s of Hindi lines, every line's acting and the mentions) is a long answer: 60 s ran out
+            # for many scenes (1 December), so it gets up to 150 s; the page tries a scene up to 3 times
+            raw = usage.studio_call(m, prompt, ACTING_SCHEMA, "Studio: scene acting", s.get("title", ""), timeout=150)
             res = raw[0] if isinstance(raw, tuple) else raw
             if not isinstance(res, dict):
                 continue
@@ -1466,9 +1664,12 @@ Write:
                 k = str(m0.get("kind") or "thing").lower()
                 if k not in ("thing", "action", "place", "character", "weather", "time"):
                     continue
-                rec = {"what": str(m0["what"]).strip()[:40], "kind": k, "said": str(m0.get("said") or "").strip()[:40]}
-                if m0.get("who"):
-                    rec["who"] = str(m0["who"]).strip()[:40]
+                what_ = str(m0["what"]).strip()
+                if what_.lower().replace(" ", "_") in _NO_ACTION or len(what_.split()) > 6:
+                    continue   # ("None", or a sentence of the AI's own thinking: not something the lines mention)
+                rec = {"what": what_[:40], "kind": k, "said": str(m0.get("said") or "").strip()[:40]}
+                if m0.get("who") and _who(m0["who"], names):   # (only a real name of the scene)
+                    rec["who"] = _who(m0["who"], names)
                 try:
                     rec["line"] = real[int(m0.get("line"))]
                 except (TypeError, ValueError, IndexError):
@@ -1485,6 +1686,7 @@ Write:
 # Now and then a model "thinks out loud" inside a field (a whole run-on sentence where a name belongs). Such an entry
 # is mended when it can be (the name it starts with) and dropped when it cannot, so no garbage reaches the script.
 _ACT_WORD = re.compile(r"^[a-z][a-z_]{1,29}$")
+_NO_ACTION = {"none", "null", "nil", "na", "nothing", "no_action", "no_movement", "idle"}   # (as acting.NO_ACTION)
 
 
 def _who(v, names: list) -> str:
@@ -1514,7 +1716,7 @@ def _clean_acting_line(item: dict, names: list) -> dict:
             continue
         who = _who(d.get("who"), names)
         act = re.sub(r"[\s-]+", "_", str(d.get("act") or "").strip().lower())
-        if not who or not _ACT_WORD.match(act):
+        if not who or not _ACT_WORD.match(act) or act in _NO_ACTION:   # ("none": the AI saying nothing happens)
             continue
         rec = {"who": who, "act": act}
         for f, n in (("target", 40), ("at", 30), ("place", 40)):

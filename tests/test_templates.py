@@ -2,7 +2,7 @@
 a new video takes the template picked for it, else its streamer's, else the default; a clip keeps a copy of the look
 (so changing the template later leaves it alone); streamers from before templates keep their old look; and the
 renderer draws every ready-made template."""
-import os, sys, tempfile
+import os, re, sys, tempfile
 os.environ["PEAKCUT_DATA"] = tempfile.mkdtemp(prefix="pc-tpl-"); os.environ["DATABASE_URL"] = ""
 sys.path.insert(0, ".")
 from studio import auth, creators, ctx, db, jobs, render, templates   # noqa: E402
@@ -112,7 +112,8 @@ with ctx.as_user(u.id):
     fc = render.cam_filter(plan, "crop", 1920)
     check("the game fills the rest under a stacked cam", "pad=1080:1920:0:768" in fc and "overlay=0:0:shortest=1[v0]" in fc)
     corner = render.cam_plan({"x": 4, "y": 4, "w": 44, "h": 17}, {"x": 0.1, "y": 0.1, "w": 0.2, "h": 0.2}, 1920, 1080)
-    check("a corner cam sits over the game", not corner["stack"] and "[s0]fps" in render.cam_filter(corner, "blur", 608))
+    check("a corner cam sits over the game", not corner["stack"]   # (its timestamps reset first since 1 December)
+          and re.search(r"\[s0\](setpts=PTS-STARTPTS,)?fps", render.cam_filter(corner, "blur", 608)))
     check("no cam found: no cam in the clip", render.cam_plan(t["look"]["cam"], None, 1280, 720) is None)
     creators.update(c["id"], {"cam": {"x": 0.1, "y": 0.2, "w": 0.3, "h": 0.3}})
     check("a streamer keeps where their cam is", creators.get(c["id"])["cam"] == {"x": 0.1, "y": 0.2, "w": 0.3, "h": 0.3})

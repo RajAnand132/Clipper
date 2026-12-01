@@ -1,7 +1,8 @@
 # Engineering Plan 20 — Realistic Episodes (roadmap Step 6)
 
 > **Plan ID**: `PLAN-20`
-> **Status**: **Planned** — roadmap Step 6, next after Step 5 (1 December 2026). Gathers everything the owner asked for
+> **Status**: **Built, 1 December 2026** — all ten parts of section 4 have their code and checks
+> (`tests/test_realism.py`, 37 checks); what is still open is listed in section 6. Gathers everything the owner asked for
 > on 1 December after watching the first episodes, plus the earlier Step 6 items (plans 18 Phase 4, 19 Phases 3–4,
 > 11 P2, 07, 12).
 > **Goal**: a finished episode looks and sounds like a real animated film — not generated, not repetitive — and is
@@ -80,6 +81,9 @@ stage while the narrator opens a scene (`blocking.py`), garbled acting from the 
 - Reactions that fit and differ (looking towards the horizon, shading the eyes, a smile, one person pointing) — not
   everyone looking up every time.
 
+- "कुछ दिन बाद" / "a few days later" inside a scene (today the picture darkens and brightens again, a fade) becomes
+  the sky moving too: the sun and moon travelling and the light changing in one continuous shot.
+
 ### F. Words spoken, actions acted
 - Every line checked when the script is written (with the language check, one AI request only when needed): a
   description of the body or an action inside the spoken words ("अपनी पूँछ हिलाते हुए") is moved into the acting.
@@ -138,18 +142,34 @@ A before/after test render of a set of reference scenes.
 - **Joining scenes like a film** (found 1 December: `concat.stitch_scenes` joins an episode of 5 or more scenes —
   every episode — by plain copying, so every scene change is a hard cut; the one xfade it has is the same fade for
   every change, and only for shorter videos):
-  - **A transition chosen for each scene change from what happens:** the same place carrying on → a cut on an
-    action or a look; time passing ("अगली सुबह", "कुछ देर बाद") → a slow dissolve or a fade through black; a new place
-    → a soft wipe or a camera move that carries into the new place; a memory or a dream → a gentle white glow;
-    "meanwhile" with other characters → a quick slide; the end of the episode → a slow fade.
-  - **Each scene ends and begins:** the last moment settles (the camera eases out or holds, the last action
-    finishes) instead of stopping mid-move; the next scene opens on a short establishing view of its place, or on a
-    detail that leads into it; a small caption for a big jump in time or place where it helps ("अगली सुबह",
-    "बाज़ार में").
-  - **Sound carries across:** music and ambience crossfade over the change (not a hard cut in the sound), a soft
-    whoosh or chime sometimes for a big change, the next place's ambience coming in a moment before its picture.
-  - **Quick to make:** only the second or two around each change is re-encoded with its transition; the rest is
-    copied as now, so long episodes stay fast.
+  - **No fades, dissolves or wipes (owner's decision, 1 December):** every scene change is real, continuous movement,
+    so the episode flows as one story, not a row of clips. The Director plans the end of each scene and the start of
+    the next together, from where and when the next scene happens:
+    - **A new place → the journey between them:** the characters leave towards the next place at the end of the
+      scene, a short travel shot (walking a path or road, riding a vehicle, flying, sailing; the Step 2 journeys)
+      carries them there, and the next scene starts with them arriving.
+    - **A room next door → the camera goes with them:** it follows a character through the door, round the corner or
+      up the stairs into the next place, in one movement.
+    - **Time passing → the sky moves:** the camera tilts up to the sky, the sun or moon travels and the light changes
+      (a real time-lapse), and it tilts down onto the same or the next place, later.
+    - **Something leads the way:** a ball, a kite, a bird, a paper plane or a sound goes out of one scene and the camera
+      follows it into the next.
+    - **A movement carries across:** a door opened in one place is stepped through in the next; a jump that starts
+      here lands there; a look off-screen is answered by what is looked at.
+    - **The same place carrying on → no break at all:** the next scene continues the same moment and camera.
+    - **"Meanwhile" with other characters → a camera move between them:** rising over the place and coming down where
+      the others are (or following a bird or a vehicle from one group to the other).
+    - **The narrator over the move:** a narrator line plays over the travel or the sky, so the words carry the story
+      across too.
+    - **The end of the episode:** a natural ending in the picture itself (the camera rising and pulling away, the
+      characters walking off into the distance), not a fade.
+  - **Each scene ends and begins:** the last moment settles instead of stopping mid-move; the next scene opens on its
+    place as part of the move that brought us there; continuity of positions, things, light and weather across the
+    join.
+  - **Sound carries across:** music and ambience flow on through the move (no cut in the sound), the next place's
+    ambience rising as we arrive, footsteps or vehicle sounds under the travel shot.
+  - **Made as part of the scenes:** the move is drawn at the end of one scene or the start of the next (or as a short
+    bridge clip of its own), so the joins are simple and long episodes stay fast.
 - **Pace and pauses:** breathing room between lines (a beat after a joke or a surprise, a silence before a reveal),
   no lines crowding each other; a scene that is too fast for its length is spotted before rendering.
 - **Places that live and look familiar but never identical:** a place used again keeps its layout but changes with
@@ -157,6 +177,8 @@ A before/after test render of a set of reference scenes.
   repetitiveness rule); background life to fit the place and time (a busy market by day, an empty street at night).
 - **Depth:** something in the foreground now and then (leaves, a railing, a doorway) so the picture is not a flat
   stage; light shafts, dust, mist where they fit.
+- **Dawn and dusk colour:** a sunrise starts with a dawn sky (pink and gold) warming into day (today the sky is
+  already full daylight while the sun rises; the sunset already turns the sky to evening).
 - **A lighting plan per scene from its mood:** a key light on the faces, softer fill, a rim light to lift people from
   the background, warm or cool colour, practical lights (lamps, screens, fire) that really light their
   surroundings; night scenes lit by the moon and lamps, never just dark.
@@ -243,16 +265,17 @@ film music, Mixamo (needs an Adobe account and cannot be redistributed).
 
 | Part | What | Effort |
 |---|---|---|
-| 1 | F (spoken directions) and E (sky follows words): quick wins that fix wrong episodes | 1 day |
-| 2 | A (camera) and B (acting): the biggest change in how episodes feel | 4 days |
-| 3 | C (entrances) and D (named things clearly seen) | 1.5 days |
-| 4 | G (animals): sounds and movement | 1.5 days |
-| 5 | H (music): packs, Music page, variety rules, richer made-here music | 2 days |
-| 6 | I (skies, textures, finish, effects, voices, fonts) | 2 days |
-| 7 | L (scene preparation: continuity, transitions, pace, depth, lighting) | 2 days |
-| 8 | M and M2 (narration shown and alive, voice delivery, room sound, foley, captions) and N (faces) | 3 days |
-| 9 | O (movement in space) and P (opening, ending, title card) | 1.5 days |
-| 10 | J (YouTube check), K and Q (the checks), before/after test renders, docs | 2 days |
+| 1 | F (spoken directions) and E (sky follows words): quick wins that fix wrong episodes — **built 1 December** (`studio/directions.py`, `story.sky_motion`, `director._sky_reaction`, `story.js` sun; `tests/test_realism.py`) | 1 day |
+| 2 | A (camera) and B (acting): the biggest change in how episodes feel — **built 1 December** (shots held 5–8 s, one size step at a time, a move and a height per shot from the mood, no cut at every name or "सब"; a budget of small gestures, every movement eased and varied in the character's own style, talking moves on the stressed words). Measured on 12 scenes: shots 136 → 91, median shot 2.2 s → 3.8 s, size jumps 14 → 2, nods 32 → 12 | 4 days |
+| 3 | C (entrances) and D (named things clearly seen) — **built 1 December** (five openings — busy, from the back, from the side, together, a reveal — never two alike in a row and shifted per episode; the script's own moves win; a named thing held on screen 2.5 s and pointed out) | 1.5 days |
+| 4 | G (animals): sounds and movement — **built 1 December** (stage directions acted: wag, sniff, laugh, scratch, tremble, bow …; your own recordings in several takes, `dog_bark`, `dog_bark_2` …; a list of 21 animal sounds to download in `data/music/sfx/README.txt`) | 1.5 days |
+| 5 | H (music): packs, Music page, variety rules, richer made-here music — **built 1 December** except the Music page, the theme tune and instrument samples (section 6): 136 credit-free FreePD tracks (CC0, from the archive's GitHub mirror) in 16 mood folders, downloaded by `fetch_assets.py music` and sorted by the owner; each scene's music comes from its place (temple → devotional, village or bazaar → world, space → synth, city → electronic, festival → upbeat, arcade → chiptune, night → lullaby, cave → tension) and its feeling, each feeling varying between a few moods; a track (even one in two folders) is never used twice in an episode; the music dips under speech | 2 days |
+| 6 | I (skies, textures, finish, effects, voices, fonts) — **built 1 December** except the downloads (section 6): rooms lit all round by day, dawn colours before morning, foley (claps, cloth, a bite, a thing set down, quick steps for a run), voices with room sound (a little indoors, a long echo in caves, temples, halls), a robot voice; Hindi fonts already in `studio/fonts` | 2 days |
+| 7 | L (scene preparation: continuity, transitions, pace, depth, lighting) — **built 1 December**: every scene change is movement (rising away to another place and coming down into it, up into the sky when time passes, carrying straight on in the same place); 3D episodes are joined with no crossfade; "a few days later" goes up into the sky and back instead of fading to black | 2 days |
+| 8 | M and M2 (narration shown and alive, voice delivery, room sound, foley, captions) and N (faces) — **built 1 December** (what the narrator says someone does or feels is acted at the words, the camera following them; a summary becomes two to four short moving views; the script writer is told to write narration that can be shown). N (richer faces): section 6 | 3 days |
+| 9 | O (movement in space) and P (opening, ending, title card) — **built 1 December** (people in a talk face each other and stay turned to whoever spoke last; a narrated run avoids the others; a title card on the first scene with "last time", "see you next time" and the next episode's title on the last, popping in and out) | 1.5 days |
+| 10 | J (YouTube check), K and Q (the checks), before/after test renders, docs — **built 1 December** (the "Dholakpur style" format renamed "Village Heroes Cartoon" with its own look; every story is told the YouTube and child-safety rules; after making, the episode is searched for still pictures over 3 s, black pictures and silences over 4 s, shown in "What's on screen") | 2 days |
+| 11 | No two episodes alike (owner's request, 1 December) — **built 1 December**: each episode is built on a story shape (`storyteller.EPISODE_SHAPES`: race against time, chase, mystery trail, the plan, journey, competition, mix-up, rescue, build or invent, new arrival, big day, secret, role swap, two groups, flashback tale, night adventure) that suits the show (no comedy shapes in horror; explainers and news keep their format) and was not used in its latest episodes; the 3 ideas get 3 different shapes; each scene has a kind (action, chase, travel, discovery, reveal, comedy, montage, celebration, quiet, talk, flashback) and an activity (what they physically do): at most a third talk scenes, never two in a row, never opening on talk; the acting is told the scene's kind and activity, a travel scene puts the cast on the road, a montage scene's narration becomes moving views; the shape is kept with the episode | 0.5 day |
 
 Every part keeps old episodes as they are; tests for each part in `tests/` (one file per part where it helps).
 
@@ -270,8 +293,31 @@ Every part keeps old episodes as they are; tests for each part in `tests/` (one 
    the shoulder, a slow push-in, a follow, an arc, handheld for tension), varied and partly random, never static,
    always within the steadiness rules of section A (no size jumps, one side kept, shots of 5–8 s).
 
+5. **Scene changes:** no fades, dissolves or wipes. Every change is real movement — the journey between places, the
+   camera going with the characters, the sky moving for time passing, something leading the way — so the episode
+   feels continuous (section L).
+
 Sources (YouTube rules, checked 1 December 2026):
 [Partner Program monetisation policies](https://support.google.com/youtube/answer/1311392?hl=en) ·
 [Disclosing altered or synthetic content](https://support.google.com/youtube/answer/14328491) ·
 [Best practices for kids & family content](https://support.google.com/youtube/answer/10774223?hl=en) ·
 [TechCrunch on mass-produced videos (2025)](https://techcrunch.com/2025/07/09/youtube-prepares-crackdown-on-mass-produced-and-repetitive-videos-as-concern-over-ai-slop-grows)
+
+## 6. Still open after 1 December (not built yet)
+
+These parts of section 2 have no code yet. Each is listed so nothing shows as done when it is not:
+
+- **Downloads of section 3:** music is in (`fetch_assets.py music`: 136 FreePD CC0 tracks from the archive's GitHub
+  mirror, credit-free; CC BY music is kept for later, decision 2). Poly Haven skies and surfaces, Kenney / Sonniss sounds, VCSL instruments,
+  extra fonts, OpenMoji, Quaternius animals, 100STYLE / CMU movements and Rhubarb are still to add (each to
+  `fetch_assets.py` and the setup tables when it is).
+- **H:** the Music page, a theme tune per show, richer made-here music with real instrument sounds.
+- **I:** HDRI skies and PBR surfaces, light motion blur, voice effects other than the robot (phone, megaphone,
+  monster), a Devanagari / Hinglish caption choice, UK-style dressing.
+- **J:** a check against near-copies of earlier episodes (story, title, thumbnail); the upload settings go with Step 7.
+  The older 2D drawing in `studio/visuals.py` still draws a character close to an existing show's hero when a
+  character is named "Bheem" (the owner decides whether to remove it).
+- **K:** the per-scene measures in "What's on screen" (shot lengths, size jumps, movements per minute).
+- **L:** light, weather and positions carried into the next scene in the same place; pace and depth rules.
+- **M:** acted voice delivery (pauses, emphasis per line); captions moved when a face is under them.
+- **N:** richer faces (brows, eyelids and mouth corners together, uneven blinks, glances).

@@ -79,15 +79,17 @@ def _f(id, name, emoji, category, dimension, description, *, style, negative="",
 
 FORMATS: dict[str, dict] = {f["id"]: f for f in [
     # ------------------------------------------------------------------ kids & family animation
-    _f("chhota_bheem", "Village Heroes Cartoon (Dholakpur style)", "🥋", "Kids & Family", "2d",
-       "Vibrant Indian 2D/3D cartoon adventures in Dholakpur with Chhota Bheem, Chutki, Raju, Jaggu, and Kalia. High-energy comedy, teamwork, and heroic fun.",
-       style="vibrant 2D/3D Indian cartoon animation style, Chhota Bheem aesthetic, bold clean outlines, cel shading, colorful Dholakpur village, bright primary colors, TV animation film still",
+    # (the id stays as it was so the shows made with it keep working; the name and the look are our own — no
+    # other show's names, characters or village: plan 20 part J, YouTube's rules on copies)
+    _f("chhota_bheem", "Village Heroes Cartoon", "🥋", "Kids & Family", "2d",
+       "Vibrant Indian cartoon adventures in a lively village: a brave, kind kid and their friends, with high-energy comedy, teamwork and heroic fun. Your own characters and your own village.",
+       style="vibrant Indian cartoon animation style, bold clean outlines, cel shading, colourful Indian village, bright primary colours, original character designs, TV animation film still",
        negative="photorealistic, real human photo, gloomy, dark, text, watermark, blurry",
        grade=_G_VIBRANT, moves=_MOVES_DYNAMIC, shot_sec=4.0, music="playful",
        narrator=_NARR_WARM, rate="+6%", pitch="+0Hz", caption="b-bounce", narration="dialogue",
        tone="Heroic, hilarious, high-energy Indian cartoon banter, delicious laddoos, fast-paced friendship adventures.",
-       structure=["Dholakpur festival/laddoo hook", "Trouble or rival challenge appears", "Bheem and friends assemble", "Clever plan & action feat", "Triumphant laddoo feast", "Laughs and next adventure teaser"],
-       pitch_types=["dholakpur_adventure", "laddoo_mystery", "village_heroics"], scene_sec=35,
+       structure=["Village festival/sweets hook", "Trouble or rival challenge appears", "The hero and friends assemble", "Clever plan & action feat", "Triumphant festive feast", "Laughs and next adventure teaser"],
+       pitch_types=["village_adventure", "laddoo_mystery", "village_heroics"], scene_sec=35,
        examples="laddoo thief, village fair, jungle rescue, friendly wrestling match"),
     _f("kids_3d", "3D Kids Cartoon", "🧸", "Kids & Family", "3d",
        "Bright, glossy 3D cartoon episodes for kids, with a recurring cast (RooRoo / Cocomelon style energy).",

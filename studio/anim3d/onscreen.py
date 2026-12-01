@@ -22,7 +22,8 @@ from studio.anim3d import director as _director
 
 HOW = {"hang": "hanging on a tree", "hand": "in a hand", "far": "far away", "drop": "dropped in", "pop": "appears",
        "fly": "flying", "drive": "driving in", "float": "floating", "bubble": "in a thought bubble"}
-TIME = {"night": "night falls", "evening": "evening comes", "day": "morning comes", "later": "a few days later (fade)",
+TIME = {"night": "night falls", "evening": "evening comes", "dawn": "dawn breaks", "day": "morning comes",
+        "later": "a few days later (up into the sky and back)",
         "sudden": "suddenly (the camera jolts)"}
 
 

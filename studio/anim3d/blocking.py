@@ -151,8 +151,16 @@ def _walk_in(c: dict, route: list, t_end: float | None, t0: float | None) -> dic
     return {"t0": round(t0, 2), "t1": round(t0 + d, 2), "pts": [[round(p[0], 2), round(p[1], 2)] for p in route], "kind": "in"}
 
 
-def plan(cast: list[dict], lines: list[dict], total: float, world: dict, seed: int, idx: int) -> list[list]:
-    """Fill each cast member's "walk", "show" and "hide". Returns the footpaths to draw on the ground."""
+# how a scene opens (plan 20 part C): chosen per scene so that two scenes in a row never open alike
+STAGINGS = ["busy", "back", "side", "together", "reveal"]
+
+
+def plan(cast: list[dict], lines: list[dict], total: float, world: dict, seed: int, idx: int,
+         staging: str | None = None) -> list[list]:
+    """Fill each cast member's "walk", "show" and "hide". Returns the footpaths to draw on the ground.
+    staging: how the scene opens — "busy" (already there, busy), "back" (arriving from the back of the place towards
+    the camera), "side" (from the side), "together" (the group arrives together), "reveal" (already there, the camera
+    reveals them); None: the earlier behaviour."""
     preset = str(world.get("preset") or "")
     kind = setting(preset)
     rng = random.Random(seed * 13 + 5)
@@ -213,10 +221,37 @@ def plan(cast: list[dict], lines: list[dict], total: float, world: dict, seed: i
     # 1. walking in at the start: the first scene of an episode, and about a third of the others
     first_talker = next((l["who"] for l in lines if l["who"]), cast[0]["id"])
     walkers: list[str] = []
-    if opener:
+    if opener:   # (the script asked them to walk in: that wins over a "busy" or "reveal" opening)
         walkers.append(opener)
         walk_in(by_id[opener], t0=0.3)
-    if not opener and (idx == 1 or seed % 3 == 0):
+    arriving = staging in ("back", "side", "together")
+    if staging and not opener and arriving:   # the scene opens with people arriving, the way this scene's staging says
+        # (not someone the script moves early on: the script's own moves come first)
+        moved_early = {x for l in lines for m in l.get("moves") or [] if float(m.get("t", l["s"])) < 6.0
+                       for x in (m.get("who"), m.get("near"))}   # (and whoever they go to: already there)
+        pool = [c["id"] for c in cast if c["id"] not in arrivals and c["id"] not in moved_early]
+        if first_talker in pool:
+            pool.remove(first_talker)
+            pool.insert(0, first_talker)
+        k = len(pool) if staging == "together" else max(1, min(len(pool), rng.choice([1, 1, 2])))
+        side = rng.choice([-1, 1])
+        for j, cid in enumerate(pool[:k]):
+            c = by_id[cid]
+            if c.get("enter_from"):
+                walk_in(c, t0=round(j * 0.5, 2))
+            elif staging == "back" and kind not in ("aisle", "bus", "room"):   # from deep in the place, towards the camera
+                # (not in a room or a coach: its back is a wall; they come in by its doors instead)
+                route = [(round(c["x"] * 0.4 + rng.uniform(-1.5, 1.5), 2), -9.5), (round(c["x"] * 0.8, 2), -3.0), (c["x"], c["z"])]
+                seg = _walk_in(c, route, None, round(j * rng.uniform(0.4, 0.8), 2))
+                c["walk"].append(seg); c["show"] = seg["t0"]; c["route"] = "from the back"
+            elif staging == "together" and kind not in ("aisle", "bus", "room"):   # all from the same side, one after another
+                route = [(side * 12.0, round(c["z"] + 0.8, 2)), (c["x"], c["z"])]
+                seg = _walk_in(c, route, None, round(j * 0.45, 2))
+                c["walk"].append(seg); c["show"] = seg["t0"]; c["route"] = "together"
+            else:
+                walk_in(c, t0=round(j * rng.uniform(0.5, 0.9), 2))
+            walkers.append(cid)
+    if not staging and not opener and (idx == 1 or seed % 3 == 0):
         k = 1 if len(cast) == 1 else rng.choices([1, 2, len(cast)], weights=[5, 3, 2])[0]
         pool = [c["id"] for c in cast if c["id"] not in arrivals]
         rng.shuffle(pool)
@@ -234,7 +269,10 @@ def plan(cast: list[dict], lines: list[dict], total: float, world: dict, seed: i
             continue
         walk_in(by_id[cid], t_end=at + 0.8)   # still walking up as they start to speak
     if len(cast) > 1 and not arrivals:
-        late = [c for c in cast if c["id"] not in walkers and first_line.get(c["id"], 0) >= max(5.0, total * 0.3)]
+        early = {x for l in lines for m in l.get("moves") or [] if float(m.get("t", l["s"])) < 6.0
+                 for x in (m.get("who"), m.get("near"))}   # (the script moves them, or to them, early on: they are there)
+        late = [c for c in cast if c["id"] not in walkers and c["id"] not in early
+                and first_line.get(c["id"], 0) >= max(5.0, total * 0.3)]
         if late and rng.random() < 0.45:
             c = rng.choice(late)
             walk_in(c, t_end=first_line[c["id"]] - 0.3)

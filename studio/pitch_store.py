@@ -62,13 +62,32 @@ def get(sid: str, ep: int) -> dict:
     d = _read(sid)
     ch = d["chosen"].get(str(int(ep))) or {}
     _mark_in_production(sid, d)
+    _mark_scripted(sid, d)
     return {"ep": int(ep), "sets": d["sets"], "chosen": ch.get("pitch")}
+
+
+def _mark_scripted(sid: str, d: dict) -> None:
+    """A pitch with scripts written from it and kept in Script Review (studio/drafts.py) is marked "scripts": how many
+    (shown in its own colour, so no script is paid for twice by mistake). Worked out each time, not stored."""
+    try:
+        from studio import drafts
+        counts = drafts.scripted(sid)
+    except Exception:  # noqa: BLE001
+        return
+    for st in d["sets"]:
+        for i, p in enumerate(st.get("pitches") or []):
+            n = counts.get((st.get("id"), i), 0)
+            if n:
+                p["scripts"] = n
+            else:
+                p.pop("scripts", None)
 
 
 def _mark_in_production(sid: str, d: dict) -> None:
     """A pitch whose episode is being made, or was stopped part-way (approved: its script is in the episode's folder,
     and the episode is not finished), is marked "making_ep" (shown green, "In production"; not written again). Worked
     out each time, not stored: a finished episode is marked "made_ep" by finish() instead."""
+    seen_eps: set[int] = set()
     for ep, ch in (d.get("chosen") or {}).items():
         try:
             n = int(ep)
@@ -86,6 +105,36 @@ def _mark_in_production(sid: str, d: dict) -> None:
             p = next((q for s in d["sets"] for q in s["pitches"] if title and str(q.get("title") or "").strip() == title), None)
         if p is not None and not p.get("made_ep"):
             p["making_ep"] = n
+            seen_eps.add(n)
+    ep_root = memory.SERIES_DIR / sid / "episodes"
+    if not ep_root.is_dir():
+        return
+    for ep_dir in sorted(ep_root.glob("ep_*")):
+        try:
+            n = int(ep_dir.name[3:])
+        except ValueError:
+            continue
+        if n in seen_eps or ((memory.get_episode(sid, n) or {}).get("status")) == "completed":
+            continue
+        sf = ep_dir / "script.json"
+        if not sf.is_file():
+            continue
+        try:
+            sc = json.loads(sf.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        src = sc.get("_source") if isinstance(sc.get("_source"), dict) else {}
+        st = next((s for s in d["sets"] if s.get("id") == src.get("set_id")), None) if src.get("set_id") else None
+        i = src.get("idx")
+        p = st["pitches"][i] if st is not None and isinstance(i, int) and 0 <= i < len(st["pitches"]) else None
+        if p is None:
+            title = str(src.get("title") or sc.get("title") or "").strip()
+            p = next((q for s in d["sets"] for q in s["pitches"]
+                      if title and not q.get("made_ep") and not q.get("making_ep")
+                      and str(q.get("title") or "").strip() == title), None)
+        if p is not None and not p.get("made_ep") and not p.get("making_ep"):
+            p["making_ep"] = n
+            seen_eps.add(n)
 
 
 def add_set(sid: str, ep: int, pitches: list, recipe: dict | None = None, length: dict | None = None) -> dict:
@@ -144,6 +193,13 @@ def choose(sid: str, ep: int, pitch, set_id: str = "", idx: int | None = None) -
         p = pitch if isinstance(pitch, dict) else {"title": "", "logline": str(pitch or "")[:3000], "own": True}
         d["chosen"][str(int(ep))] = {"pitch": p, "set_id": set_id or "", "idx": idx}
         _write(sid, d)
+
+
+def chosen_set(sid: str, ep: int) -> str:
+    """The set the pitch chosen for this episode came from ("" for the owner's own idea, or none chosen)."""
+    with _lock:
+        ch = _read(sid)["chosen"].get(str(int(ep))) or {}
+        return str(ch.get("set_id") or "")
 
 
 def finish(sid: str, ep: int) -> dict | None:

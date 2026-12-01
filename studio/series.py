@@ -81,6 +81,42 @@ def _kept_pitch(series_id: str, ep_num: int):
         return None
 
 
+def drop_characters_of_set(series_id: str, set_id: str) -> list[str]:
+    """When a set of pitches is deleted: the characters brought into the vault while making an episode from it are
+    taken out again, as long as that episode was never finished, is not being made or waiting in the overnight
+    queue, and the character is in no finished episode. Returns their names."""
+    if not set_id:
+        return []
+    s = memory.get_series(series_id) or {}
+    eps = s.get("episodes") or []
+    done = {int(e.get("episode_num") or 0) for e in eps if e.get("status") == "completed"}
+    used = set()   # everyone in a finished episode
+    for e in eps:
+        if e.get("status") != "completed":
+            continue
+        used |= {str(n).strip().lower() for n in e.get("featured_characters") or []}
+        for sc in e.get("script") or []:
+            used |= {str(n).strip().lower() for n in sc.get("characters") or []}
+            used |= {str(ln.get("speaker") or "").strip().lower() for ln in sc.get("lines") or [] if isinstance(ln, dict)}
+    busy = {int(k.rpartition(":")[2]) for k, t in _active_tasks.items()
+            if k.startswith(series_id + ":") and (t or {}).get("status") == "rendering" and k.rpartition(":")[2].isdigit()}
+    try:
+        from studio import episode_queue
+        busy |= {int(it.get("ep_num") or 0) for it in episode_queue.get().get("items") or []
+                 if it.get("sid") == series_id and it.get("state") in ("waiting", "making")}
+    except Exception as e:  # noqa: BLE001
+        log.warning("the overnight queue could not be read: %s", e)
+    gone = []
+    for c in list(s.get("characters") or []):
+        af = c.get("added_for") if isinstance(c.get("added_for"), dict) else {}
+        ep = int(af.get("ep") or 0)
+        if af.get("set") != set_id or ep in done or ep in busy or str(c.get("name") or "").strip().lower() in used:
+            continue
+        if memory.remove_character(series_id, c.get("id")):
+            gone.append(c.get("name") or c.get("id"))
+    return gone
+
+
 def _design(character: dict, series: dict) -> None:
     """The AI designer gives a new character its 3D look; without an AI the word rules do it at render time."""
     try:
@@ -113,11 +149,18 @@ def _run_episode_pipeline(series_id: str, ep_num: int, script: dict, keep_finish
     # Auto-discover and register any new characters introduced in this episode
     existing_char_names = {c.get("name", "").strip().lower() for c in series.get("characters", [])}
     series_style = series.get("visual_style", "high-gloss 3D Pixar toy CGI")
+    # each one is marked with this episode and the set of pitches it came from: deleting that set before the
+    # episode is finished takes them away again (drop_characters_of_set)
+    try:
+        from studio import pitch_store
+        origin = {"ep": int(ep_num), "set": pitch_store.chosen_set(series_id, ep_num)}
+    except Exception:  # noqa: BLE001
+        origin = {"ep": int(ep_num), "set": ""}
 
     # 1. Check pitch new_character
     pitch_or_idea = script.get("pitch") or {}
     if isinstance(pitch_or_idea, dict) and pitch_or_idea.get("new_character"):
-        nc = pitch_or_idea["new_character"]
+        nc = dict(pitch_or_idea["new_character"], added_for=origin)
         nc_name = nc.get("name", "").strip().lower()
         if nc_name and nc_name not in existing_char_names:
             _design(nc, series)
@@ -130,6 +173,7 @@ def _run_episode_pipeline(series_id: str, ep_num: int, script: dict, keep_finish
 
     # 2. Check script new_characters
     for nc in script.get("new_characters", []):
+        nc = dict(nc, added_for=origin)
         nc_name = nc.get("name", "").strip().lower()
         if nc_name and nc_name not in existing_char_names:
             _design(nc, series)
@@ -178,6 +222,10 @@ def _run_episode_pipeline(series_id: str, ep_num: int, script: dict, keep_finish
                     if isinstance(res, dict) and not res.get("error"):   # (a failed try leaves the scene as it was)
                         sc.update(res)
                         sc["_acting"] = "done"
+                        try:   # kept in the episode's script.json at once: a resume never pays for it again
+                            (ep_dir / "script.json").write_text(json.dumps(script, ensure_ascii=False), encoding="utf-8")
+                        except OSError as we:
+                            log.warning("the acting was not saved in script.json: %s", we)
                 except Exception as ae:  # noqa: BLE001
                     log.warning("Acting prep skipped for scene %s: %s", sc.get("scene_num"), ae)
 
@@ -203,7 +251,8 @@ def _run_episode_pipeline(series_id: str, ep_num: int, script: dict, keep_finish
                 "species": "Character",
                 "visual_anchor": f"{name}, distinctive consistent look, {fmt['visual']['style'][:80]}",
                 **cast,
-                "personality": "Introduced in this episode"
+                "personality": "Introduced in this episode",
+                "added_for": origin,
             }
             _design(new_c, series)
             memory.add_character(series_id, new_c)
@@ -264,6 +313,7 @@ def _run_episode_pipeline(series_id: str, ep_num: int, script: dict, keep_finish
         "story_threads": script.get("story_threads") if isinstance(script.get("story_threads"), dict) else None,
         "pitch": _kept_pitch(series_id, ep_num) if ok else None,   # the pitch it was made from (marked in its set)
         "narrative_walkthrough": script.get("narrative_walkthrough"),
+        "shape": script.get("shape") or "",   # the story's shape: the next episodes take different ones
         "featured_characters": sorted({ln.get("speaker") for sc in saved_scenes for ln in sc.get("lines", [])
                                        if ln.get("speaker") and ln.get("speaker").lower() != "narrator"}),
         "status": "completed" if ok else "failed",
@@ -334,7 +384,11 @@ def start_episode_production(series_id: str, ep_num: int, script: dict, keep_fin
                     from studio import lang_guard
                     lg = lang_guard.fix(script, (memory.get_series(series_id) or {}).get("default_language", "en"),
                                         str(script.get("title") or ""))
-                    if lg["fixed"]:
+                    from studio import directions   # actions in the spoken words: acted, not read aloud
+                    moved = directions.fix(script)
+                    if moved:
+                        log.info("episode %s: %d action(s) taken out of the spoken words", ep_num, moved)
+                    if lg["fixed"] or moved:
                         (_ep_dir(series_id, ep_num) / "script.json").write_text(json.dumps(script, ensure_ascii=False),
                                                                                  encoding="utf-8")
                         log.info("episode %s: %d line(s) rewritten in the show's language", ep_num, lg["fixed"])
@@ -350,6 +404,10 @@ def start_episode_production(series_id: str, ep_num: int, script: dict, keep_fin
                                       "error": f"Stopped by an error ({type(e).__name__}: {e}). The script is saved: press Resume to "
                                                "carry on (finished scenes are kept), or open the script to change it.",
                                       "can_resume": (_ep_dir(series_id, ep_num) / "script.json").is_file()}
+    # shown as being made from this moment (the checks above run first, in the thread; until now the episode would
+    # have looked "stopped before it got going" for those seconds)
+    _active_tasks[key] = {"status": "rendering", "progress": 0, "percent": 0, "ep_num": ep_num,
+                          "title": script.get("title", ""), "message": "Getting the script ready", "started_at": time.time()}
     t = threading.Thread(target=run, daemon=True)
     t.start()
     return {"ok": True, "message": f"Episode {ep_num} production started"}
@@ -373,4 +431,22 @@ def resume_episode_production(series_id: str, ep_num: int) -> dict:
     if not f.is_file():
         return {"ok": False, "message": "The script of this episode was not saved; approve it again"}
     script = json.loads(f.read_text(encoding="utf-8"))
-    return start_episode_production(series_id, ep_num, script, keep_finished=True)
+    # its script changed in Script Review since it stopped (save_episode_script): the scenes changed there are made
+    # again, every other finished scene is kept; else every finished scene is kept as it is
+    return start_episode_production(series_id, ep_num, script, keep_finished="unchanged" if script.get("_edited") else True)
+
+
+def save_episode_script(series_id: str, ep_num: int, script: dict) -> dict:
+    """The script of a stopped episode, changed in Script Review: saved into its episode folder (marked edited), so
+    Resume uses it. Not while the episode is being made."""
+    if (_active_tasks.get(f"{series_id}:{ep_num}") or {}).get("status") == "rendering":
+        return {"ok": False, "message": "Episode %d is being made right now: stop it first to change its script" % ep_num}
+    f = _ep_dir(series_id, ep_num) / "script.json"
+    if not f.is_file():
+        return {"ok": False, "message": "This episode has no saved script"}
+    script = {k: v for k, v in script.items() if k not in ("_draft_id", "_resume")}
+    script["_edited"] = True
+    part = f.with_suffix(".json.part")
+    part.write_text(json.dumps(script, ensure_ascii=False), encoding="utf-8")
+    part.replace(f)
+    return {"ok": True}

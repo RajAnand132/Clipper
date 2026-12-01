@@ -230,7 +230,16 @@ def next_episode_number(sid: str) -> int:
     made = [int(e.get("episode_num") or 0) for e in (memory.get_series(sid) or {}).get("episodes", [])]
     with _lock:
         queued = [int(it["ep_num"]) for it in _read()["items"] if it["sid"] == sid and it.get("state") != "done"]
-    return max([len(made)] + made + queued) + 1
+    # an episode being made by hand, or stopped part-way, has no record yet but its number is taken: its approved
+    # script is in its folder (else a second approval would get the same number and land in that folder)
+    started = []
+    for d in (memory.SERIES_DIR / sid / "episodes").glob("ep_*"):
+        if (d / "script.json").is_file() and d.name[3:].isdigit():
+            started.append(int(d.name[3:]))
+    from studio import series as series_engine
+    started += [int(k.rpartition(":")[2]) for k, t in series_engine._active_tasks.items()
+                if k.startswith(sid + ":") and k.rpartition(":")[2].isdigit() and (t or {}).get("status") == "rendering"]
+    return max([len(made)] + made + queued + started) + 1
 
 
 def _item_for(sid: str, ep_num: int, script: dict) -> dict:

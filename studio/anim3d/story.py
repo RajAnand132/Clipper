@@ -313,6 +313,22 @@ def thing_named(text: str, extra: list | None = None):
     return None
 
 
+# what the sun or moon does in a line (plan 20 part E): it sets, it rises, or it is simply there
+_SKY_SET = re.compile(r"ढल|डूब|अस्त|छिप|ओझल|\bset\b|\bsets\b|setting|went down|going down|goes down|sinking|sank|sunset|dusk", re.I)
+_SKY_RISE = re.compile(r"निकल|उग|उदय|चढ़|\brise\b|rises|rising|\brose\b|came up|comes up|coming up|sunrise|dawn", re.I)
+
+
+def sky_motion(text: str) -> str:
+    """"set", "rise" or "stay" for the sun or moon a line names ("सूरज ढल रहा है" sets, "सूरज निकल आया" rises,
+    "धूप" or a plain mention stays where it is)."""
+    t = str(text or "")
+    if _SKY_SET.search(t):
+        return "set"
+    if _SKY_RISE.search(t):
+        return "rise"
+    return "stay"
+
+
 def find_cues(lines: list[dict], spans: list, words: list[dict], scene_end: float, extra: list | None = None) -> list[dict]:
     """[{name, kind, how, t0, t1, line, bubble}] in time order, at most MAX_PROPS props and MAX_FX effects."""
     cues: list[dict] = []
@@ -365,6 +381,8 @@ def find_cues(lines: list[dict], spans: list, words: list[dict], scene_end: floa
                 cue["events"] = ev
         if mods and kind == "prop" and mods.get("count", 1) > 1:
             cue["count"] = mods["count"]
+        if name in ("sun", "moon"):   # what the words say it does: sets, rises, or is just there
+            cue["motion"] = sky_motion(text)
         if mods and kind in ("prop", "fx"):   # a blue glow, golden sparkles, a pink banana
             if "color" in mods:
                 cue["color"] = mods["color"]

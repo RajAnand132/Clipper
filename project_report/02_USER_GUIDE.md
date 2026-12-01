@@ -43,7 +43,7 @@ cd C:\peakcut
 download that was cut off just carries on):
 1. Makes Clipper's own Python environment in `.venv`.
 2. Installs the Python packages from `requirements.txt` (section 2.2).
-3. Runs **`python -m studio.fetch_assets`**: downloads every model and library (about **700 MB** the first time) into
+3. Runs **`python -m studio.fetch_assets`**: downloads every model and library (about **5 GB** downloaded the first time, 6 GB kept) into
    the `data` folder (section 2.1), then checks FFmpeg and Chrome/Edge and says how to get them if missing.
 
 The same by hand:
@@ -63,7 +63,7 @@ Check what is there at any time:
   voices    ready
   motions   ready
   sounds    ready
-  cmu       missing (optional)
+  cmu       missing
   ffmpeg    found
   ffprobe   found
   Chrome or Edge found
@@ -77,15 +77,18 @@ All free. Everything goes into the `data` folder, which is never published to Gi
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | `speech` | English speech model (Parakeet TDT 0.6b v2, int8) | 480 MB | Speech to text for finding clips | https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8.tar.bz2 | CC-BY-4.0 (NVIDIA) | `data/models/` |
 | `voices` | Kokoro voices (int8, many languages) | 132 MB | The extra voice option for Hindi and English | https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-int8-multi-lang-v1_0.tar.bz2 | Apache-2.0 | `data/models/` |
-| `3d` | Kenney 3D model packs: nature, city (commercial, suburban, roads), car, food, furniture, space, train, castle, pirate, holiday, survival, fantasy town, graveyard, platformer (16 packs, about 1,900 models) | 70 MB | Trees, rocks, buildings, roads, vehicles, boats, food, furniture in the 3D videos | https://kenney.nl/assets (e.g. https://kenney.nl/assets/nature-kit) | CC0 | `data/assets/models/` |
+| `3d` | Kenney 3D model packs: nature, city (commercial, suburban, roads), car, food, furniture, space, train, castle, pirate, holiday, survival, fantasy town, graveyard, platformer, mini shop, mini dungeon, mini arena, retro urban, modular buildings, toy cars (22 packs); and 6 KayKit packs: city builder, furniture, restaurant, Halloween, space base, dungeon (packed into single .glb files and scaled to match) — about 2,900 models | 100 MB | Trees, rocks, buildings, roads, vehicles, boats, food, furniture in the 3D videos | https://kenney.nl/assets (e.g. https://kenney.nl/assets/nature-kit) · https://github.com/KayKit-Game-Assets | CC0 | `data/assets/models/` |
 | `motions` | Quaternius Universal Animation Library 1 and 2 (89 recordings; 43 become movements in `library.json`) | 25 MB | Character movements: drink, talk on the phone, fold arms, chop, swim, sneak, punch, cast a spell... (Motion Vault) | https://opengameart.org/content/universal-animation-library · https://opengameart.org/content/universal-animation-library-2 · https://quaternius.com | CC0 | `data/assets/motions/` |
-| `sounds` | Two sound effects: swish, boom (made quieter to match the built-in sounds) | < 1 MB | Scene changes in the 3D videos | https://github.com/heygen-com/hyperframes (skills/media-use/audio/assets/sfx) | Pixabay licence (free, no credit) | `data/music/sfx/` |
-| `cmu` *(optional)* | CMU motion capture in BVH form (2,548 recordings; 82 acted ones become movements) | 1 GB download, about 3 GB unpacked | More character movements: acting like animals, crying, laughing, drums, brushing teeth, peek-a-boo... | https://github.com/sfd158/cmu-mocap (data from https://mocap.cs.cmu.edu) | Free for any use | `data/assets/motions/` |
+| `sounds` | 39 sound effects: `swish`, `boom` (HyperFrames) + 37 numbered foley variations from 3 Kenney Audio packs (`impact-sounds`, `rpg-audio`, `interface-sounds`: footsteps on grass/wood/snow/sand, thuds, knocks, bells, door creaks, cloth rustles, set-down, pops, sparkles, clock ticks, tada) | ~5 MB | Scene changes, footsteps, doors, props, and reactions in 3D videos | https://github.com/heygen-com/hyperframes (skills/media-use/audio/assets/sfx) · https://kenney.nl/assets (impact-sounds, rpg-audio, interface-sounds) | Pixabay licence / CC0 (free, no credit) | `data/music/sfx/` |
+| `music` | 249 instrumental tracks, 1–3 minutes each, in 16 mood folders (calm, playful, wonder, lullaby, epic, horror, tension, emotional, upbeat, synth, chiptune, quirky, jazz_noir, devotional, world, electronic) | about 1 GB | The music under each scene, chosen by the scene's feeling and its place | https://github.com/0lhi/FreePD (mirror of FreePD.com) | CC0 (public domain, no credit needed) | `data/music/<mood>/` (+ `CREDITS.txt`) |
+| `ambient` | 349 background recordings in 18 kinds (birds, rain, wind, water, sea, night insects and frogs, farm, crowd, traffic, station, train, children playing, room, cave, hospital, factory, fire, church), made small on the way (one channel, at most 3 minutes each) | about 300 MB | The quiet sound of the place under each scene | https://bigsoundbank.com (list in `studio/ambient_sounds.json`) | BigSoundBank licence (CC0-like: free, commercial use, no credit needed, not in Content ID) | `data/music/ambient/<kind>/`, and copies of the ones that fit a place in `ambient/places/<place>/` (+ `README.txt`) |
+| `piper` | Two offline Spanish voices (Piper davefx, ald); they need `piper-phonemize-fix` 1.2.2 (in `requirements.txt`; this command installs it too if it is missing), which turns their text into speech sounds (MIT, includes espeak-ng, GPL-3.0) | 135 MB | Spanish voices without the internet; the voice picker's offline list | https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models (from https://huggingface.co/rhasspy/piper-voices) | Recordings CC0 / Unlicense; Piper MIT | `data/assets/voices/piper/` |
+| `cmu` | CMU motion capture in BVH form (2,548 recordings; 82 acted ones become movements) | 1 GB download, about 3 GB unpacked | More character movements: acting like animals, crying, laughing, drums, brushing teeth, peek-a-boo... | https://github.com/sfd158/cmu-mocap (data from https://mocap.cs.cmu.edu) | Free for any use | `data/assets/motions/` |
 | *(optional)* | Arabic speech model | 107 MB | Clipping videos in Arabic | In the app: **Settings → Speech models** | CC-BY-4.0 (NVIDIA) | `data/models/` |
 
 - Fetch one group again on its own: `.\.venv\Scripts\python -m studio.fetch_assets 3d` (or `speech`, `voices`,
   `motions`, `sounds`, `cmu`).
-- The optional CMU collection is only fetched when asked for: `.\.venv\Scripts\python -m studio.fetch_assets cmu`.
+- The CMU collection is part of the full download (the episodes use its acted movements); on its own: `.\.venv\Scripts\python -m studio.fetch_assets cmu`.
 - Already inside the code, nothing to download: caption fonts (`studio/fonts/`), the facecam finder
   (`studio/models/`, OpenCV YuNet), the 3D engine (`web/studio3d/vendor/`, three.js).
 - Anything new Clipper ever needs to download is added to `studio/fetch_assets.py`, so this one command always
@@ -103,6 +106,7 @@ Each is pinned to an exact version so every computer runs the same. The setup in
 | [yt-dlp](https://pypi.org/project/yt-dlp/) | Downloading videos from YouTube, Twitch, Kick |
 | [sherpa-onnx](https://pypi.org/project/sherpa-onnx/) | Speech to text, and the Kokoro voices |
 | [edge-tts](https://pypi.org/project/edge-tts/) | The main voices for AI Studio episodes |
+| [piper-phonemize-fix](https://pypi.org/project/piper-phonemize-fix/) | Turns text into speech sounds for the offline Piper voices (MIT; includes espeak-ng, GPL-3.0). Also installed by `fetch_assets piper` on computers set up before it was added |
 | [numpy](https://pypi.org/project/numpy/), [soundfile](https://pypi.org/project/soundfile/) | Sound: music, effects, mixing |
 | [pillow](https://pypi.org/project/pillow/) | Pictures: thumbnails, caption images |
 | [websockets](https://pypi.org/project/websockets/) | Driving Chrome/Edge to draw the 3D videos |
@@ -288,7 +292,7 @@ plus night falling, evening, morning, "a few days later" and "suddenly" from the
 the actors (with headlights at night and a traffic signal); rivers flow and waterfalls pour.
 
 ### Show Recipe: what kind of show it is (roadmap Step 5)
-In **New 3D Series**, the **🧪 Show Recipe** box has 6 rows of choices. Pick one in each (up to 4 worlds):
+In **New Show**, the **🧪 Show Recipe** box has 6 rows of choices. Pick one in each (up to 4 worlds):
 - **Genre** (Adventure, Comedy, Mystery & Detective, Spooky, Sports, Space, Robots & AI, Festival, Bedtime, Kids News…),
 - **World** (Village & Jungle, Today's City, Futuristic City, Space, Sea & Pirates, Ancient India… or Mixed),
 - **Flavour** (Funny, Heartwarming, Exciting, Spooky, Calm, Inspiring),
@@ -305,7 +309,7 @@ that don't fit are greyed out (nothing scary for toddlers). **🎲 Surprise me**
   you haven't seen yet. Each idea card shows its own **Recipe**: **Use This Blueprint** (or **AI Suggest Whole Series**)
   sets all 6 recipe rows on the left from it, fills the title, genre words and cast, and puts its places in the show's
   Locations.
-- **New 3D Series** first asks "Start a new 3D series?", so a stray click starts nothing.
+- **New Show** first asks "Start a new show?", so a stray click starts nothing. (A show's language is chosen there, and changed later in **✏️ Edit**.)
 - **Story continuity**: *Episodes follow each other* (each picks up the last ending and open threads) or *Standalone
   episodes* (each a complete new adventure).
 - **Build series from this** (your own story) also fills the recipe from your text.
@@ -336,9 +340,34 @@ that don't fit are greyed out (nothing scary for toddlers). **🎲 Surprise me**
 - Lines like "सेब टोकरी में हैं" or "the key is on the table" put the thing in the basket or on the table. A line
   that names a character who is not in the scene ("काश राजू यहाँ होता") shows them in a thought bubble.
 
+### The series tabs, in the order an episode goes through them
+**💡 AI Pitches → 📝 Script Review & Approval → 🎬 Production → 🎞️ Episodes**, then the show's world (👥 Character
+Vault, 📍 Locations, 📦 Things: the objects its stories use, each pictured alone on a plain studio floor, deleted from
+the 🗑 on its picture). The show's settings open from **✏️ Edit** beside its tags. Approving a script in Script Review & Approval sends it to Production, where it is followed
+(progress, time left, Stop, Resume); Script Review stays free meanwhile, so the next episode's script can be reviewed
+and approved (or queued) while one is being made. A slim banner on the other tabs shows the episode being made.
+
+### Every script you write is kept (nothing paid for is lost)
+- **Each script is kept beside the others** in `data/series/<series>/drafts.json`: writing a script from another
+  suggestion, or from the same one again, or **Re-write Script**, adds a new one and never replaces one. The bar at the
+  top of Script Review lists them ("Set 1 · Option 3 · title · time"): pick the one to review and make, delete the ones
+  you don't want. Approving one (made now or queued) takes only that one out of the list.
+- **On the ideas tab**, a suggestion with a script shows **📝 Script written · Open it**, its button says **Write
+  another** (a new AI request), and its set chip turns **brown with 📝**. ⏳ is being made, ✅ (green) is finished.
+- **Every AI answer is saved the moment it arrives**, by the server, into the script it was asked for: each scene's
+  acting (tried up to 3 times by itself), AI Write Scene, adding a scene, and the visual-prompt suggestions. A
+  reload, a closed tab or a restart loses nothing; acting still being written when the page closed is asked again.
+- **Which episode a script becomes** is decided when you approve it: the next free number (after the finished
+  episodes, the ones being made or stopped part-way, and the ones in the overnight queue). With six kept scripts,
+  the first one approved is Episode 1, the next one approved Episode 2, and so on. Each tag says which episode it was
+  written for ("for Ep 1"); in a continuing story, a script written before the latest episodes were made is marked
+  **⚠**: it does not know what happened in them, so check its opening and ending, or write a fresh script.
+- **Long scripts** show a running clock on their button (a 12-scene, 60-second Hindi episode takes 2–5 minutes); the
+  other Write buttons wait until it is ready.
+
 ### When making an episode stops (an error, no internet, PeakCut closed)
 Nothing is lost. The script is saved the moment production starts (`data/series/<series>/episodes/ep_NNN/script.json`).
-On the stopped episode (the orange banner, the Script Review tab, or its card) you get two buttons:
+On the stopped episode (the orange banner, the 🎬 Production tab, or its card) you get two buttons:
 - **▶ Resume production**: carries on with the same script; every scene already finished, every scene's voices, its 3D
   animation (even part-drawn, in 150-frame pieces) and the music are reused; only what is missing is made.
 - **📝 Open the saved script**: puts the script back in Script Review (no AI calls), with **▶ Resume production ·
@@ -352,7 +381,7 @@ On the stopped episode (the orange banner, the Script Review tab, or its card) y
   **▶ Resume production**, **📝 Open the saved script** and **🌙 Queue it**.
 - **Time left** gets better with every episode: the studio remembers how fast this laptop makes each kind of episode
   (format, look and drawing size) and uses the episode's own speed once its first scene is done.
-- **🌙 Overnight queue**: in Script Review press **🌙 Add to the overnight queue** instead of Approve, for as many
+- **🌙 Overnight queue**: in Script Review & Approval press **🌙 Start in Queue** instead of Approve, for as many
   episodes as you like (any series). Open **🌙 Queue** at the top of the AI Series Studio (next to 🎬 Movements) and
   press **Start**. Episodes are made one after the other. If one fails, the reason is written next to it and the
   next one is made. **⏹ Stop** on the one being made pauses the queue. **⏸ Pause after this episode** finishes the
@@ -376,12 +405,52 @@ says how many of the things the lines mention are shown. Things and actions the 
 filled in by themselves before the episode is made, where the studio can. Episodes made before 30 November do not
 have it.
 
+After an episode is made, the finished video is also looked through for what a viewer would notice: a picture that
+does not move for more than 3 seconds, a black picture, or more than 4 seconds of silence. Each shows in red under
+its scene, with what to do (usually: make that scene again).
+
+### Realistic episodes (roadmap Step 6)
+What episodes do now, by themselves:
+- **No two episodes alike:** every episode is built on a different story shape (a chase, a race against time, a
+  mystery trail, a plan that goes wrong, a journey, a competition, a mix-up, a rescue, building something, a newcomer,
+  a big day, a secret, a role swap, two groups, a flashback, a night adventure), chosen to suit the show and not used
+  in its latest episodes; the three ideas offered each have a different one. Inside an episode, scenes are a mix of
+  action, chases, travel, discoveries, comedy, montages and quiet moments: at most a third are mainly talk, never two
+  in a row, and in every scene the characters are doing something (searching, carrying, building, running).
+- **The camera** holds each shot 5–8 seconds and moves slowly (a push in, a drift, an arc, a follow), changing one
+  size at a time; scenes change with movement, never a fade: the camera rises away and comes down into the next
+  place, goes up into the sky when time passes ("a few days later", night, morning through dawn colours).
+- **Acting:** what is in brackets in a line is acted, not read out ("(अपनी पूँछ हिलाते हुए)" wags the tail); what the
+  narrator says someone does or feels is acted at those words, with the camera following them; people in a talk face
+  each other; each scene opens its own way (already there and busy, arriving from the back, from the side, together,
+  or a reveal).
+- **Sound:** claps, cloth, bites and steps match what people do; voices have a little room sound indoors and an echo
+  in caves, temples and halls; a robot sounds like a robot.
+- **The episode** opens with the show's title card (and "last time" from episode 2 on) and ends with "see you in the
+  next episode".
+- **Music:** `python -m studio.fetch_assets music` puts 136 credit-free tracks in 16 mood folders in
+  `data/music/<mood>/`; add your own there too (only music that needs no credit, for now). Each scene's music follows
+  its place (a temple sounds devotional, a village bazaar like folk music, a space station like synths, a festival
+  upbeat, night soft) and the feeling of its lines; an episode never uses the same track twice.
+- **Your own sounds:** Put your own sound recordings in `data/music/sfx/`,
+  named as in its `README.txt` (`dog_bark.wav`); several takes of one sound (`dog_bark_2.wav`, `dog_bark_3.wav`) are
+  used in turn, so a dog does not bark the same recording every time.
+
+- **No internet for the voices:** a line is spoken by an offline voice of the same language and gender instead
+  (Kokoro for Hindi and English, after `python -m studio.fetch_assets voices`; Piper for Spanish, after
+  `python -m studio.fetch_assets piper`), so making carries on. With no offline voice for that language it stops and
+  Resume carries on later, as before. `PEAKCUT_OFFLINE_VOICE=0` in `.env` turns this off (an episode then always
+  keeps its own voices).
+- **Background sounds:** `python -m studio.fetch_assets ambient` (part of the full download) gets 349 real recordings from BigSoundBank.com (free, no credit needed) into `data/music/ambient/<kind>/`: birds, rain, wind, water, sea, night insects and frogs, farm, crowd, traffic, station, train, children playing, room, cave, hospital, factory, fire, church. Each scene gets the kind that fits its place, time and weather, a different recording per episode. **Your own recordings:** drop any .ogg, .mp3, .wav or .flac into the kind's folder (any name not starting with `bsb_`); when a folder has your own, only yours are used for that kind. For one particular place (a temple, a ghat, an Indian bazaar), drop recordings into `data/music/ambient/places/<place>/` (a folder for each of the 57 places is made for you, 33 of them already holding recordings that fit: beach waves, castle halls, a covered market, forest, jungle birds...; temple, ghat and the others are left for yours); scenes there by day then play those instead of the general kind. Its `night/` folder is for night scenes there (empty: the usual crickets). Rain and wind are still added on top. Your own music works the same way in `data/music/<mood>/`.
+
+Restart PeakCut once after updating so these take effect.
+
 ### Movements
 Every action a script names is acted out by itself: the hand-made actions first, then 135 movements recorded from
 real people (acting like animals, crying, laughing, playing drums, brushing teeth, peek-a-boo...), and anything else
 is designed once by the AI and reused in every later episode.
 
-To see or manage them, press **🎬 Movements** at the top of the AI Series Studio (next to **New 3D Series**). It is
+To see or manage them, press **🎬 Movements** at the top of the AI Series Studio (next to **New Show**). It is
 one page for the whole studio, not tied to any series:
 - **✨ Designed by the AI**, newest first: the movements your stories needed, with when they were made and how often
   they were used. **Rename**, **Redo** (the AI designs it again) or **Delete** one.

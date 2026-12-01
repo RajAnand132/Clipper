@@ -192,13 +192,31 @@ def add_character(series_id: str, character: dict) -> dict | None:
         "personality": character.get("personality", ""),
         "avatar_url": f"/api/series/{series_id}/characters/{char_id}/avatar.jpg"
     }
-    for extra in ("voice_rate", "voice_pitch", "toon", "model_3d", "look_seed", "look_history"):   # voice casting and 3D look
+    # voice casting and 3D look; added_for = {"ep", "set"}: brought in while making that episode from that set of
+    # pitches (deleting the set before the episode is finished takes the character away again)
+    for extra in ("voice_rate", "voice_pitch", "toon", "model_3d", "look_seed", "look_history", "added_for"):
         if character.get(extra) is not None:
             char_record[extra] = character[extra]
     chars.append(char_record)
     series["updated_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     _save_json(SERIES_DIR / series_id / "series.json", series)
     return char_record
+
+
+def remove_character(series_id: str, char_id: str) -> bool:
+    """Takes a character out of the vault, with its portrait."""
+    series = get_series(series_id)
+    if not series:
+        return False
+    chars = series.get("characters") or []
+    keep = [c for c in chars if c.get("id") != char_id]
+    if len(keep) == len(chars):
+        return False
+    series["characters"] = keep
+    series["updated_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    _save_json(SERIES_DIR / series_id / "series.json", series)
+    (SERIES_DIR / series_id / "characters" / f"{char_id}.jpg").unlink(missing_ok=True)
+    return True
 
 
 def get_character_vault(series_id: str) -> list[dict]:
@@ -235,7 +253,7 @@ def add_episode(series_id: str, episode_data: dict) -> dict | None:
         "updated_at": now_iso
     }
     # extras kept when given: the format, the short, and how long it took to make (in total and per step)
-    for extra in ("format", "short_file", "render_seconds", "render_steps", "narrative_walkthrough"):
+    for extra in ("format", "short_file", "render_seconds", "render_steps", "narrative_walkthrough", "shape"):
         if episode_data.get(extra) is not None:
             ep_record[extra] = episode_data[extra]
 
@@ -330,7 +348,9 @@ def get_continuity_context(series_id: str) -> dict:
             "episode_num": ep.get("episode_num"),
             "title": ep.get("title"),
             "summary": ep.get("summary"),
-            "unresolved_hook": ep.get("unresolved_hook")
+            "unresolved_hook": ep.get("unresolved_hook"),
+            # the story's shape (storyteller.EPISODE_SHAPES), so the next episode takes a different one
+            "shape": ep.get("shape") or ((ep.get("pitch") or {}).get("shape") if isinstance(ep.get("pitch"), dict) else "") or ""
         })
         
     latest_hook = episodes[-1].get("unresolved_hook", "") if episodes else ""

@@ -4,7 +4,9 @@
 > says **what is done, what is left, and in which step each left-over piece is built.**
 > When a step is finished, mark it here and in its plan.
 >
-> **Where we are (30 November 2026): Steps 1–5 are complete and tested; Step 6 is next.** Step 5 brought the Show
+> **Where we are (1 December 2026): Steps 1–5 are complete and tested; Step 6 is built** — all ten parts of plan 20
+> have their code and checks (`tests/test_realism.py`); the parts still open (the downloads, the Music page, richer
+> faces and a few more) are listed in plan 20 section 6. Step 5 brought the Show
 > Recipe (6 choices the whole show follows), ideas from 13 worlds with their places, pitches that travel, the story so
 > far kept between episodes (or standalone episodes), things in or on containers, absent characters in thought
 > bubbles and the 📦 Things page. The New 3D Series form asks the AI only when Get ideas, Suggest or Build series is
@@ -174,7 +176,7 @@ The plan as it was agreed:
   thought bubble, things inside containers ("in the basket", "on the table"); switching an existing series to
   another format or recipe *(plan 08)*.
 
-### Step 6 — Realistic episodes: look, acting, sound, YouTube-safe (plan 20) · about 19–21 days · **next**
+### Step 6 — Realistic episodes: look, acting, sound, YouTube-safe (plan 20) · about 19–21 days · **built, 1 December** (all 10 parts; still open: plan 20 section 6)
 Everything the owner asked for on 1 December after watching the first episodes, with the earlier look-and-sound items,
 in one plan: **[20_REALISTIC_EPISODES.md](20_REALISTIC_EPISODES.md)** (what was measured, what is built, the free
 downloads and their licences, the order).
@@ -191,8 +193,9 @@ downloads and their licences, the order).
 - **Look and sound:** real skies and surfaces, a film finish, real sound effects, character voice effects, Hindi
   fonts and emojis, UK-style dressing *(19 Phases 3–4, 18 Phase 4, 11 P2, 07, 12)*.
 - **Safe for YouTube:** every episode clearly its own, a YouTube check per episode, the right upload settings.
-- **Scene preparation:** continuity between scenes, a transition chosen for every scene change (today every change
-  in an episode is a hard cut), scenes that end and begin properly, sound carried across, pace and pauses, places that look familiar
+- **Scene preparation:** every scene change is real, continuous movement, never a fade (the journey to the next
+  place, the camera going with the characters, the sky moving for time passing, something leading the way); today
+  every change is a hard cut. Scenes that end and begin properly, sound carried across, continuity, pace and pauses, places that look familiar
   but never identical, depth, a lighting plan per scene.
 - **Narration brought to life:** under every narrator line, what is said is shown and moving: narrated actions
   acted by the characters, narrated things alive, places shown, feelings shown, summaries as short montages, the
@@ -238,6 +241,7 @@ downloads and their licences, the order).
 | 08 (rest) | Image and video AI providers (ComfyUI etc.), one-off videos | Needs a stronger GPU or online services |
 | 09 P3 (rest) | Characters from a picture (image-to-3D on Colab), a set of starter characters | Decide with 19 Phase 2 |
 | 19 Phase 2 | Fully rigged `.glb` characters with their own skeletons (Quaternius / Mixamo, `AnimationMixer`) | **Decided 30 November: later, when the owner asks.** Big change; Step 2's elbows and knees and the Motion Vault cover most of it. The rigged Quaternius mannequins are already downloaded (motions pack), so a first trial needs no download; the plan is in 19 Phase 2 |
+| 19 Ext 3 (Local CC0 Packs) | Extra Kenney `.glb` kits, Quaternius/KayKit props, `CC0` ambient soundscapes, and offline Piper TTS voices | **Built 1 December** (`fetch_assets 3d`, `ambient`, `piper`): 6 Kenney kits (mini-market is now "mini-shop"), 6 KayKit packs packed to .glb and scaled; 349 BigSoundBank background recordings in 18 kinds (`fetch_assets ambient`; Wikimedia refuses scripts, so it was replaced; your own recordings in `data/music/ambient/<kind>/` win); two Spanish Piper voices (the only commercially clear ones), Kokoro for offline Hindi and English, both used when the online voices are unreachable. Quaternius: no download a script can reach (Google Drive, itch.io). Detailed file-by-file instructions in [19_LOCAL_CINEMA_AND_ANIMATION_UPGRADE.md](19_LOCAL_CINEMA_AND_ANIMATION_UPGRADE.md#local-enhancement-scope-full-animated-series--next-extensions) |
 
 ---
 

@@ -220,4 +220,5 @@ flowchart LR
 | **Plan 15: Ideas of every kind** (roadmap Step 5) | Ideas from 13 worlds with their places and their own recipe, pitches that travel as full story plans kept in sets, the story so far kept between episodes, kid-safe current affairs, 3 new formats | **Built** |
 | **Plan 16: Show Recipes** (roadmap Step 5) | One clear way to make a show: 6 choices (genre, world, flavour, audience, look, telling) driving everything; a Recipe dialog per show | **Built** |
 | **Plan 14 Stage 4 leftovers** (roadmap Step 5) | The 📦 Things page (preview, recolour, redesign); characters named but absent shown in a thought bubble; things in or on containers | **Built** |
+| **Plan 20: Realistic episodes** (roadmap Step 6) | Film-like camera (long steady shots that move), natural acting on a budget, five ways to open a scene, stage directions acted not read, narration acted, animals in several takes, foley and room sound, a robot voice, scene changes by movement (no fades), title card and ending, a YouTube and child-safety rule for every story, checks for still or black pictures and silences | **Built** (open items: plan 20 section 6) |
 

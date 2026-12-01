@@ -10,6 +10,7 @@ own in <data>/music/sfx/<effect>.wav|mp3 (for example dog_bark.wav) replaces the
 from __future__ import annotations
 
 import re
+import zlib
 
 import numpy as np
 
@@ -160,7 +161,9 @@ def noise_clip(sounds: list[tuple[str, str]]) -> tuple[np.ndarray, list[tuple[st
             longs += 1
             if longs > 2:
                 continue
-        x = sfx.effect(name)
+        x = sfx.effect(f"{name}~{zlib.crc32(tok.encode()) % 7 + k}")   # a different take for each noise (plan 20 G)
+        if x is None:
+            x = sfx.effect(name)
         if x is None:
             continue
         x = x * (0.85 + 0.15 * ((k * 7) % 3) / 2)        # each bark a little different in strength

@@ -30,7 +30,7 @@ cd C:\peakcut
 setup.bat
 ```
 `setup.bat` makes the `.venv` Python environment, installs `requirements.txt`, and runs
-`python -m studio.fetch_assets`, which downloads every model and library (about 700 MB) and checks FFmpeg and
+`python -m studio.fetch_assets`, which downloads every model and library (about 6 GB; about 5 GB downloaded) and checks FFmpeg and
 Chrome. Mac/Linux: `sh setup.sh`. Full list of downloads and links: [02_USER_GUIDE.md, section 2.1](02_USER_GUIDE.md).
 
 ### Checking what is installed
@@ -104,7 +104,7 @@ in one order, so nothing is scattered.
 | **3. The check** (built) | "What's on screen" per scene (the full test episode made and checked) |
 | **4. Faster making** (built) | One video encoder for every step (Quick Sync here: encodes 1.9× faster), next scene's voices made while one is drawn, ⏹ Stop that keeps everything, time left per kind of episode, the 🌙 overnight queue |
 | **5. Ideas and show recipes** (built) | The 🧪 Show Recipe (genre, world, flavour, audience, look, telling) that the whole show follows; ideas from many worlds with their places and their own recipe; pitches as full story plans (story, roles, scene-by-scene outline) kept in sets that never get lost; the story so far kept between episodes (or standalone episodes); ✏️ Show settings to change anything later; 3 new formats; all 57 places in the picker; things in baskets and on tables; absent characters in thought bubbles; the 📦 Things page; no AI call until you ask |
-| **6. Realistic episodes** (next — Steps 1–5 complete; [plan 20](../planning/20_REALISTIC_EPISODES.md)) | Film-like camera and natural acting, entrances that change, named things clearly seen, the sky following the words, actions acted not spoken, animals that sound and move like animals, music of every kind, real skies and textures and sound effects, YouTube-safe episodes |
+| **6. Realistic episodes** (built 1 December — open items in [plan 20](../planning/20_REALISTIC_EPISODES.md) section 6) | Film-like camera and natural acting, entrances that change, named things clearly seen, the sky following the words, actions acted not spoken, animals that sound and move like animals, music of every kind, real skies and textures and sound effects, YouTube-safe episodes |
 | **7. Publishing** | 3–5 shorts per episode, thumbnails, full episodes on YouTube with a playlist |
 | **8. Workbench** | Live 3D preview in Script Review, splitting the biggest files, optional Blender hero episodes |
 

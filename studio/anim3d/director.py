@@ -126,9 +126,160 @@ def _who_is_named(word: str, cast: list, speaker) -> dict | None:
     return None
 
 
+# what a bracketed stage direction asks the body to do, by its words (plan 20 parts F and G): "(अपनी पूँछ हिलाते हुए)"
+# wags the tail, "(नाक सूंघते हुए)" sniffs, "(ताली बजाते हुए)" claps. Walking directions are done by blocking.py.
+DIR_GESTURES = [
+    ("wag", re.compile(r"पूँछ|पूंछ|पूछ हिला|\bwag", re.I)),
+    ("sniff", re.compile(r"सूंघ|सूँघ|sniff", re.I)),
+    ("clap", re.compile(r"ताली बजा|clap", re.I)),
+    ("laugh", re.compile(r"हँस|हंस|ठहाका|laugh|giggl|chuckl", re.I)),
+    ("dance", re.compile(r"नाच|झूम|dance|dancing", re.I)),
+    ("tremble", re.compile(r"काँप|कांप|थरथर|डर से|tremb|shiver|shak(?:es|ing) with fear", re.I)),
+    ("scratch", re.compile(r"खुजा|सिर खुज|scratch", re.I)),
+    ("bow", re.compile(r"झुककर|सिर झुका|प्रणाम|\bbows?\b|bowing", re.I)),
+    ("bounce", re.compile(r"उछल|कूद|फुदक|hop|jump", re.I)),
+    ("think", re.compile(r"सोचते|सोचकर|ठोड़ी|think|ponder", re.I)),
+    ("wave", re.compile(r"हाथ हिला|wav(?:e|es|ing)", re.I)),
+    ("look_around", re.compile(r"इधर-उधर देख|चारों ओर देख|इधर उधर देख|looks? around|glanc", re.I)),
+    ("point", re.compile(r"इशारा|उंगली|ऊँगली|point", re.I)),
+    ("nod", re.compile(r"सिर हिला|हामी|\bnods?\b|nodding", re.I)),
+]
+
+
+def _direction_gesture(text: str) -> str | None:
+    """The gesture a line's bracketed direction asks for, if any."""
+    d = blocking.directions(text)
+    if not d:
+        return None
+    return next((g for g, rx in DIR_GESTURES if rx.search(d)), None)
+
+
+POINTING = re.compile(r"देखो|देख|वह|वो|यह|ये|उधर|इधर|वहाँ|यहाँ|\blook\b|\bthere\b|\bthis\b|\bthat\b", re.I)
 GREET = re.compile(r"hello|hi\b|hey|bye|goodbye|welcome|namaste|नमस्ते|नमस्कार|हेलो|हाय|अलविदा|टाटा|स्वागत", re.I)
 QUESTION = re.compile(r"\?|क्या |कैसे|क्यों|कौन|कहाँ|कब ")
-EMPHASIS = re.compile(r"!|wow|yay|hurray|amazing|वाह|अरे|हुर्रे|शाबाश|ज़बरदस्त|कमाल")
+EMPHASIS = re.compile(r"!|wow|yay|hurray|amazing|वाह|अरे|हुर्रे|शाबाश|ज़बरदस्त|कमाल", re.I)
+
+
+# ---------------------------------------------------------------- narration brought to life (plan 20 part M2)
+# what a narrator line says someone does, by its words: "राजू दौड़कर नदी की ओर गया" → Raju runs; "मीरा ने आम तोड़ा" →
+# Meera reaches up and picks it; "सब खुश हो गए" → smiles and a small happy move. First match wins.
+NARR_ACTS = [
+    ("run", re.compile(r"दौड़|भाग(?:ा|े|ी|कर|ते)|\bran\b|\bruns?\b|running|rushed|hurried", re.I)),
+    ("dance", re.compile(r"नाच|झूम|danc", re.I)),
+    ("jump", re.compile(r"कूद|उछल|jump|leap", re.I)),
+    ("climb", re.compile(r"चढ़|चढ|climb", re.I)),
+    ("reach_up", re.compile(r"तोड़|तोड|pluck|picked (?:a|the) \w+ from", re.I)),
+    ("reach_down", re.compile(r"उठा(?:या|ई|ए|कर)|picked up|lifted", re.I)),
+    ("give", re.compile(r"दिया|(?<!\S)दी(?!\S)|दिए|थमा|\bgave\b|handed", re.I)),
+    ("eat", re.compile(r"(?<!\S)खा(?:या|ई|ए|ने|कर|ते)|\bate\b|eating", re.I)),
+    ("throw", re.compile(r"फेंक|throw|threw", re.I)),
+    ("kick", re.compile(r"किक|लात|\bkick", re.I)),
+    ("push", re.compile(r"धक्का|धकेल|\bpush", re.I)),
+    ("sit", re.compile(r"बैठ|\bsat\b|sits? down", re.I)),
+    ("sleep", re.compile(r"सो (?:गया|गई|गए)|नींद|fell asleep|slept", re.I)),
+    ("read", re.compile(r"पढ़|पढ|\bread(?:s|ing)?\b", re.I)),
+    ("sing", re.compile(r"(?<!\S)गा(?:ना|या|ने|ते)|\bsang\b|sing", re.I)),
+    ("pray", re.compile(r"प्रार्थना|पूजा|pray", re.I)),
+    ("hide", re.compile(r"छिप|छुप|\bhid(?:e|es|ing)?\b", re.I)),
+    ("look_around", re.compile(r"ढूँढ|ढूंढ|खोज|तलाश|search|look(?:ed|s)? (?:for|around)", re.I)),
+    ("think", re.compile(r"सोच|\bthought\b|wonder", re.I)),
+    ("laugh", re.compile(r"हँस|हंस|laugh", re.I)),
+    ("clap", re.compile(r"ताली|clap", re.I)),
+    ("wave", re.compile(r"हाथ हिला|\bwav", re.I)),
+    ("tremble", re.compile(r"काँप|कांप|थरथर|trembl|shiver", re.I)),
+    ("walk", re.compile(r"(?<!\S)चल(?:ा|े|ी|कर|ते)(?!\S)|(?:की ओर|तक) (?:गया|गई|गए)|पहुँच|पहुंच|\bwalk|\bwent\b|reached|headed", re.I)),
+]
+NARR_FEEL = [   # how they feel, said by the narrator: shown on the face (and a small move for happy)
+    ("sad", re.compile(r"उदास|दुखी|(?<!\S)रो(?:या|ई|ने|ते|कर)|\bsad\b|\bcried\b|upset", re.I)),
+    ("happy", re.compile(r"खुश|प्रसन्न|मज़ा|मजा|happy|glad|delighted|joy", re.I)),
+    ("scared", re.compile(r"(?<!\S)डर|घबरा|scared|afraid|frightened", re.I)),
+    ("surprised", re.compile(r"हैरान|चौंक|अचरज|surprised|amazed|astonished", re.I)),
+    ("angry", re.compile(r"गुस्स|नाराज़|नाराज|angry|cross\b", re.I)),
+]
+EVERYONE = re.compile(r"(?:^|\s)(?:सब|सभी|सबने|सारे|दोनों|तीनों|चारों|दोस्तों|उन्होंने|वे|everyone|everybody|they|all)(?:\s|$|[,.!।])", re.I)
+# summary narration, many things over a long time: a short montage of moving views (plan 20 part M2)
+MONTAGE = re.compile(r"दिन भर|सारा दिन|हर जगह|कई दिन|घंटों|बहुत देर|चारों ओर|all day|everywhere|for hours|for days|"
+                     r"searched and searched|again and again|बार-बार|बार बार", re.I)
+
+
+def _narrated_acting(lines: list, words: list, cast: list, total: float, actions: list, emotions: list) -> None:
+    """Under each narrator line, what it says is acted by who it names, at the words (plan 20 part M2): a narrated run
+    is a run, a narrated sad face is a sad face. Marks the line with who to film ("narr_who") and whether it is a
+    summary that becomes a montage ("montage")."""
+    for l in lines:
+        if l["who"] or not cast:
+            continue
+        text = l["text"]
+        here = [w for w in words if l["s"] - 0.02 <= w["s"] <= l["e"] + 0.02]
+        named, at = [], {}
+        for w in here:
+            c = _who_is_named(w["w"], cast, None)
+            if c and c["id"] not in named:
+                named.append(c["id"]); at[c["id"]] = w["s"]
+        # who does the action: the first one named ("Chiki ran up to Balu": Chiki runs, Balu is where she runs to),
+        # else everyone when "सब", "they" are said
+        doers = named[:1]
+        everyone = bool(EVERYONE.search(" " + text + " "))
+        if everyone:
+            named += [c["id"] for c in cast if c["id"] not in named]
+            doers = doers or list(named)
+        if MONTAGE.search(text):
+            l["montage"] = True
+        if not named:
+            continue
+        act = next((a for a, rx in NARR_ACTS if rx.search(text)), None)
+        when = next((w["s"] for w in here if act and any(rx.search(w["w"]) for a, rx in NARR_ACTS if a == act)), None)
+        feel = next((f for f, rx in NARR_FEEL if rx.search(text)), None)
+        if act or feel:   # something to see them do or feel: the camera goes to them (else it shows the place)
+            l["narr_who"] = (doers or named)[0]
+        for j, cid in enumerate(named[:4]):
+            # (the script's own acting for this line wins: someone it already moves here is left to it)
+            scripted = any(m.get("who") == cid for m in l.get("moves") or [])
+            act_here = act if cid in doers and not scripted else None
+            if act_here is None and not feel:
+                continue
+            c = next(x for x in cast if x["id"] == cid)
+            t0 = round(min(max(l["s"], when if when is not None else at.get(cid, l["s"]) + 0.2) + j * 0.25,
+                           max(l["s"], l["e"] - 0.6)), 2)
+            t1 = round(min(total, max(t0 + 1.2, l["e"] + 0.3), t0 + 3.0), 2)
+            if act_here in ("run", "walk"):
+                _narrated_walk(c, t0, act_here, total, [(o["x"], o["z"]) for o in cast if o is not c])
+            elif act_here:
+                actions.append({"who": cid, "type": act_here, "t0": t0, "t1": t1, "narrated": True})
+            if feel:
+                emotions.append({"who": cid, "t0": l["s"] + 0.2, "t1": min(total, l["e"] + 1.0), "emo": feel})
+                if feel == "happy" and not act_here:   # a smile and a small happy move, not a jump
+                    actions.append({"who": cid, "type": ["clap", "bounce", "wave"][j % 3], "t0": t0,
+                                    "t1": round(min(total, t0 + 1.0), 2), "narrated": True})
+                if feel == "scared" and not act_here:
+                    actions.append({"who": cid, "type": "tremble", "t0": t0, "t1": t1, "narrated": True})
+
+
+def _narrated_walk(c: dict, t0: float, how: str, total: float, others: list = ()) -> None:
+    """A narrated walk or run: a few steps away across the place from where they stand then, when nothing later in the
+    scene moves them (a move must not jump over a later one). Still arriving at the words: they go as soon as they
+    arrive, if that is soon (within 1.5 seconds)."""
+    walk = c.setdefault("walk", [])
+    now = [w for w in walk if w["t0"] <= t0 < w["t1"] + 0.1]
+    if now and now[-1]["t1"] + 0.15 - t0 <= 1.5:
+        t0 = now[-1]["t1"] + 0.15
+    if any(w["t1"] > t0 - 0.1 for w in walk):
+        return
+    done = [w for w in walk if w["t1"] <= t0]
+    x, z = (done[-1]["pts"][-1] if done else (c["x"], c["z"]))
+    step = 4.0 if how == "run" else 2.6
+
+    def clear(side):   # how far the path keeps from everyone else (never through someone)
+        to_ = (max(-7.0, min(7.0, x + side * step)), z - 0.8)
+        return min((min(((x + (to_[0] - x) * k / 8 - ox) ** 2 + (z + (to_[1] - z) * k / 8 - oz) ** 2) ** 0.5
+                        for k in range(9)) for ox, oz in others), default=9.0) + abs(to_[0] - x) * 0.1
+    side = max((-1, 1), key=clear)
+    to = (round(max(-7.0, min(7.0, x + side * step)), 2), round(z - 0.8, 2))
+    d = round(max(0.8, ((to[0] - x) ** 2 + (to[1] - z) ** 2) ** 0.5 / (blocking.SPEED * (2.0 if how == "run" else 1.0))), 2)
+    if t0 + d > total - 0.2:
+        return
+    walk.append({"t0": round(t0, 2), "t1": round(t0 + d, 2), "pts": [[x, z], list(to)], "kind": "move",
+                 **({"run": True} if how == "run" else {})})
 
 
 def build_spec(sc: dict, series: dict, fmt: dict, lang: str, spans: list, words: list, total: float, idx: int,
@@ -159,7 +310,13 @@ def build_spec(sc: dict, series: dict, fmt: dict, lang: str, spans: list, words:
     with_things = _with_things_moves(act, cast, lines, placed[0], world)
 
     # who walks in (from where the set allows), who arrives later, who steps or paces while talking, who leaves
-    trails = blocking.plan(cast, lines, total, world, seed, idx)
+    # how this scene opens (plan 20 part C): from the episode and the scene's number, so two scenes in a row never
+    # open alike and episodes do not repeat one pattern
+    show_key, _, ep_no = str(seed_key).rpartition(":")   # "series:episode": the next episode starts two steps on
+    ep_turn = (int(hashlib.md5((show_key or ep_no).encode("utf-8")).hexdigest(), 16) % 97
+               + (int(ep_no) * 2 if ep_no.isdigit() else 0))
+    staging = blocking.STAGINGS[(ep_turn + idx) % len(blocking.STAGINGS)] if len(cast) else None
+    trails = blocking.plan(cast, lines, total, world, seed, idx, staging)
     if trails:
         world = dict(world, paths=trails)
     journey = _journey(sc, lines, words, act, world, cast, total)   # setting off somewhere: down a road together
@@ -167,41 +324,79 @@ def build_spec(sc: dict, series: dict, fmt: dict, lang: str, spans: list, words:
         world = dict(world, road={"dest": journey["dest"]}, paths=[])
 
     actions, emotions = [], []
-    bounced: set = set()   # a happy hop once per character per scene, at most two in a scene: not a dance
+    bounced: set = set()   # a happy hop once per character per scene, at most one in a scene: not a dance
+    # a budget of the small automatic gestures (plan 20 part B): real people do not nod, point and shrug on every line
+    used: dict = {}
+    def spend(who, kind, most):
+        n = used.get((who, kind), 0)
+        if n >= most:
+            return False
+        used[(who, kind)] = n + 1
+        return True
+    import random as _r
+    rnd = _r.Random(seed * 31 + 7)
+    if staging == "busy":   # already there and busy with something as the scene opens (plan 20 part C)
+        firsts = {}
+        for l in lines:
+            if l["who"] and l["who"] not in firsts:
+                firsts[l["who"]] = l["s"]
+        for j, c in enumerate(cast):
+            if any(w["kind"] == "in" for w in c.get("walk") or []):
+                continue
+            busy = ["look_around", "think", "look_around", "clap"][(seed + j) % 4] if j else rnd.choice(["think", "look_around"])
+            end = min(firsts.get(c["id"], total), 3.6)
+            if end > 1.0:
+                actions.append({"who": c["id"], "type": busy, "t0": round(0.2 + 0.3 * j, 2), "t1": round(end - 0.2, 2)})
     for i, l in enumerate(lines):
         who, emo = l["who"], l["emotion"]
         if who and emo:
             emotions.append({"who": who, "t0": l["s"], "t1": l["e"] + 0.25, "emo": emo})
-        if who and GREET.search(l["text"]):
+        gest = _direction_gesture(l["text"]) if who else None
+        if gest:   # the script's own direction first: done while they speak
+            actions.append({"who": who, "type": gest, "t0": round(l["s"], 2),
+                            "t1": round(min(l["e"], l["s"] + (2.4 if gest in ("wag", "sniff", "laugh", "tremble", "dance") else 1.4)), 2),
+                            "direction": True})
+        elif who and GREET.search(l["text"]) and spend(who, "wave", 1):
             actions.append({"who": who, "type": "wave", "t0": l["s"], "t1": min(l["e"], l["s"] + 1.4)})
         elif (who and emo in ("happy", "excited") and EMPHASIS.search(l["text"]) and who not in bounced
-              and len(bounced) < 2):
+              and len(bounced) < 1 and rnd.random() < 0.6):
             bounced.add(who)
             actions.append({"who": who, "type": "bounce", "t0": l["s"], "t1": min(l["e"], l["s"] + 0.9)})
-        elif who and QUESTION.search(l["text"]) and (seed + i) % 2 == 0:
+        elif who and QUESTION.search(l["text"]) and rnd.random() < 0.5 and spend(who, "shrug", 1):
             actions.append({"who": who, "type": "shrug", "t0": l["e"] - 0.8, "t1": l["e"]})
-        elif who and emo in ("mysterious", "whisper"):
+        elif who and emo in ("mysterious", "whisper") and spend(who, "look", 1):
             actions.append({"who": who, "type": "look_around", "t0": l["s"], "t1": l["e"]})
-        elif who and (seed + i) % 4 == 1:
+        elif who and POINTING.search(l["text"]) and spend("_scene", "point", 2):   # pointing when the words point
             actions.append({"who": who, "type": "point", "t0": l["s"] + 0.3, "t1": min(l["e"], l["s"] + 1.6)})
-        for other in cast:   # listeners react
+        # listeners: mostly still and attentive (they look at the speaker and blink, runtime.js); now and then a nod;
+        # a real surprise shows on the nearest one only
+        me = next((c for c in cast if c["id"] == who), None)
+        near = min((c for c in cast if c["id"] != who), key=lambda c: abs(c["x"] - me["x"]), default=None) if me else None
+        for other in cast:
             if other["id"] == who:
                 continue
-            if emo in ("surprised", "scared"):
+            if emo in ("surprised", "scared") and other is near and EMPHASIS.search(l["text"]):
                 emotions.append({"who": other["id"], "t0": l["s"] + 0.3, "t1": l["e"] + 0.3, "emo": emo})
-            elif emo in ("happy", "excited") and (seed + i) % 2 == 0:
+            elif emo in ("happy", "excited") and rnd.random() < 0.3 and spend(other["id"], "nod", 2):
                 actions.append({"who": other["id"], "type": "nod", "t0": l["s"] + 0.4, "t1": l["s"] + 1.4})
             elif emo == "sad":
                 emotions.append({"who": other["id"], "t0": l["s"] + 0.5, "t1": l["e"], "emo": "sad"})
-        # (while the narrator speaks the cast just lives: breathing, small weight shifts, looking at each other;
-        # no posing. What the narration describes is shown by the camera and the story visuals.)
+    # while the narrator speaks, who it names does what it says (plan 20 part M2); the others live (breathing, small
+    # weight shifts, looking at each other)
+    _narrated_acting(lines, words, cast, total, actions, emotions)
+    if sc.get("scene_kind") == "montage":   # a montage scene: the narrator's lines are quick moving views of the place
+        for l in lines:
+            if not l["who"] and not l.get("narr_who"):
+                l["montage"] = True
     tail = lines[-1]["e"] if lines else 0
     last_emo = lines[-1]["emotion"] if lines else ""
     if last_emo in ("happy", "excited") and total - tail > 0.4:
-        # one short celebration by whoever spoke last (or the first of the cast), not everyone jumping to the end
+        # a small happy ending by whoever spoke last — a different one each time, and sometimes none (plan 20 part B:
+        # a jump at the end of every happy scene was the most repeated thing in an episode)
         star = lines[-1]["who"] or (cast[0]["id"] if cast else None)
-        if star:
-            actions.append({"who": star, "type": "jump", "t0": tail + 0.05, "t1": min(total, tail + 1.25)})
+        end = rnd.choice(["clap", "bounce", "wave", "jump", None, None])
+        if star and end:
+            actions.append({"who": star, "type": end, "t0": tail + 0.05, "t1": min(total, tail + (1.25 if end == "jump" else 1.0))})
         friend = next((c["id"] for c in cast if c["id"] != star), None)
         if friend:
             actions.append({"who": friend, "type": "wave", "t0": tail + 0.2, "t1": min(total, tail + 1.4)})
@@ -217,7 +412,18 @@ def build_spec(sc: dict, series: dict, fmt: dict, lang: str, spans: list, words:
     # shots
     shots: list[dict] = []
     est_end = min(max(1.8, lines[0]["e"] if lines else total), 3.2, total)
-    shots.append({"kind": "establish", "t0": 0.0, "t1": est_end})
+    join = sc.get("_join") or {}
+    # how this scene takes over from the one before (plan 20 part L): never a fade — from the sky the last scene
+    # looked up into, down from the height it rose to, or simply carrying on in the same place
+    if join.get("prev") == "time":
+        shots.append({"kind": "sky_down", "t0": 0.0, "t1": max(est_end, 2.6)})
+    elif join.get("prev") == "place":
+        shots.append({"kind": "establish", "t0": 0.0, "t1": max(est_end, 2.6), "move": "descend", "angle": "eye"})
+    elif join.get("prev") == "same":
+        shots.append({"kind": "wide", "t0": 0.0, "t1": est_end, "move": "drift", "angle": "eye"})
+    else:
+        shots.append({"kind": "establish", "t0": 0.0, "t1": est_end,
+                      **({"move": "arc", "angle": "low", "reveal": True} if staging == "reveal" else {})})
     kinds = ["close", "ots", "two", "close", "two", "ots"]
     for i, l in enumerate(lines):
         t0 = max(0.0, l["s"] - 0.12)
@@ -230,28 +436,58 @@ def build_spec(sc: dict, series: dict, fmt: dict, lang: str, spans: list, words:
             kind = {"close": "close", "two": "two", "over_shoulder": "ots", "wide": "wide", "high": "high"}[cam["shot"]]
             if kind in ("two", "ots") and not other:
                 kind = "close"
-            shots.append({"kind": kind, "t0": t0, "target": on, "other": other, "asked": True})
+            want = kind
+            here = SIZE.get(shots[-1]["kind"])
+            if here is not None and kind in SIZE and abs(SIZE[kind] - here) >= 2:   # one size step at a time
+                kind = ("ots" if other else "medium") if SIZE[kind] > here else "two" if other else "wide"
+            shots.append({"kind": kind, "t0": t0, "target": on, "other": other, "asked": True,
+                          **({"want": want} if kind != want else {})})
             continue
-        if l["who"] and len(cast) > 1:
+        if l["who"]:
+            # a shot holds 5-8 seconds (plan 20 part A): the next line keeps it unless it has run long enough
+            prev = shots[-1]
+            held = t0 - prev["t0"]
+            if prev["kind"] in SIZE and not prev.get("asked") and held < SHOT_MIN:
+                continue
             other = next((c["id"] for c in cast if c["id"] != l["who"]), None)
-            k = kinds[(seed + i) % len(kinds)]
-            shots.append({"kind": k, "t0": t0, "target": l["who"], "other": other})
-        elif l["who"]:
-            shots.append({"kind": "close" if i % 2 else "wide", "t0": t0, "target": l["who"]})
+            shots.append({"kind": _next_size(prev, l, lines, i, other, seed), "t0": t0, "target": l["who"],
+                          **({"other": other} if other else {})})
         else:
             # the narrator: the place itself, not people posing. A slow sweep across the set, the camera rising
             # over it, or (outdoors) a look at the place's main view; what the words name cuts in on top (_story)
             narr = sum(1 for s in shots if s["kind"] in NARRATION)
             view = _sets.FOCUS.get(str(world.get("preset") or "")) if str(world.get("preset") or "") not in _sets.INDOOR else None
             kinds_n = ["scenic", "landmark", "high"] if view else ["scenic", "high"]
+            if l.get("narr_who") and not l.get("montage"):   # the narrator names someone doing something: follow them doing it (part M2)
+                if not (shots[-1].get("narr_who") == l["narr_who"] and t0 - shots[-1]["t0"] < SHOT_MIN):
+                    shots.append({"kind": "medium", "t0": t0, "target": l["narr_who"], "narr": True,
+                                  "narr_who": l["narr_who"], "move": "follow", "angle": "eye"})
+                continue
+            if l.get("montage") and l["e"] - t0 >= 2 * 1.6:   # a summary: two to four short moving views
+                n = max(2, min(4, int((l["e"] - t0) // 1.6)))
+                moves = [("scenic", "drift"), ("high", "arc"), ("wide", "creep"), ("landmark" if view else "scenic", "rise")]
+                for m in range(n):
+                    k, mv = moves[(m + seed) % len(moves)]
+                    shots.append({"kind": k, "t0": t0 + m * (l["e"] - t0) / n, "narr": True, "montage": True,
+                                  "move": mv, "angle": "high" if k == "high" else "eye",
+                                  **({"at": view} if k == "landmark" else {})})
+                continue
+            if shots[-1].get("narr") and t0 - shots[-1]["t0"] < SHOT_MIN:
+                continue   # the narrator goes on: the same slow view goes on with it
             k = kinds_n[(narr + seed) % len(kinds_n)]
             shots.append({"kind": k, "t0": t0, "narr": True, **({"at": view} if k == "landmark" else {})})
-    if last_emo in ("happy", "excited") and total - tail > 1.0 and tail - shots[-1]["t0"] >= MIN_SHOT:
+    # how it hands over to the next scene: rising into the sky when time passes, craning up and away to another
+    # place, the camera at rest when the same place carries on, rising away at the end of the episode
+    out = {"time": "sky_up", "place": "crane_up", "end": "crane_up"}.get(join.get("next"))
+    if out and total - tail > 0.6 and tail - shots[-1]["t0"] >= MIN_SHOT:
+        shots.append({"kind": out, "t0": max(tail - 0.4, shots[-1]["t0"] + MIN_SHOT)})
+    elif not join and last_emo in ("happy", "excited") and total - tail > 1.0 and tail - shots[-1]["t0"] >= MIN_SHOT:
         shots.append({"kind": "pull", "t0": tail})
     for i, s in enumerate(shots):
         s["t1"] = shots[i + 1]["t0"] if i + 1 < len(shots) else total
         s["t0"], s["t1"] = round(s["t0"], 3), round(s["t1"], 3)
     shots = [s for s in shots if s["t1"] - s["t0"] > 0.05]
+    _camera_moves(shots, lines, seed)
 
     _keep_on_set(shots, cast)
     # what the narration talks about, on screen at the word (studio/anim3d/story.py, web/studio3d/story.js)
@@ -290,18 +526,30 @@ def build_spec(sc: dict, series: dict, fmt: dict, lang: str, spans: list, words:
     # someone arriving later, or walking off: a wide shot, so we see them come in or go
     comings = [{"kind": "wide", "t0": w["t0"] + 0.3, "t1": min(total, w["t1"] + 0.4)}
                for c in cast for w in c.get("walk", []) if (w["kind"] == "in" and w["t0"] > 1.0) or w["kind"] == "out"]
-    asked = [s for s in shots if s.get("asked")]
+    asked = [s for s in shots if s.get("asked") or s["kind"] == "insert"]   # (a thing being shown wins too)
     comings = [w for w in comings if not any(min(w["t1"], a["t1"]) - max(w["t0"], a["t0"]) > 0.4 for a in asked)]
     if comings:   # (a shot the script asked for wins over these)
         shots = _overlay(shots, comings, total)
 
     shots = _camera_rules(shots, lines, cast, words, total, emotions)   # group shots, reactions, no long still shots
+    for k, sh in enumerate(shots):   # an asked shot made a step smaller or bigger: as asked, when what is before it allows
+        want = sh.pop("want", None)
+        before = SIZE.get(shots[k - 1]["kind"]) if k else None
+        if want and (before is None or abs(SIZE[want] - before) <= 1):
+            sh["kind"] = want
     ridden = {p["id"] for p in story["props"] if p.get("ridden")}
     if ridden:   # getting into a vehicle and driving off: a wide shot, so we see them climb in and go
         t_in = min(r["t0"] for r in rides if r["prop"] in ridden)
         shots = _overlay(shots, [{"kind": "wide", "t0": round(max(0.0, t_in - 0.2), 2), "t1": total}], total)
     if journey:   # from the journey's start the camera travels with them
         shots = _journey_shots(shots, journey)
+    # "a few days later", "next morning": never a fade (plan 20 decision 5) — the camera rises into the sky as the
+    # light changes and comes back down to the place
+    for e in time_events:
+        if e["to"] == "later" and e["t"] + 1.0 < total:
+            mid = round(min(total, e["t"] + 1.4), 2)
+            shots = _overlay(shots, [{"kind": "sky_up", "t0": round(max(0.0, e["t"] - 0.2), 2), "t1": mid},
+                                     {"kind": "sky_down", "t0": mid, "t1": round(min(total, mid + 1.6), 2)}], total)
 
     # rain, snow or a storm over the whole scene
     have ={f["name"] for f in story.get("fx", [])}
@@ -332,6 +580,7 @@ def build_spec(sc: dict, series: dict, fmt: dict, lang: str, spans: list, words:
                  for c in cast],
         "lines": [{"who": l["who"], "s": l["s"], "e": l["e"]} for l in lines],
         "words": spoken, "actions": actions, "emotions": emotions, "shots": shots, "story": story,
+        "staging": staging,   # how the scene opens (plan 20 part C), for the checks
         "fov": 36 if aspect == "16:9" else 50,
         # the series' own look ("real" film finish, or "toon"), else the format's (real for every format)
         "render_style": "toon" if series.get("look") == "toon" else "cinematic" if series.get("look") == "real"
@@ -396,13 +645,10 @@ def _story(sc: dict, cast: list, lines: list, spans: list, words: list, total: f
             if not (rt1 - rt0 >= MIN_SHOT and (rt0 == host["t0"] or rt0 - host["t0"] >= MIN_SHOT)
                     and (rt1 == host["t1"] or host["t1"] - rt1 >= MIN_SHOT)):
                 continue
-            # framed from the speaker's side: the one named turns to whoever said it, so we see their face
-            extra.append({"kind": "close", "t0": rt0, "t1": rt1, "target": c["id"], "named": True,
-                          **({"other": l["who"]} if l["who"] else {})})
-            # for the moment the camera is on them, they look out towards it, as if called
-            looks_named.append({"t0": rt0, "t1": rt1, "at": [round(c.get("x", 0.0), 2), 1.4, 10.0], "who": [c["id"]]})
-            if l["who"]:   # someone says their name: they nod back (the narrator naming them needs no gesture)
-                actions.append({"who": c["id"], "type": "nod", "t0": rt0 + 0.2, "t1": min(rt1, rt0 + 1.2)})
+            # (plan 20 part A: no cut to them any more — a cut at every name made the picture jump; they react where
+            # they are, and the camera stays with the scene)
+            # (no automatic nod at their name any more — plan 20 part B: nods were the most repeated movement; they
+            # turn to whoever is talking, runtime.js)
             mentions += 1
             break
     _absent_named(absent or [], cast, lines, words, total, props, extra, looks)
@@ -435,7 +681,7 @@ def _story(sc: dict, cast: list, lines: list, spans: list, words: list, total: f
                 if p0["id"] == pid0 or p0["id"].startswith(pid0.rsplit("_", 1)[0] + "_"):
                     if c.get("events"):
                         p0.setdefault("events", []).extend(e for e in c["events"] if e not in p0.get("events", []))
-            extra.append({"kind": "insert", "t0": c["t0"] + 0.15, "t1": min(total, c["t0"] + 2.0), "target": pid0})
+            extra.append({"kind": "insert", "t0": c["t0"] + 0.15, "t1": min(total, c["t0"] + 2.6), "target": pid0})
             looks.append({"t0": c["t0"] + 0.1, "t1": min(c["t1"], c["t0"] + 2.6), "prop": pid0, "who": ids})
             continue
         if c["kind"] == "prop":
@@ -479,10 +725,16 @@ def _story(sc: dict, cast: list, lines: list, spans: list, words: list, total: f
             if how == "hand":   # held: a close-up of who holds it, with the thing in their hand (not from behind them)
                 extra.append({"kind": "medium", "t0": show_at, "t1": min(total, show_at + 2.0), "target": who, "asked": True})
             else:
-                extra.append({"kind": "insert", "t0": show_at, "t1": min(total, show_at + (2.2 if how == "fly" else 1.8)),
+                extra.append({"kind": "insert", "t0": show_at, "t1": min(total, show_at + (2.8 if how == "fly" else 2.5)),
                               "target": pid})
             looks.append({"t0": t0 + 0.1, "t1": min(t1, t0 + 2.6), "prop": pid, "who": ids})
-            for o in others:
+            # the one who names it points it out (once a scene, and not while holding it): the thing is used, not just
+            # shown (plan 20 part D)
+            if (who and how != "hand" and not any(x.get("named_thing") for x in actions)
+                    and sum(1 for x in actions if x.get("type") == "point") < 2):   # (the scene's two points at most)
+                actions.append({"who": who, "type": "point", "t0": round(t0 + 0.15, 2), "t1": round(min(total, t0 + 1.5), 2),
+                                "named_thing": pid})
+            for o in others[:1] if (int(t0 * 10) % 2 == 0) else []:   # a thing appears: the nearest one, sometimes, is surprised
                 emotions.append({"who": o, "t0": t0 + 0.2, "t1": min(t1, t0 + 1.8), "emo": "surprised"})
         else:
             if indoor and (c["name"] in storyfx.SKY_FX or c["name"] in ("rain", "snowfall")):
@@ -492,7 +744,12 @@ def _story(sc: dict, cast: list, lines: list, spans: list, words: list, total: f
                 f["color"] = c["color"]   # blue sparkles, golden fireworks
             if c["name"] == "sparkles":
                 f["who"] = who
+            if c.get("motion"):
+                f["motion"] = c["motion"]   # the sun or moon rises, sets, or is just there
             fx.append(f)
+            if c["name"] in ("sun", "moon"):
+                _sky_reaction(c, f, t0, total, who, ids, cx, extra, looks, emotions, actions)
+                continue
             if c["name"] in storyfx.SKY_FX:
                 extra.append({"kind": "sky", "t0": max(0.0, t0 - 0.1), "t1": min(total, t0 + 2.5)})
                 # up and towards the camera's side, so the faces show, lifted in wonder
@@ -503,6 +760,29 @@ def _story(sc: dict, cast: list, lines: list, spans: list, words: list, total: f
                     actions.append({"who": who, "type": "point", "t0": t0, "t1": min(total, t0 + 1.6)})
     _into_containers(props, series)
     return {"props": props, "fx": fx, "looks": script_looks + looks_named + looks}, _overlay(shots, extra, total)
+
+
+def _sky_reaction(c: dict, f: dict, t0: float, total: float, who, ids: list, cx: float, extra: list, looks: list,
+                  emotions: list, actions: list) -> None:
+    """The sun or moon as the words say (plan 20 part E): rising or setting, it is shown and some look towards the
+    horizon (not all, not straight up), feeling what fits — glad for a sunrise, calm for a sunset; simply there
+    ("धूप", a plain mention), it stays in the sky with no fuss."""
+    motion = f.get("motion") or "stay"
+    if motion == "stay":
+        return
+    extra.append({"kind": "sky", "t0": max(0.0, t0 - 0.1), "t1": min(total, t0 + 2.8)})
+    height = 6.0 if motion == "rise" else 3.0   # a rising sun is a little up; a setting one sits on the horizon
+    k = int(round(t0 * 10))
+    # the one who says it and every second other one look; the rest stay with the scene
+    watchers = [i for j, i in enumerate(ids) if i == who or (j + k) % 2 == 0] or ids[:1]
+    looks.append({"t0": t0, "t1": min(total, t0 + 3.2), "at": [round(cx + (2.0 if k % 2 else -2.0), 2), height, 14.0],
+                  "who": watchers})
+    feel = "happy" if motion == "rise" else "calm"
+    for o in watchers:
+        if o != who:
+            emotions.append({"who": o, "t0": t0 + 0.3, "t1": min(total, t0 + 2.6), "emo": feel})
+    if who and motion == "rise" and k % 3 != 0:   # now and then the speaker points it out
+        actions.append({"who": who, "type": "point", "t0": t0 + 0.2, "t1": min(total, t0 + 1.6)})
 
 
 def _absent_named(absent: list, cast: list, lines: list, words: list, total: float, props: list, extra: list,
@@ -656,9 +936,74 @@ def _script_looks(act: dict, cast: list, lines: list, total: float, setup_ids: d
                 act.setdefault("dropped", []).append(f"camera on {cam.get('thing')} (not in the scene)")
     return looks, extra
 
+# ---------------------------------------------------------------- a film-like camera (plan 20, part A)
+# how big people are in each kind of shot, wide to close: a cut moves at most one step, so nobody jumps big ↔ small
+SIZE = {"wide": 0, "two": 1, "medium": 2, "ots": 2, "close": 3}
+SHOT_MIN = 5.0   # a talking shot holds at least this long before the next line may change it (5-8 s a shot)
+_STRONG = ("surprised", "scared", "shocked", "angry", "sad", "excited")
+
+
+def _next_size(prev: dict, l: dict, lines: list, i: int, other, seed: int) -> str:
+    """The next talking shot: a strong line may come closer, two people trading quick lines are seen together, and
+    the size changes one step at a time from the shot before."""
+    import random as _r
+    rnd = _r.Random(seed * 7919 + i)
+    strong = l["emotion"] in _STRONG or bool(EMPHASIS.search(l["text"]))
+    quick = (i + 1 < len(lines) and lines[i + 1]["who"] and lines[i + 1]["who"] != l["who"]
+             and lines[i + 1]["s"] - l["e"] < 1.2 and l["e"] - l["s"] < 4.0)
+    if quick and other:
+        want = ["two", "ots"]
+    elif strong:
+        want = ["close", "ots"] if other else ["close", "medium"]
+    else:
+        want = (["ots", "two", "medium", "wide"] if other else ["medium", "wide", "close"])
+    here = SIZE.get(prev["kind"], 0 if prev["kind"] in ("establish", "pull") else 1)
+    near = [k for k in want if abs(SIZE[k] - here) <= 1 and (k not in ("two", "ots") or other)]
+    if not near:   # what the line wants is two steps away: one step towards it now
+        step = here + (1 if min(SIZE[k] for k in want) > here else -1)
+        near = [k for k, v in SIZE.items() if v == step and (k not in ("two", "ots") or other)] or ["medium"]
+    pool = near
+    pick = pool[0] if rnd.random() < 0.6 else rnd.choice(pool)
+    if pick == prev["kind"] and len(pool) > 1 and rnd.random() < 0.5:   # the same size again: now and then another
+        pick = next(k for k in pool if k != prev["kind"])
+    return pick
+
+
+# the camera's move and height in a shot, from what the moment feels like (a real operator's choices, varied)
+_MOVES = {
+    "calm": [("push", "eye"), ("drift", "eye"), ("hold", "eye"), ("drift", "high")],
+    "happy": [("arc", "eye"), ("drift", "eye"), ("push", "low"), ("follow", "eye")],
+    "excited": [("arc", "low"), ("push", "low"), ("follow", "eye")],
+    "tense": [("push", "low"), ("handheld", "eye"), ("creep", "low")],
+    "sad": [("pull", "high"), ("hold", "high"), ("drift", "eye")],
+    "wonder": [("rise", "low"), ("arc", "low"), ("push", "eye")],
+}
+_FEEL = {"surprised": "tense", "scared": "tense", "mysterious": "tense", "whisper": "tense", "angry": "tense",
+         "shocked": "tense", "happy": "happy", "excited": "excited", "sad": "sad", "calm": "calm"}
+
+
+def _camera_moves(shots: list, lines: list, seed: int) -> None:
+    """Each shot gets a move (push in, drift, arc, follow, handheld, rise, pull, a still hold) and a height (eye level,
+    low, high) from the feeling of what is said in it — never the same move twice in a row."""
+    import random as _r
+    last = None
+    for k, s in enumerate(shots):
+        if s.get("move"):
+            continue
+        said = [l for l in lines if l["s"] < s["t1"] and l["e"] > s["t0"]]
+        emo = next((l["emotion"] for l in said if l["emotion"]), "")
+        feel = _FEEL.get(emo, "wonder" if s.get("narr") else "calm")
+        rnd = _r.Random(seed * 104729 + k)
+        options = [m for m in _MOVES[feel] if m[0] != last] or _MOVES[feel]
+        move, angle = rnd.choice(options)
+        s["move"], s["angle"] = move, angle
+        last = move
+
+
 # ---------------------------------------------------------------- camera rules (plan 14, Stage 4)
 GROUP = re.compile(r"^(?:सब|सभी|सबको|सबने|सबका|सबकी|तीनों|दोनों|चारों|पाँचों|दोस्तों|साथियों|everyone|everybody|all|guys|friends)$", re.I)
-KEEP = ("insert", "sky", "bubble", "landmark", "scenic", "high", "establish", "pull")   # shots the rules never cut into
+KEEP = ("insert", "sky", "bubble", "landmark", "scenic", "high", "establish", "pull", "sky_up", "sky_down",
+        "crane_up")   # shots the rules never cut into
 
 
 def _camera_rules(shots: list, lines: list, cast: list, words: list, total: float, emotions: list) -> list:
@@ -676,8 +1021,8 @@ def _camera_rules(shots: list, lines: list, cast: list, words: list, total: floa
         return t1 - t0 >= 1.0 and not any(min(t1, p["t1"]) - max(t0, p["t0"]) > 0.15 for p in protected)
 
     extra, groups, reacts = [], 0, 0
-    for w in words:   # 1. the group, at its word
-        if groups >= 2:
+    for w in words:   # 1. the group, at its word — no longer cut in (plan 20 part A: it jumped wide and back; the
+        if True:      #    steadier shots already show the group, and a cut at every "सब" made the picture jump)
             break
         if GROUP.match(storyfx._key(w.get("w", ""))):
             t0 = float(w["s"])
@@ -685,9 +1030,9 @@ def _camera_rules(shots: list, lines: list, cast: list, words: list, total: floa
                 extra.append({"kind": "wide", "t0": t0, "t1": min(total, t0 + 2.2), "group": True})
                 groups += 1
     for l in lines:   # 2. a listener's reaction at the end of a surprising line
-        if reacts >= 3 or not l["who"] or l["e"] - l["s"] < 3.2:
+        if reacts >= 1 or not l["who"] or l["e"] - l["s"] < 3.2:   # one listener's reaction a scene at most
             continue
-        if not (EMPHASIS.search(l["text"]) or l["emotion"] in ("surprised", "excited", "scared", "shocked")):
+        if l["emotion"] not in ("surprised", "scared", "shocked"):   # only a real surprise or fright
             continue
         me = next((c for c in cast if c["id"] == l["who"]), None)
         others = [c for c in cast if c["id"] != l["who"] and blocking.visible_at(c, l["e"] - 0.6)]
@@ -706,10 +1051,11 @@ def _camera_rules(shots: list, lines: list, cast: list, words: list, total: floa
     return _no_long_shots(shots)
 
 
-def _no_long_shots(shots: list, longest: float = 6.5, piece: float = 4.5) -> list:
-    """A shot of people talking longer than `longest` seconds changes angle every `piece` seconds."""
-    turn = {"close": ["close", "two", "ots"], "ots": ["ots", "close", "two"], "two": ["two", "close", "ots"],
-            "wide": ["wide", "two", "close"]}
+def _no_long_shots(shots: list, longest: float = 11.0, piece: float = 7.0) -> list:
+    """A shot of people talking longer than `longest` seconds changes angle every `piece` seconds, one size at a time
+    (a close-up goes to over the shoulder, never straight to a wide shot)."""
+    turn = {"close": ["close", "ots", "two"], "ots": ["ots", "two", "ots"], "two": ["two", "ots", "two"],
+            "wide": ["wide", "two", "wide"], "medium": ["medium", "two", "medium"]}
     out = []
     for s in shots:
         span = s["t1"] - s["t0"]
@@ -853,6 +1199,7 @@ def _with_things_after(items: list, cast: list, props: list, actions: list, tota
     rides: list = []
     held: dict[str, str] = {p["who"]: p["id"] for p in props if p.get("how") == "hand" and p.get("who")}
     seats: dict[str, int] = {}
+    ready: dict[str, float] = {}   # when what they picked up is in their hand: what they do with it comes after
 
     def pose(who, kind, t0, t1):   # ("thing": an action with a thing the script asked for: never left out for a gesture)
         actions.append({"who": who, "type": kind, "t0": round(t0, 2), "t1": round(min(total, max(t0 + 0.4, t1)), 2),
@@ -864,6 +1211,8 @@ def _with_things_after(items: list, cast: list, props: list, actions: list, tota
             continue
         a, pid = th["act"], th.get("pid")
         t = _arrive(c, th["t"]) if th.get("walks") else th["t"]
+        if a in ("throw", "eat", "peel", "give", "put") and c["id"] in ready:   # (picked up first, then used)
+            t = max(t, ready[c["id"]] + 0.15)
         end = max(th.get("end", t + 1.5), t + 1.2)
         p = pos.get(pid)
         if a in ("pick", "hold") and pid:
@@ -871,6 +1220,7 @@ def _with_things_after(items: list, cast: list, props: list, actions: list, tota
                 pose(c["id"], "reach_up" if p and p.get("how") == "hang" else "reach_down", t, t + 0.9)
             states.setdefault(pid, []).append({"t": round(t + (0.6 if a == "pick" else 0), 2), "how": "hand", "who": c["id"]})
             held[c["id"]] = pid
+            ready[c["id"]] = t + (0.6 if a == "pick" else 0)
         elif a == "put":
             hid = held.pop(c["id"], None)
             if hid:
@@ -1005,8 +1355,9 @@ TIME_WORDS = [
 
 
 def _time_events(lines: list, words: list, total: float) -> list:
-    """The light changing as the narration says: night falls, evening, morning; "a few days later" fades out and in;
-    "suddenly" jolts the camera. Each at the line that says it."""
+    """The light changing as the narration says: night falls, evening, morning (through the colours of dawn);
+    "a few days later" goes up into the sky and back (no fade); "suddenly" jolts the camera. Each at the line that
+    says it."""
     out = []
     for l in lines:
         for kind, rx in TIME_WORDS:
@@ -1016,6 +1367,9 @@ def _time_events(lines: list, words: list, total: float) -> list:
                 t = next((float(w["s"]) for w in words if l["s"] - 0.05 <= float(w["s"]) <= l["e"] + 0.05
                           and storyfx._key(first) and storyfx._key(first) in storyfx._key(w.get("w", ""))), l["s"])
                 out.append({"t": round(t, 2), "to": kind})
+                if kind == "day":   # morning comes through dawn: pink and gold first, then the day (plan 20 part I)
+                    out[-1]["to"] = "dawn"
+                    out.append({"t": round(min(total, t + 2.6), 2), "to": "day"})
     return out
 
 # ---------------------------------------------------------------- journeys (roadmap Step 2)
@@ -1055,6 +1409,8 @@ def _journey(sc: dict, lines: list, words: list, act: dict, world: dict, cast: l
                            and storyfx._key(first) and storyfx._key(first) in storyfx._key(w.get("w", ""))), l["s"] + 0.3)
                 dest_text = l.get("text") or ""
                 break
+    if t0 is None and sc.get("scene_kind") == "travel" and lines:   # a travel scene: on the road from its first line
+        t0, dest_text = lines[0]["s"] + 0.3, str(sc.get("activity") or "")
     if t0 is None or total - t0 < 2.5:
         return None
     dest = next((k for k, rx in DESTINATIONS if re.search(rx, dest_text + " " + str(sc.get("setting") or ""), re.I)), "mountain")
@@ -1140,6 +1496,13 @@ def _overlay(shots: list, extra: list, total: float) -> list:
     """Cut the story's shots into the shot list at their times; what was there carries on after them."""
     for e in sorted(extra, key=lambda x: x["t0"]):
         t0, t1 = max(0.0, e["t0"]), min(total, e["t1"])
+        if not e.get("asked"):   # a shot the script asked for keeps at least its first 1.6 s: the automatic one gives way
+            for s in shots:
+                if s.get("asked") and t0 < s["t0"] + 1.6 and t1 > s["t0"]:
+                    if t0 < s["t0"]:
+                        t1 = min(t1, s["t0"])
+                    else:
+                        t0 = min(s["t1"], s["t0"] + 1.6)
         if t1 - t0 < 1.0:
             continue
         out = []
@@ -1157,7 +1520,8 @@ def _overlay(shots: list, extra: list, total: float) -> list:
     clean: list = []
     for s in shots:
         short = s["t1"] - s["t0"]
-        if clean and (short < 0.3 or (short < 0.6 and s["kind"] not in ("sky", "insert", "bubble", "landmark"))):
+        if clean and (short < 0.3 or (short < 1.5 and s["kind"] not in ("sky", "insert", "bubble", "landmark")
+                                      and not s.get("react"))):   # (a listener's reaction is short on purpose)
             clean[-1]["t1"] = s["t1"]
             continue
         clean.append(dict(s))

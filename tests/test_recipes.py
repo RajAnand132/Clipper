@@ -14,6 +14,7 @@ from unittest.mock import patch
 sys.path.insert(0, ".")
 data = Path(tempfile.mkdtemp(prefix="peakcut-recipes-"))
 os.environ["PEAKCUT_DATA"] = str(data)
+os.environ["PEAKCUT_ACCOUNTS"] = "0"   # the Studio pages as the one owner (tests/run.py turns sign-in on for the others)
 os.environ["PEAKCUT_AI_PROVIDER"] = "none"
 os.environ["PEAKCUT_AI_KEY"] = ""
 
@@ -206,8 +207,29 @@ check("the script writer gets the pitch's whole story, who does what and the out
 check("the angles rotate from episode to episode, always with a journey",
       storyteller.pitch_angles(["a", "b"], 1)[0] == "a" and storyteller.pitch_angles(["a", "b"], 2)[0] == "b"
       and all(storyteller.pitch_angles(["a"], n)[2] == "journey_to_a_new_place" for n in range(1, 6)))
-with patch.object(ai, "models", return_value=[]), patch.object(storyteller.usage, "studio_call", side_effect=RuntimeError("off")):
+with patch.object(ai, "models", return_value=[]), patch.object(ai, "ready", return_value=False), \
+        patch.object(storyteller.usage, "studio_call", side_effect=RuntimeError("off")):
     offline = storyteller.pitch_next_episodes(s["id"])
+with patch.object(ai, "models", return_value=["m"]), patch.object(ai, "ready", return_value=True), \
+        patch.object(storyteller.usage, "studio_call", side_effect=TimeoutError("The read operation timed out")):
+    slow = storyteller.pitch_next_episodes(s["id"])
+check("an AI that is set up but too slow gives no made-up ideas, and says why (press again)",
+      slow == [] and "took too long" in storyteller.last_pitch_error and "Press again" in storyteller.last_pitch_error)
+asked = []
+
+
+def too_slow(m, *a, **kw):
+    asked.append((m, kw.get("timeout")))
+    raise TimeoutError("The read operation timed out")
+
+
+with patch.object(ai, "models", return_value=["a", "b"]), patch.object(ai, "ready", return_value=True), \
+        patch.object(storyteller.usage, "studio_call", side_effect=too_slow):
+    long_ep = storyteller.generate_episode_script(s["id"], "a long journey", target_scenes=12, scene_duration=60)
+check("a long script gets 5 minutes; a model that ran out of time is not asked again; the message suggests fewer scenes",
+      asked == [("a", 300), ("b", 300)] and "took too long" in long_ep.get("error", "") and "fewer scenes" in long_ep["error"])
+check("the ideas get 90 seconds (three whole story plans are a long answer)",
+      'Studio: episode ideas", ctx.get("title", ""), timeout=90' in Path("studio/storyteller.py").read_text(encoding="utf-8"))
 check("the built-in pitches (no AI) also go to different places, the last one somewhere new",
       len(offline) == 3 and all(x.get("places") for x in offline)
       and not set(offline[2]["places"]) & set(recipes.place_pool(recipes.of_series(memory.get_series(s["id"])))))
@@ -366,19 +388,178 @@ check("an edited pitch is saved in the file", ed["title"] == "My own title" and 
       and again["hook"] == "A new hook" and again["edited"])
 check("a set can be deleted", client.delete(f"/api/series/{sid2}/pitch-sets/{r2['new']}?ep=1").json()["ok"]
       and [x["n"] for x in client.get(f"/api/series/{sid2}/pitch-sets?ep=1").json()["sets"]] == [1])
+# characters brought in while making an episode from a set: deleting the set before it is finished takes them away
+with patch.object(storyteller, "pitch_next_episodes", side_effect=three):
+    r3 = client.post(f"/api/series/{sid2}/pitch-sets", json={"ep": 1}).json()
+for name, af in (("Newbie", {"ep": 7, "set": r3["new"]}),           # episode 7 never finished: goes
+                 ("Keeper", {"ep": 8, "set": r3["new"]}),           # episode 8 finished: stays
+                 ("Other", {"ep": 7, "set": "another-set"}),        # from another set: stays
+                 ("Speaker", {"ep": 7, "set": r3["new"]})):         # speaks in a finished episode: stays
+    memory.add_character(sid2, {"name": name, "added_for": af})
+memory.add_episode(sid2, {"episode_num": 8, "status": "completed", "script": [{"lines": [{"speaker": "Speaker", "text": "hi"}]}]})
+(memory.SERIES_DIR / sid2 / "characters").mkdir(parents=True, exist_ok=True)
+(memory.SERIES_DIR / sid2 / "characters" / "newbie.jpg").write_bytes(b"x")
+gone = client.delete(f"/api/series/{sid2}/pitch-sets/{r3['new']}?ep=1").json()
+left = {c["name"] for c in memory.get_series(sid2)["characters"]}
+check("deleting a set takes away the new characters it brought in for an unfinished episode, with their portrait; "
+      "anyone in a finished episode, or from another set, stays",
+      gone["removed_characters"] == ["Newbie"] and "Newbie" not in left and {"Keeper", "Other", "Speaker"} <= left
+      and not (memory.SERIES_DIR / sid2 / "characters" / "newbie.jpg").exists())
+memory.delete_episode(sid2, 8)
+for name in ("Keeper", "Other", "Speaker"):
+    memory.remove_character(sid2, memory._slugify(name))
+src_s = Path("studio/series.py").read_text(encoding="utf-8")
+check("the characters added while making are marked with the episode and the set they came from",
+      src_s.count("added_for=origin") == 2 and '"added_for": origin' in src_s)
 with patch.object(storyteller, "generate_episode_script", return_value={"title": "T", "scenes": []}):
     client.post(f"/api/series/{sid2}/script", json={"pitch": again, "ep": 1, "target_scenes": 3,
                                                     "pitch_ref": {"set_id": r1["new"], "idx": 1}})
 check("the pitch a script is written from is remembered", pitch_store.get(sid2, 1)["chosen"]["title"] == "My own title")
 dr = client.get(f"/api/series/{sid2}/draft").json()["draft"]
 check("the script the AI wrote is saved at once (a reload or restart does not lose it)",
-      dr and dr["script"]["title"] == "T" and dr["ep"] == 1 and (memory.SERIES_DIR / sid2 / "draft.json").is_file())
+      dr and dr["script"]["title"] == "T" and dr["ep"] == 1 and (memory.SERIES_DIR / sid2 / "drafts.json").is_file())
 client.put(f"/api/series/{sid2}/draft", json={"script": {"title": "T, edited", "scenes": [{"lines": []}]}, "ep": 1})
 check("edits to the script under review are saved", client.get(f"/api/series/{sid2}/draft").json()["draft"]["script"]["title"] == "T, edited")
+# every AI answer of Script Review is kept in draft.json by the server the moment it arrives (it cost an AI call)
+from studio import concepts as concepts_  # noqa: E402
+one = {"lines": [{"speaker": "Raju", "text": "Look at the kite!"}]}
+client.put(f"/api/series/{sid2}/draft", json={"script": {"title": "T, edited", "scenes": [one]}, "ep": 1})
+acted = dict(one, setup={"things": [{"thing": "kite"}]}, lines=[{"speaker": "Raju", "text": "Look at the kite!", "do": [{"who": "Raju", "act": "point"}]}],
+             mentions=[{"what": "kite", "kind": "thing"}])
+with patch.object(storyteller, "write_acting", return_value=acted):
+    client.post(f"/api/series/{sid2}/script/acting", json={"scene": one, "idx": 0})
+kept = client.get(f"/api/series/{sid2}/draft").json()["draft"]["script"]["scenes"][0]
+check("a scene's acting is in draft.json as soon as the AI writes it (before the page saves anything)",
+      kept["setup"]["things"][0]["thing"] == "kite" and kept["lines"][0]["do"][0]["act"] == "point" and kept["_acting"] == "done"
+      and kept["mentions"][0]["what"] == "kite")
+other = {"lines": [{"speaker": "Raju", "text": "Something else now"}]}
+with patch.object(storyteller, "write_acting", return_value=dict(other, setup={"things": [{"thing": "ball"}]})):
+    client.post(f"/api/series/{sid2}/script/acting", json={"scene": other, "idx": 0})
+check("acting written for lines that were rewritten meanwhile is not put onto the new lines",
+      client.get(f"/api/series/{sid2}/draft").json()["draft"]["script"]["scenes"][0]["setup"]["things"][0]["thing"] == "kite")
+with patch.object(storyteller, "generate_single_scene", return_value={"dialogue": "Raju: Hello", "visual_prompt": "v", "setting": "park"}):
+    client.post(f"/api/series/{sid2}/generate-scene", json={"title": "T", "scenes": [one], "target_scene_num": 2,
+                                                           "draft_how": "add", "draft_idx": 1})
+with patch.object(storyteller, "generate_single_scene", return_value={"dialogue": "Raju: Again", "visual_prompt": "v2", "setting": "lake"}):
+    client.post(f"/api/series/{sid2}/generate-scene", json={"title": "T", "scenes": [one], "target_scene_num": 1,
+                                                           "draft_how": "scene", "draft_idx": 0})
+with patch.object(concepts_, "suggest_scene_prompts", return_value={"prompts": [{"label": "Night", "visual_prompt": "p"}]}):
+    client.post(f"/api/series/{sid2}/scenes/suggest-prompt", json={"scene": one, "idx": 1})
+sc_ = client.get(f"/api/series/{sid2}/draft").json()["draft"]["script"]["scenes"]
+check("a scene the AI adds or writes again, and the prompt ideas it suggests, are in draft.json at once",
+      len(sc_) == 2 and sc_[1]["setting"] == "park" and sc_[1]["scene_num"] == 2 and sc_[0]["setting"] == "lake"
+      and sc_[1]["_prompt_ideas"][0]["label"] == "Night")
+client.put(f"/api/series/{sid2}/draft", json={"script": {"title": "T, edited", "scenes": [{"lines": []}]}, "ep": 1})
 with patch.object(series_engine, "start_episode_production", return_value={"ok": True}):
     client.post(f"/api/series/{sid2}/episodes/1/approve", json={"script": {"title": "T, edited", "scenes": []}})
 check("approving the episode clears the saved draft (the episode keeps its own copy)",
       client.get(f"/api/series/{sid2}/draft").json()["draft"] is None)
+# every script written is kept beside the others; the pitches show which have scripts; one is approved, the rest stay
+from studio import drafts as drafts_  # noqa: E402
+with patch.object(storyteller, "generate_episode_script", side_effect=lambda *a, **k: {"title": f"Take {len(drafts_.listing(sid2)) + 1}", "scenes": [{"lines": []}]}):
+    w1 = client.post(f"/api/series/{sid2}/script", json={"pitch": again, "ep": 1, "pitch_ref": {"set_id": r1["new"], "idx": 1}}).json()
+    w2 = client.post(f"/api/series/{sid2}/script", json={"pitch": again, "ep": 1, "pitch_ref": {"set_id": r1["new"], "idx": 1}}).json()
+    w3 = client.post(f"/api/series/{sid2}/script", json={"pitch": "my own idea", "ep": 1}).json()
+lst = client.get(f"/api/series/{sid2}/draft").json()
+check("writing another script never overwrites one: all three are kept, the newest is open",
+      [x["title"] for x in lst["drafts"]] == ["Take 1", "Take 2", "Take 3"] and lst["draft"]["script"]["title"] == "Take 3"
+      and w1["_draft_id"] != w2["_draft_id"] and lst["drafts"][0]["source"]["set_id"] == r1["new"]
+      and lst["drafts"][0]["source"]["idx"] == 1 and "set_id" not in lst["drafts"][2]["source"]
+      and lst["drafts"][0]["source"]["set_n"] == 1)   # (the set's number comes with it: never "Set ?")
+check("each script of one suggestion is its own take (Take 1, Take 2); an own idea counts its own takes",
+      lst["drafts"][1]["source"]["take"] == lst["drafts"][0]["source"]["take"] + 1 and lst["drafts"][2]["source"]["take"] >= 1)
+with patch.object(storyteller, "generate_episode_script", side_effect=lambda *a, **k: {"title": "Take 4", "scenes": [{"lines": []}]}):
+    w4 = client.post(f"/api/series/{sid2}/script", json={"pitch": again, "ep": 1, "rewrite_of": w2["_draft_id"],
+                                                        "pitch_ref": {"set_id": r1["new"], "idx": 1}}).json()
+src4 = next(x for x in drafts_.listing(sid2) if x["id"] == w4["_draft_id"])["source"]
+check("Re-write Script makes the next take of the same suggestion, and says which take it rewrote",
+      src4["take"] == lst["drafts"][1]["source"]["take"] + 1 and src4["rewrite_of_take"] == lst["drafts"][1]["source"]["take"]
+      and src4["set_id"] == r1["new"] and src4["idx"] == 1 and not src4.get("own"))
+drafts_.remove(sid2, w4["_draft_id"])
+check("a take number is never given twice, even after its script is gone",
+      drafts_._read(sid2)["takes"][f"{r1['new']}:1"] == src4["take"])
+ps = client.get(f"/api/series/{sid2}/pitch-sets?ep=1").json()["sets"][0]["pitches"]
+check("a suggestion shows how many scripts were written from it (its own colour on the page)",
+      ps[1].get("scripts") == 2 and not ps[0].get("scripts"))
+op = client.post(f"/api/series/{sid2}/draft/open", json={"id": w1["_draft_id"]}).json()
+client.put(f"/api/series/{sid2}/draft", json={"script": dict(op["draft"]["script"], title="Take 1, edited"), "id": w1["_draft_id"], "ep": 1})
+with patch.object(storyteller, "write_acting", return_value={"lines": [], "setup": {"things": [{"thing": "kite"}]}}):
+    client.post(f"/api/series/{sid2}/script/acting", json={"scene": {"lines": []}, "idx": 0, "draft_id": w2["_draft_id"]})
+check("another script opens with its own edits; an AI answer goes into the script it was asked for, not the open one",
+      client.get(f"/api/series/{sid2}/draft").json()["draft"]["script"]["title"] == "Take 1, edited"
+      and drafts_.get(sid2, w2["_draft_id"])["script"]["scenes"][0]["setup"]["things"][0]["thing"] == "kite"
+      and "setup" not in drafts_.get(sid2, w1["_draft_id"])["script"]["scenes"][0])
+with patch.object(series_engine, "start_episode_production", return_value={"ok": True}):
+    client.post(f"/api/series/{sid2}/episodes/1/approve", json={"script": drafts_.get(sid2, w1["_draft_id"])["script"]})
+check("approving one script removes only that one; the others stay kept",
+      [x["script"]["title"] for x in drafts_._read(sid2)["items"]][-2:] == ["Take 2", "Take 3"])
+pitch_store.choose(sid2, 1, again, r1["new"], 1)   # (episode 1 comes from Set 1 · Option 2)
+ep1d = memory.SERIES_DIR / sid2 / "episodes" / "ep_001"
+ep1d.mkdir(parents=True, exist_ok=True)
+(ep1d / "script.json").write_text("{}", encoding="utf-8")   # (episode 1 is being made from Set 1 · Option 2)
+check("once an episode is made from a suggestion, its other takes are no longer shown (kept in the file); other ideas stay",
+      [x["title"] for x in drafts_.listing(sid2)] == ["Take 3"]
+      and "Take 2" in [x["script"]["title"] for x in drafts_._read(sid2)["items"]])
+(ep1d / "script.json").unlink()
+d3 = client.delete(f"/api/series/{sid2}/draft?id={w3['_draft_id']}").json()
+check("a kept script can be deleted by hand", d3["ok"] and [x["title"] for x in d3["drafts"]] == ["Take 2"])
+client.delete(f"/api/series/{sid2}/draft?id={w2['_draft_id']}")
+(memory.SERIES_DIR / sid2 / "draft.json").write_text(json.dumps({"ep": 3, "script": {"title": "Old single draft", "scenes": []}}), encoding="utf-8")
+check("the single draft of the first version becomes the first kept script (draft.json kept as draft.json.old)",
+      [x["title"] for x in drafts_.listing(sid2)] == ["Old single draft"] and (memory.SERIES_DIR / sid2 / "draft.json.old").is_file()
+      and not (memory.SERIES_DIR / sid2 / "draft.json").is_file())
+drafts_.remove(sid2)
+# the acting of a kept script is written on the server: counts per script, 3 tries, retry, and the page never undoes it
+import time as _t  # noqa: E402
+from studio import acting_jobs  # noqa: E402
+acting_jobs.PAUSE = 0.05
+two = {"title": "Two scenes", "cast": ["Raju"], "scenes": [
+    {"visual_prompt": "v", "lines": [{"speaker": "Raju", "text": "One"}]},
+    {"visual_prompt": "", "lines": [{"speaker": "Raju", "text": "Two"}]}]}
+kept = drafts_.new(sid2, two, 1)
+calls_a = {"n": 0}
+
+
+def acting_answer(sid_, sc):
+    calls_a["n"] += 1
+    if sc["lines"][0]["text"] == "Two":
+        return {"error": "it took too long"}
+    return dict(sc, setup={"things": [{"thing": "ball"}]})
+
+
+def wait_jobs(did):
+    for _ in range(200):
+        if not acting_jobs.busy(sid2, did):
+            return
+        _t.sleep(0.05)
+
+
+with patch.object(storyteller, "write_acting", side_effect=acting_answer):
+    acting_jobs.add(sid2, kept["id"])
+    wait_jobs(kept["id"])
+h = next(x for x in drafts_.listing(sid2) if x["id"] == kept["id"])["health"]
+check("the acting is written on the server: one scene done, one failed after its 3 tries, with the reason, counted on its card",
+      h["acting_ok"] == 1 and h["acting_failed"] == 1 and calls_a["n"] == 1 + 3 and "too long" in h["failed_why"]["2"]
+      and h["prompts_ok"] == 1 and not h["ready"] and h["todo"]["acting_failed"] == [2] and h["todo"]["no_prompt"] == [2])
+page_copy = drafts_.get(sid2, kept["id"])["script"]
+page_copy = json.loads(json.dumps(page_copy))
+for sc in page_copy["scenes"]:
+    for k in ("setup", "_acting", "_act_error"):
+        sc.pop(k, None)
+page_copy["scenes"][1]["visual_prompt"] = "a night bazaar"
+drafts_.save(sid2, page_copy, did=kept["id"])
+sv = drafts_.get(sid2, kept["id"])["script"]["scenes"]
+check("the page's older copy, saved over it, keeps the acting the server wrote (and the page's own edits)",
+      sv[0]["setup"]["things"][0]["thing"] == "ball" and sv[1]["_acting"] == "failed" and sv[1]["visual_prompt"] == "a night bazaar")
+with patch.object(storyteller, "write_acting", side_effect=lambda sid_, sc: dict(sc, setup={"things": [{"thing": "kite"}]})):
+    client.post(f"/api/series/{sid2}/draft/acting", json={"id": kept["id"]})
+    wait_jobs(kept["id"])
+st_ = client.get(f"/api/series/{sid2}/draft/state?id={kept['id']}").json()
+h2 = next(x for x in st_["drafts"] if x["id"] == kept["id"])["health"]
+check("retrying from the card writes the failed scene again; with everything there the script is ready to make",
+      h2["acting_ok"] == 2 and h2["acting_failed"] == 0 and h2["ready"] and st_["scenes"][1]["_acting"] == "done")
+drafts_.remove(sid2, kept["id"])
+pitch_store.choose(sid2, 1, again, r1["new"], 1)   # (as it was before these checks)
 check("written but not approved yet: the pitch is not marked in production",
       "making_ep" not in pitch_store.get(sid2, 1)["sets"][0]["pitches"][1])
 epdir = memory.SERIES_DIR / sid2 / "episodes" / "ep_001"
@@ -408,4 +589,18 @@ page = Path("web/index.html").read_text(encoding="utf-8")
 kits_part = page[page.index("const SER_KITS = ["):page.index("].map", page.index("const SER_KITS = ["))]
 check("the series page's place picker offers all the studio's places",
       set(re.findall(r'\["([a-z_0-9]+)", "', kits_part)) == set(_sets.KITS))
+# the next episode number: an episode being made by hand, or stopped part-way, keeps its number
+from studio import episode_queue  # noqa: E402
+before_n = episode_queue.next_episode_number(sid2)
+ep9 = memory.SERIES_DIR / sid2 / "episodes" / "ep_009"
+ep9.mkdir(parents=True, exist_ok=True)
+(ep9 / "script.json").write_text("{}", encoding="utf-8")
+check("an episode started (being made, or stopped part-way) keeps its number: the next approval gets a new one",
+      episode_queue.next_episode_number(sid2) == max(before_n, 10))
+nfo = client.get(f"/api/series/{sid2}/draft").json()
+check("the kept-scripts list knows the next episode number (a script written for an earlier one is marked)",
+      nfo["next_ep"] == max(before_n, 10) and nfo["continuity"] in ("arc", "standalone")
+      and "function serDraftOutdated" in page and "for Ep ${x.ep}" in page)
+import shutil  # noqa: E402
+shutil.rmtree(ep9)
 print("ALL PASS")

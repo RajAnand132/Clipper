@@ -1270,6 +1270,38 @@
     .rcp-chip.best:not(.on) { border-color: var(--brand-line) }
     .rcp-chip[disabled] { opacity: .4; cursor: not-allowed; background: var(--muted) }
     /* a set of pitches an episode was made from */
+    .rcp-chip.scripted { background: var(--brand-soft); border-color: var(--brand-deep); color: var(--brand-deep) }
+    .th-del { position: absolute; top: 8px; right: 8px; width: 30px; height: 30px; background: var(--bg); border: 1px solid var(--line); color: var(--bad); border-radius: 8px }
+    .th-del:hover { background: var(--bad-soft); border-color: var(--bad) }
+    .ser-kept-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px }
+    @media (max-width: 1000px) { .ser-kept-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
+    @media (max-width: 640px) { .ser-kept-grid { grid-template-columns: 1fr } }
+    .ser-kept { position: relative; border: 1px solid var(--line); background: var(--bg); border-radius: 10px; cursor: pointer; min-width: 0; display: flex; flex-direction: column }
+    .ser-kept:hover { border-color: var(--brand-line); background: var(--brand-soft) }
+    .ser-kept.on { border: 2px solid var(--brand); background: var(--brand-soft); cursor: default; margin: -1px }
+    .ser-kept-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 5px 6px 5px 10px; border-bottom: 1px solid var(--line) }
+    .ser-kept-del { width: 22px; height: 22px; color: var(--faint); flex-shrink: 0 }
+    .ser-kept-main { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); flex: 1 }
+    .ser-kept-info { padding: 9px 10px; min-width: 0 }
+    .ser-kept-top { font-size: 11.5px; color: var(--dim); font-weight: 600 }
+    .ser-kept.on .ser-kept-top { color: var(--brand-deep) }
+    .ser-kept-title { font-size: 13px; font-weight: 600; color: var(--text); margin: 0 0 3px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical }
+    .ser-kept-foot { font-size: 11px; color: var(--faint) }
+    .ser-kept-old { font-size: 11px; color: var(--brand-deep); margin-top: 4px }
+    .ser-kept-counts { border-left: 1px solid var(--line); padding: 8px 12px 8px 10px; display: flex; flex-direction: column; gap: 3px }
+    .ser-kept-count { display: flex; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--dim) }
+    .ser-kept-count b { font-weight: 600; color: var(--text); white-space: nowrap }
+    .ser-kept-count.ok b { color: var(--good) }
+    .ser-kept-count.bad b { color: var(--bad) }
+    .ser-kept-count.wr b { color: var(--brand-deep) }
+    .ser-kept-bottom { border-top: 1px solid var(--line); padding: 7px 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 22px }
+    .ser-kept-tag { font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 999px; border: 1px solid currentColor }
+    .ser-kept-tag.ok { color: var(--good); background: var(--good-soft) }
+    .ser-kept-tag.bad { color: var(--bad); background: var(--bad-soft) }
+    .ser-kept-tag.wr { color: var(--brand-deep); background: var(--brand-soft) }
+    @media (max-width: 1250px) { .ser-kept-main { grid-template-columns: 1fr } .ser-kept-counts { border-left: 0; border-top: 1px solid var(--line); padding-top: 8px } }
+    .rcp-chip.scripted:hover { background: var(--brand-line); border-color: var(--brand-deep) }
+    .rcp-chip.scripted.on { background: var(--brand-deep); border-color: var(--brand-deep); color: #fff }
     .rcp-chip.made { background: var(--good-soft); border-color: var(--good); color: var(--good) }
     .rcp-chip.made:hover { background: var(--good-soft); border-color: var(--good) }
     .rcp-chip.made.on { background: var(--good); border-color: var(--good); color: #fff }
@@ -1726,6 +1758,36 @@
 
     .pp-bar.sm {
       height: 6px
+    }
+
+    /* while an episode is being made: a soft band of colour keeps passing along every bar (even at 0%), so it is
+       always clear that work is going on. Its timing comes from the clock (--sweep-delay), so the many repaints of the
+       panel never restart it. */
+    .pp-bar.live {
+      position: relative
+    }
+
+    .pp-bar.live::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      width: 35%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, transparent, var(--brand-line) 35%, var(--brand) 50%, var(--brand-line) 65%, transparent);
+      opacity: .7;
+      animation: pp-sweep 1.8s linear infinite;
+      animation-delay: var(--sweep-delay, 0s)
+    }
+
+    @keyframes pp-sweep {
+      from { transform: translateX(-100%) }
+      to { transform: translateX(290%) }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .pp-bar.live::after { animation: none; opacity: 0 }
     }
 
     .pp-now {
@@ -3979,6 +4041,54 @@
     .set-load {
       padding: 40px 0;
       color: var(--faint)
+    }
+
+    /* a small turning circle inside a button or a line ("Starting…", "Checking your key…") */
+    .spin {
+      display: inline-block;
+      width: 14px;
+      height: 14px;
+      flex-shrink: 0;
+      margin-right: 6px;
+      vertical-align: -2px;
+      border-radius: 50%;
+      border: 2px solid currentColor;
+      border-right-color: transparent;
+      animation: spin .75s linear infinite
+    }
+
+    /* the loader: whatever is being loaded shows a turning circle beside its words (never the words alone) */
+    .ldr {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 36px 16px;
+      color: var(--dim);
+      font-size: 13px
+    }
+
+    .ldr.sm {
+      padding: 10px 0;
+      justify-content: flex-start;
+      font-size: 12px
+    }
+
+    .ldr::before {
+      content: "";
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+      border-radius: 50%;
+      border: 2px solid var(--brand-line);
+      border-top-color: var(--brand);
+      animation: spin .75s linear infinite;
+      animation-delay: var(--spin-delay, 0s)
+    }
+
+    .ldr.sm::before {
+      width: 14px;
+      height: 14px
     }
 
     .fields.narrow {
@@ -18708,7 +18818,7 @@
     async function openBell() {
       const p = $("#bellpop");
       if (!p.hidden) return closePops();
-      p.innerHTML = `<div class="pop-head"><h3>Notifications</h3></div><div class="pop-empty">Loading…</div>`;
+      p.innerHTML = `<div class="pop-head"><h3>Notifications</h3></div><div class="pop-empty ldr sm" style="justify-content:center">Loading…</div>`;
       openPop(p, $("[data-act=bell]"));
       try {
         const d = await api("/api/notifications");
@@ -18849,12 +18959,13 @@
           redo && `clips being made again in ${redo} video${redo > 1 ? "s" : ""}`].filter(Boolean).join(", ");
           const serCount = (S.seriesOrganizer?.folders || S.seriesList || []).length;
           const totalAllVideos = S.jobs.length + serCount;
-          return w ? `<span class="working" title="${tip}"><i></i>${w} working</span>` : totalAllVideos ? `<span class="count">${totalAllVideos}</span>` : "";
+          return w ? `<span class="working" title="${tip}"><i style="animation-delay:-${((Date.now() % 800) / 1000).toFixed(2)}s"></i>${w} working</span>` : totalAllVideos ? `<span class="count">${totalAllVideos}</span>` : "";
         })()) +
         nav("series", navIc("sparkle", "series"), "Series Studio", (() => {
           if (S.serProdStatus && S.serProdStatus.status === "rendering") {
             const st = S.serProdStatus;
-            return `<span class="working" title="${esc(`Episode ${st.ep_num || ""}: ${st.message || "being made"}`)}"><i></i>${Math.round(st.percent ?? st.progress ?? 0)}%</span>`;
+            // (the sidebar is drawn again every few seconds: the spinner follows the clock, so it keeps turning)
+            return `<span class="working" title="${esc(`Episode ${st.ep_num || ""}: ${st.message || "being made"}`)}"><i style="animation-delay:-${((Date.now() % 800) / 1000).toFixed(2)}s"></i>${Math.round(st.percent ?? st.progress ?? 0)}%</span>`;
           }
           return "";
         })()) +
@@ -19622,7 +19733,7 @@
       else if (v === "library") { view.innerHTML = `<div id="libOrganizer"></div><div id="add"></div><div id="jobs"></div>`; drawLibraryOrganizer(); }
       else if (v === "settings") view.innerHTML = `<div id="sform"></div>`;
       else if (v === "usage") { view.innerHTML = `<div id="aikey"></div><div id="usage"></div>`; drawAiKey(); loadUsage(); }
-      else if (v === "styles") view.innerHTML = `<div class="sty-page" id="setbody"><div class="set-load">Loading…</div></div>`;
+      else if (v === "styles") view.innerHTML = `<div class="sty-page" id="setbody"><div class="set-load ldr">Loading…</div></div>`;
       else if (v === "discover" && S.dzv === "mine") view.innerHTML = myStreamers();
       else if (v === "discover") { view.innerHTML = discoverPage(); discoverWire(); loadDiscover(); }
       else if (v === "campaigns") { view.innerHTML = campaignsPage(); campaignsWire(); loadCampaigns(); loadMyCamps().then(drawCampView); }
@@ -19851,19 +19962,100 @@
   </div>`;
     }
     // show that a button's action is running: spinner + text, full colour. Returns a function that puts it back.
-    function busy(b, text) {
-      if (!b) return () => { };
-      const was = b.innerHTML, wasDisabled = b.disabled;
+    // A script being written (S.writingScript = {key, t0, scenes}): it can take minutes, and the page redraws
+    // meanwhile, so the busy look comes from this state, not from the clicked button. The button it was started
+    // from shows a spinner and a running clock; every other Write button waits until it is done.
+    // the visual-prompt ideas of a scene (kept with it in draft.json, so they are still there after a reload)
+    function serPromptIdeasHtml(list, idx) {
+      return (list || []).map((p, k) =>
+        `<button type="button" class="btn sm ghost" data-act="ser-scene-prompt-pick" data-idx="${idx}" data-pi="${k}" title="${esc(p.visual_prompt)}" style="font-size:11.5px;padding:4px 10px;border:1px solid var(--line);background:#fff">✨ <b>${esc(p.label)}</b>${p.kit ? ` · ${esc(p.kit)}` : ""}${p.time ? ` · ${esc(p.time)}` : ""}</button>`).join("");
+    }
+    function writeClock() {
+      const w = S.writingScript;
+      if (!w) return "";
+      const s = Math.max(0, Math.round((Date.now() - w.t0) / 1000));
+      return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+    }
+    function writeScriptBtn(key, normal, cls, style) {
+      const w = S.writingScript;
+      if (!w || w.sid !== S.activeSeriesId) return normal;
+      if (w.key !== key) {
+        return normal.replace("<button ", `<button disabled title="A script is being written: wait until it is ready" `);
+      }
+      return `<button type="button" class="${cls} is-busy" style="${style}" disabled aria-busy="true"
+        title="The AI is writing the whole ${w.scenes}-scene script in one go. Long scripts take 2 to 5 minutes; you can stay on this page.">
+        <span class="btn-spin"></span><span>Writing the ${w.scenes}-scene script… <b id="ser_write_clock">${writeClock()}</b></span></button>
+        <small class="sub" style="display:block;margin-top:6px;font-size:11.5px;text-align:center">Long scripts take 2–5 minutes · it opens by itself when ready</small>`;
+    }
+    async function writeScript(key, scenes, body) {
+      if (S.writingScript) return toast("A script is already being written: wait until it is ready.", "warn");
+      const sid = S.activeSeriesId;
+      S.writingScript = { key, t0: Date.now(), scenes, sid };
+      drawSeriesStudio();
+      const tick = setInterval(() => { const el = $("#ser_write_clock"); if (el) el.textContent = writeClock(); }, 1000);
+      try {
+        const script = await send(`/api/series/${encodeURIComponent(sid)}/script`, body);
+        if (S.activeSeriesId === sid) {
+          S.pitchSets = null; S.pitchSetsLoading = null;   // its pitch now shows "script written"
+          serDraftListLoad();
+          S.draftScript = script;
+          S.draftSaved = JSON.stringify(script); S.draftSavedFor = sid;
+          S.serTab = "script";
+          S.serProdStatus = null;
+        } else {   // another series is open now: the script is kept as that series' draft, for when it is opened
+          toast("The script is ready: open its series to review it.", "ok");
+        }
+      } catch (err) { toast(err.message, "bad"); }
+      finally { clearInterval(tick); S.writingScript = null; }
+      return drawSeriesStudio();
+    }
+    // A button stays busy until its request has really finished, even when the page draws itself again meanwhile (it
+    // does every few seconds): the busy buttons are remembered by what they do (data-act and its data-*), and a button
+    // drawn again for one of them is shown busy at once. Before, a redraw brought back a normal-looking button while
+    // the AI was still writing, and the answer seemed to arrive "later".
+    const BUSY = new Map();   // key -> { text, t0 }
+    function busyKey(b) {
+      if (!b?.dataset?.act) return null;
+      const d = b.dataset;
+      return [d.act, d.idx, d.id, d.ep, d.sid, d.n, d.t, d.k].map(x => x ?? "").join("|");
+    }
+    function busyPaint(b, text, t0) {
+      if (!b.dataset.busyWas) { b.dataset.busyWas = b.innerHTML; b.dataset.busyWasDisabled = b.disabled ? "1" : ""; }
       b.disabled = true;
       b.classList.add("is-busy");
       b.setAttribute("aria-busy", "true");
-      b.innerHTML = `<span class="btn-spin"></span><span>${esc(text || b.textContent.trim())}</span>`;
+      const s = Math.round((Date.now() - t0) / 1000);
+      b.innerHTML = `<span class="btn-spin"></span><span>${esc(text)}${s >= 5 ? ` <b class="busy-clock">${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}</b>` : ""}</span>`;
+    }
+    function busyUnpaint(b) {
+      if (b.dataset.busyWas === undefined) return;
+      b.innerHTML = b.dataset.busyWas;
+      b.disabled = !!b.dataset.busyWasDisabled;
+      b.classList.remove("is-busy");
+      b.removeAttribute("aria-busy");
+      delete b.dataset.busyWas; delete b.dataset.busyWasDisabled;
+    }
+    // fresh: only buttons drawn again since (not yet shown busy). The watcher below uses that, so its own painting
+    // never sets it off again; the clock ticks once a second for all of them.
+    function busyRefresh(fresh) {
+      if (!BUSY.size) return;
+      BUSY.forEach((v, key) => {
+        $$(`[data-act="${CSS.escape(key.split("|")[0])}"]`).forEach(el => {
+          if (busyKey(el) === key && (!fresh || el.dataset.busyWas === undefined)) busyPaint(el, v.text, v.t0);
+        });
+      });
+    }
+    new MutationObserver(() => { if (BUSY.size) busyRefresh(true); }).observe(document.documentElement, { childList: true, subtree: true });
+    setInterval(() => busyRefresh(false), 1000);   // (the clock)
+    function busy(b, text) {
+      if (!b) return () => { };
+      const key = busyKey(b), label = text || b.textContent.trim(), t0 = Date.now();
+      if (key) BUSY.set(key, { text: label, t0 });
+      busyPaint(b, label, t0);
       return () => {
-        if (!b.isConnected) return;
-        b.disabled = wasDisabled;
-        b.classList.remove("is-busy");
-        b.removeAttribute("aria-busy");
-        b.innerHTML = was;
+        if (key) BUSY.delete(key);
+        if (b.isConnected) busyUnpaint(b);
+        if (key) $$(`[data-act="${CSS.escape(key.split("|")[0])}"]`).forEach(el => { if (busyKey(el) === key) busyUnpaint(el); });
       };
     }
     // searchPicker sized for a form field (full width, the menu as wide as the field)
@@ -21827,7 +22019,7 @@
       let d = $("#tpvdlg");
       if (!d) { d = document.createElement("dialog"); d.id = "tpvdlg"; d.className = "tpd tpv-dlg"; document.body.append(d); }
       d.innerHTML = `<div class="tpd-in"><div class="tpd-head"><h2>Preview video</h2><span class="grow"></span><button class="btn icon ghost sm" data-x aria-label="Close">${ic("x")}</button></div>
-    <div class="tpv-list"><div class="set-load">Loading your videos…</div></div></div>`;
+    <div class="tpv-list"><div class="set-load ldr">Loading your videos…</div></div></div>`;
       d.onclick = async e => {
         if (e.target.closest("[data-x]")) return d.close();
         const b = e.target.closest("[data-vid]"); if (!b || b.disabled) return;
@@ -22308,7 +22500,7 @@
       const tab = S.stab || setTabs()[0][0], me = S.status.user;
       box.innerHTML = `<div class="set-layout"><nav class="set-nav" aria-label="Settings sections">${setTabs().map(([k, l, i, h]) =>
         `<a href="${pathFor("settings", k)}" class="set-link ${k === tab ? "on" : ""}" data-act="settab" data-k="${k}">${ic(i)}<span><b>${l}</b><small>${h}</small></span></a>`).join("")}</nav>
-    <div class="set-body" id="setbody"><div class="set-load">Loading…</div></div></div>`;
+    <div class="set-body" id="setbody"><div class="set-load ldr">Loading…</div></div></div>`;
       const body = $("#setbody");
       try {
         if (tab === "app") {
@@ -22455,6 +22647,11 @@
       if (st.eta_sec == null) return "working it out…";
       return serTick((st.now || serNow()) + st.eta_sec, true);
     }
+    // the moving parts of the production panel follow the clock, not the moment the panel was last painted: it is
+    // painted again on every progress update, and each time the sweep and the spinner would start over (and look
+    // frozen)
+    const serSweep = () => `--sweep-delay:-${((Date.now() % 1800) / 1000).toFixed(2)}s`;
+    const serSpin = () => `animation-delay:-${((Date.now() % 750) / 1000).toFixed(2)}s`;
     function serProdBody(st, sid) {
       const live = st.status === "rendering", pct = Math.round(st.percent ?? st.progress ?? 0);
       const scenes = st.scenes || [], n = st.scene_count || scenes.length;
@@ -22464,7 +22661,7 @@
       const sceneRows = scenes.map(x => {
         const on = !["waiting", "done", "cached", "failed"].includes(x.stage);
         const t = x.took != null ? `${x.stage === "cached" ? "reused" : serDur(x.took)}` : (on && x.elapsed != null && live ? serTick(serNow() - x.elapsed) : "");
-        const sub = on && x.total ? `<div class="pp-bar sm"><i style="width:${Math.round((x.frac || 0) * 100)}%"></i></div>` : "";
+        const sub = on && x.total ? `<div class="pp-bar sm ${live ? "live" : ""}" style="${serSweep()}"><i style="width:${Math.round((x.frac || 0) * 100)}%"></i></div>` : "";
         const can = (x.stage === "done" || x.stage === "cached");
         return `<div class="pp-row ${esc(x.stage)} ${on ? "on" : ""}">
           <span class="pp-ic">${SER_STAGE_IC[x.stage] || "○"}</span>
@@ -22480,13 +22677,13 @@
           <span class="pp-ic">${SER_STAGE_IC[f.stage] || "○"}</span>
           <span class="pp-name">Final</span>
           <span class="pp-set">${esc(f.label)}</span>
-          <span class="pp-st">${f.stage === "running" ? `Working · ${Math.round((f.frac || 0) * 100)}%<div class="pp-bar sm"><i style="width:${Math.round((f.frac || 0) * 100)}%"></i></div>` : f.stage === "waiting" ? "Waiting" : f.stage === "skipped" ? "Not needed" : f.stage === "done" ? "Finished" : esc(f.stage)}</span>
+          <span class="pp-st">${f.stage === "running" ? `Working · ${Math.round((f.frac || 0) * 100)}%<div class="pp-bar sm ${live ? "live" : ""}" style="${serSweep()}"><i style="width:${Math.round((f.frac || 0) * 100)}%"></i></div>` : f.stage === "waiting" ? "Waiting" : f.stage === "skipped" ? "Not needed" : f.stage === "done" ? "Finished" : esc(f.stage)}</span>
           <span class="pp-t">${f.took != null ? serDur(f.took) : ""}</span><span></span>
         </div>`).join("");
       return `
         <div class="pp-head">
           <div>
-            <div class="pp-kicker">${live ? `<span class="btn-spin" style="border-color:var(--brand-line);border-top-color:var(--brand)"></span>` : ""}${esc(stateWord)}</div>
+            <div class="pp-kicker">${live ? `<span class="btn-spin" style="border-color:var(--brand-line);border-top-color:var(--brand);${serSpin()}"></span>` : ""}${esc(stateWord)}</div>
             <h3>Episode ${st.ep_num || ""}${st.title ? ` · ${esc(st.title)}` : ""}</h3>
             <span class="sub" style="font-size:12px">${n ? `Scene ${Math.min(n, doneN + (live ? 1 : 0)) || doneN} of ${n} · ${doneN} finished` : ""}</span>
           </div>
@@ -22496,14 +22693,14 @@
             <div class="pp-num"><b>${serEtaHtml(st)}</b><span>Time left</span></div>
           </div>
         </div>
-        <div class="pp-bar"><i style="width:${pct}%"></i></div>
+        <div class="pp-bar ${live ? "live" : ""}" style="${serSweep()}"><i style="width:${pct}%"></i></div>
         ${live ? `<div class="pp-now">
           <div class="pp-now-top"><span>Now: ${esc(step.label || st.message || "Working")}</span><small>${step.since ? `for ${serTick(step.since)}` : ""}${step.frac ? ` · ${Math.round(step.frac * 100)}%` : ""}</small></div>
-          <div class="pp-bar sm"><i style="width:${Math.round((step.frac || 0) * 100)}%"></i></div>
+          <div class="pp-bar sm live" style="${serSweep()}"><i style="width:${Math.round((step.frac || 0) * 100)}%"></i></div>
           <div style="display:flex;justify-content:flex-end"><button type="button" class="btn sm ghost" data-act="ser-prod-stop" data-sid="${esc(sid)}" data-ep="${st.ep_num}" ${st.stopping ? "disabled" : ""} title="Stop making this episode. Everything finished is kept (scenes, voices, the drawn part of this scene): Resume carries on from there.">${st.stopping ? "Stopping…" : "⏹ Stop"}</button></div>
         </div>` : ""}
         ${st.status === "interrupted" ? `<div class="pp-now" style="border-color:var(--line-2)"><div class="pp-now-top"><span>${esc(st.message || "Stopped part-way")}</span></div>
-          ${st.can_resume ? `<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn sm primary" data-act="ser-prod-resume" data-sid="${esc(sid)}" data-ep="${st.ep_num}">${ic("play")} Resume production</button><button type="button" class="btn sm ghost" data-act="ser-prod-queue" data-sid="${esc(sid)}" data-ep="${st.ep_num}" title="Carry it on later, with the other episodes in the overnight queue">🌙 Queue it</button><button type="button" class="btn sm ghost" data-act="ser-prod-script" data-sid="${esc(sid)}" data-ep="${st.ep_num}" title="Open the script this episode is made from in Script Review (no AI calls)">📝 Open the saved script</button></div>` : ""}</div>` : ""}
+          ${st.can_resume ? `<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn sm primary" data-act="ser-prod-resume" data-sid="${esc(sid)}" data-ep="${st.ep_num}">${ic("play")} Resume production</button><button type="button" class="btn sm ghost" data-act="ser-prod-script" data-sid="${esc(sid)}" data-ep="${st.ep_num}" title="Open the script this episode is made from in Script Review (no AI calls)">📝 Open the saved script</button></div>` : ""}</div>` : ""}
         ${st.status === "failed" ? `<div class="pp-now" style="border-color:var(--bad)"><div class="pp-now-top"><span style="color:var(--bad)">${esc(st.error || st.message || "Production failed")}</span></div>
           ${st.can_resume ? `<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn sm primary" data-act="ser-prod-resume" data-sid="${esc(sid)}" data-ep="${st.ep_num}">${ic("play")} Resume production</button><button type="button" class="btn sm ghost" data-act="ser-prod-script" data-sid="${esc(sid)}" data-ep="${st.ep_num}" title="Open the script this episode is made from in Script Review (no AI calls)">📝 Open the saved script</button></div>` : ""}</div>` : ""}
         ${scenes.length ? `<div class="pp-list">${sceneRows}${finRows}</div>` : ""}`;
@@ -22512,51 +22709,116 @@
     // then the show's world (characters, places). One bar; on a narrow screen it scrolls sideways instead of wrapping.
     function serTabsHtml(s, prod, epCount, charCount) {
       const next = epCount + 1, draft = S.draftScript, nScenes = (draft?.scenes || []).length;
-      const pitches = (S.serPitches || []).length, live = prod && prod.status === "rendering";
+      const ps = S.pitchSets && S.pitchSets.sid === s.id ? S.pitchSets : null;
+      const pitches = ps ? (ps.sets || []).reduce((n, st) => n + (st.pitches || []).length, 0) : (S.serPitches || []).length;
+      const live = prod && prod.status === "rendering";
       const stopped = prod && ["interrupted", "failed"].includes(prod.status);
       const latest = [...(s.episodes || [])].sort((a, b) => (b.episode_num || 0) - (a.episode_num || 0))[0];
-      const making = live ? serTabMakingHtml(prod)
-        : esc(stopped ? `Ep ${prod.ep_num} stopped: resume` : draft ? (draft._resume && draft._ep_num ? `Ep ${draft._ep_num} · ${nScenes} scenes · resume` : `${nScenes} scene${nScenes === 1 ? "" : "s"} · review, approve`) : "Written from the idea");
-      const cur = live || stopped || draft ? "script" : "pitches";   // the step the next episode is at
+      const kept = (S.draftList || []).length, ready = (S.draftList || []).filter(x => x.health?.ready).length;
+      const scriptsSub = draft?._resume && draft._ep_num ? `Ep ${draft._ep_num} · ${nScenes} scenes · resume`
+        : kept ? `${kept} kept · ${ready} ready to make` : draft ? `${nScenes} scene${nScenes === 1 ? "" : "s"} · review, approve` : "Written from the idea";
+      const making = live ? serTabMakingHtml(prod) : esc(stopped ? `Ep ${prod.ep_num} stopped: resume` : "Nothing being made");
+      // the step the next episode is at: its script (while another is being made too), else its idea
+      const cur = draft || kept ? "script" : live || stopped ? "prod" : "pitches";
       const tabs = [
         { t: "pitches", icon: "💡", label: "AI Pitches", sub: draft || live ? "Idea chosen" : pitches ? `${pitches} ideas for Ep ${next}` : `Idea for Ep ${next}` },
-        { t: "script", icon: "📝", label: "Script Review & Approval", subHtml: making },
-        { t: "episodes", icon: "🎬", label: `Episodes (${epCount})`, sub: latest ? `Latest: ${latest.title || "Episode " + latest.episode_num}` : "Watch them here" },
+        { t: "script", icon: "📝", label: "Script Review & Approval", sub: scriptsSub },
+        { t: "prod", icon: "🎬", label: "Production", subHtml: making },
+        { t: "episodes", icon: "🎞️", label: `Episodes (${epCount})`, sub: latest ? `Latest: ${latest.title || "Episode " + latest.episode_num}` : "Watch them here" },
         null,   // (a divider: above, making an episode in order; below, the show's world)
         { t: "cast", icon: "👥", label: `Character Vault (${charCount})`, sub: "The cast, looks and voices" },
         { t: "places", icon: "📍", label: `Locations (${(s.locations || []).length})`, sub: "Where the stories happen" },
+        { t: "things", icon: "📦", label: `Things (${(s.props || []).length})`, sub: "Objects the stories use" },
       ];
       const tab = x => {
         if (!x) return `<span class="sep" aria-hidden="true" style="flex-shrink:0;width:1px;margin:6px 6px;background:var(--line-2,#d5cec6)"></span>`;
         const on = S.serTab === x.t, now = cur === x.t;
         return `<button type="button" class="tabbtn ${on ? "on" : ""}" data-act="ser-tab" data-t="${x.t}" title="${esc(x.label)}">
-          <span class="ti" aria-hidden="true">${x.icon}</span><span class="tt"><span class="tl">${esc(x.label)}${now ? '<i class="now" title="The next episode is at this step"></i>' : ""}</span><small${x.t === "script" ? ' id="ser_tab_script_sub"' : ""}>${x.subHtml ?? esc(x.sub)}</small></span></button>`;
+          <span class="ti" aria-hidden="true">${x.icon}</span><span class="tt"><span class="tl">${esc(x.label)}${now ? '<i class="now" title="The next episode is at this step"></i>' : ""}</span><small${x.t === "prod" ? ' id="ser_tab_prod_sub"' : ""}>${x.subHtml ?? esc(x.sub)}</small></span></button>`;
       };
-      const order = tabs.slice(0, 3).map(tab).join('<span class="arr" aria-hidden="true">→</span>');
-      return `<div class="utabs ser-tabs">${order}${tabs.slice(3).map(tab).join("")}</div>`;
+      const order = tabs.slice(0, 4).map(tab).join('<span class="arr" aria-hidden="true">→</span>');
+      return `<div class="utabs ser-tabs">${order}${tabs.slice(4).map(tab).join("")}</div>`;
     }
     // the Script tab's line while an episode is being made: the same percent and time left as the panel below it
     // (the time left is a live countdown, and the line is repainted with the panel on every progress update)
     function serTabMakingHtml(st) {
-      return `Making Ep ${esc(st.ep_num)} · ${Math.round(st.percent ?? st.progress ?? 0)}% · ${serEtaHtml(st)}${st.eta_sec == null ? "" : " left"}`;
+      return `<span class="btn-spin" style="width:9px;height:9px;border-width:1.5px;margin-right:4px;vertical-align:-1px;${serSpin()}"></span>Making Ep ${esc(st.ep_num)} · ${Math.round(st.percent ?? st.progress ?? 0)}% · ${serEtaHtml(st)}${st.eta_sec == null ? "" : " left"}`;
+    }
+    // the show's episodes being made or stopped (studio/series.py list_productions), looked up every few seconds
+    // while the Production tab is open
+    function serProdListLoad(sid) {
+      S.serProdAll = S.serProdAll || {};
+      const was = S.serProdAll[sid];
+      if (was && Date.now() - was.at < 4000) return;
+      S.serProdAll[sid] = { at: Date.now(), list: was?.list || [] };
+      api(`/api/series/${encodeURIComponent(sid)}/productions`).then(r => {
+        const list = (r.productions || []).map(x => ({ ep_num: x.ep_num, status: x.status, title: x.title, can_resume: x.can_resume,
+          percent: Math.round(x.percent ?? x.progress ?? 0), message: x.message || "", step: x.step?.label || "" }));
+        const changed = JSON.stringify(list) !== JSON.stringify(was?.list || []);
+        S.serProdAll[sid] = { at: Date.now(), list };
+        if (changed && S.activeSeriesId === sid && S.view === "series") drawSeriesStudio();   // (the tab, and the banner on the others)
+      }).catch(() => { });
+    }
+    function serProdOthersHtml(sid, followed) {
+      const list = S.serProdAll?.[sid]?.list || [];
+      if (!list.length || (list.length === 1 && followed && +list[0].ep_num === +followed.ep_num)) return "";
+      return `<div class="card" style="padding:12px 16px;margin-bottom:16px;border-radius:12px;background:var(--muted)">
+        <div style="font-size:12.5px;font-weight:600;color:var(--brand-ink);margin-bottom:8px">Episodes of this show being made or stopped (${list.length})</div>
+        ${list.map(x => {
+          const live = x.status === "rendering", on = followed && +x.ep_num === +followed.ep_num;
+          return `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line)">
+            <b style="font-size:13px">Episode ${x.ep_num}</b><span style="font-size:12.5px;color:var(--dim);flex:1;min-width:160px">${esc(x.title || "")}</span>
+            <span style="font-size:12px;font-weight:600;color:${live ? "var(--brand-deep)" : "var(--dim)"}">${live ? `<span class="btn-spin" style="width:10px;height:10px;border-width:1.5px;margin-right:4px;vertical-align:-1px;${serSpin()}"></span>Making · ${x.percent}%` : `⏸ Stopped · ${x.percent}%`}</span>
+            <span style="display:flex;gap:6px;flex-wrap:wrap">
+              ${on ? `<span class="pill" style="font-size:11.5px">👁 Following (below)</span>` : `<button type="button" class="btn sm" data-act="ser-prod-follow" data-sid="${esc(sid)}" data-ep="${x.ep_num}" title="Show Episode ${x.ep_num}'s progress below">👁 Follow Episode ${x.ep_num}</button>`}
+              ${live ? `<button type="button" class="btn sm ghost" data-act="ser-prod-stop" data-sid="${esc(sid)}" data-ep="${x.ep_num}" title="Stop making Episode ${x.ep_num}: everything finished is kept">⏹ Stop Episode ${x.ep_num}</button>`
+                : x.can_resume ? `<button type="button" class="btn sm primary" data-act="ser-prod-resume" data-sid="${esc(sid)}" data-ep="${x.ep_num}">${ic("play")} Resume Episode ${x.ep_num}</button>
+                  <button type="button" class="btn sm ghost" data-act="ser-prod-script" data-sid="${esc(sid)}" data-ep="${x.ep_num}" title="Open Episode ${x.ep_num}'s script in Script Review (no AI calls)">📝 Its script</button>` : ""}
+            </span>
+          </div>`;
+        }).join("")}
+      </div>`;
+    }
+    // the slim banner above the other tabs: the one episode being made (or stopped) with its own buttons; with more
+    // than one, a single line that opens the common queue, where each has its own buttons
+    function serProdBannerHtml(s, prodHere) {
+      setTimeout(() => serProdListLoad(s.id), 0);
+      const list = S.serProdAll?.[s.id]?.list || [];
+      if (list.length > 1) {
+        const making = list.filter(x => x.status === "rendering").length, stopped = list.length - making;
+        return `<div class="pp-mini" id="ser_prod_mini">${making ? `<span class="btn-spin" style="border-color:var(--brand-line);border-top-color:var(--brand);${serSpin()}"></span>` : ""}
+          <b>${list.length} episodes of this show</b><small>${[making ? `${making} being made` : "", stopped ? `${stopped} stopped part-way` : ""].filter(Boolean).join(" · ")}: ${list.map(x => `Ep ${x.ep_num}`).join(", ")}</small>
+          <button type="button" class="btn sm primary" data-act="q-open" title="Every episode being made or stopped, each with its own buttons">🌙 Open the queue</button>
+          <button type="button" class="btn sm" data-act="ser-tab" data-t="prod">🎬 Production</button></div>`;
+      }
+      if (!prodHere) return "";
+      if (prodHere.status === "rendering") return serProdMiniHtml(prodHere);
+      if (prodHere.status !== "interrupted") return "";
+      const n = prodHere.ep_num;
+      return `<div class="pp-mini" id="ser_prod_mini"><b>Episode ${n} stopped part-way</b><small>${esc(prodHere.message || "")}</small>${prodHere.can_resume
+        ? `<button type="button" class="btn sm primary" data-act="ser-prod-resume" data-sid="${esc(s.id)}" data-ep="${n}">${ic("play")} Resume Episode ${n}</button>${+S.draftScript?._ep_num === +n
+          ? `<button type="button" class="btn sm" data-act="ser-tab" data-t="script" title="Its script is already open in Script Review">📝 Back to the open script</button>`
+          : `<button type="button" class="btn sm" data-act="ser-prod-script" data-sid="${esc(s.id)}" data-ep="${n}" title="Open the script this episode is made from in Script Review (no AI calls)">📝 Open its script</button>`}`
+        : `<button type="button" class="btn sm" data-act="ser-tab" data-t="prod">Open</button>`}</div>`;
     }
     function serProdPanelHtml(st, sid) {
       return `<div class="pp" id="ser_prod_panel"><div id="ser_prod_body" style="display:flex;flex-direction:column;gap:16px">${serProdBody(st, sid)}</div><div id="ser_prod_preview"></div></div>`;
     }
     function serProdMiniHtml(st) {
       const pct = Math.round(st.percent ?? st.progress ?? 0);
-      return `<div class="pp-mini" id="ser_prod_mini"><span class="btn-spin" style="border-color:var(--brand-line);border-top-color:var(--brand)"></span>
-        <b>Episode ${st.ep_num || ""} · ${pct}%</b><div class="pp-bar sm"><i style="width:${pct}%"></i></div>
+      return `<div class="pp-mini" id="ser_prod_mini"><span class="btn-spin" style="border-color:var(--brand-line);border-top-color:var(--brand);${serSpin()}"></span>
+        <b>Episode ${st.ep_num || ""} · ${pct}%</b><div class="pp-bar sm live" style="${serSweep()}"><i style="width:${pct}%"></i></div>
         <small>${esc(st.step?.label || st.message || "")} · ${st.started_at ? serTick(st.started_at) : ""} elapsed · ${serEtaHtml(st)} left</small>
-        <button type="button" class="btn sm" data-act="ser-tab" data-t="script">Open</button></div>`;
+        <button type="button" class="btn sm" data-act="ser-tab" data-t="prod">Open</button></div>`;
     }
     // repaint only the panel (and the slim banner), never the whole studio
     function serProdPaint() {
       const st = S.serProdStatus; if (!st) return;
       const body = $("#ser_prod_body"); if (body) body.innerHTML = serProdBody(st, S.serProdSid);
-      const mini = $("#ser_prod_mini"); if (mini && st.status === "rendering") mini.outerHTML = serProdMiniHtml(st);
+      const mini = $("#ser_prod_mini");   // (the same banner as drawn: one episode's, or the several episodes' line)
+      if (mini && st.status === "rendering" && S.activeSeries) mini.outerHTML = serProdBannerHtml(S.activeSeries, st) || serProdMiniHtml(st);
       // the tab line only for the show this episode belongs to (another show's episode can be in the making meanwhile)
-      const tabSub = $("#ser_tab_script_sub");
+      const tabSub = $("#ser_tab_prod_sub");
       if (tabSub && st.status === "rendering" && S.activeSeries && S.activeSeries.id === S.serProdSid) tabSub.innerHTML = serTabMakingHtml(st);
     }
     setInterval(() => {   // the timers: once a second, no server call
@@ -22708,7 +22970,7 @@
     // the 6 rows of chips; `key` says which recipe in S.rcp they edit ("new" = the New Show form, "edit" = the Recipe dialog)
     function rcpEditorHtml(key) {
       const o = S.rcpOpts, r = S.rcp?.[key];
-      if (!o || !r) return `<div class="sub" style="font-size:12px">Loading the recipe choices…</div>`;
+      if (!o || !r) return `<div class="ldr sm">Loading the recipe choices…</div>`;
       const lookBest = new Set((o.look || []).filter(x => (x.best_with || []).some(b => b === rcpLabel("genre", r.genre) || b === rcpLabel("audience", r.audience))).map(x => x.id));
       return `<div class="rcp">${RCP_ROWS.map(([f, name, hint]) => `<div class="rcp-row"><b>${name}<small>${hint}</small></b><div class="rcp-chips">${(o[f] || []).map(x => {
         const on = f === "worlds" ? r.worlds.includes(x.id) : r[f] === x.id;
@@ -22832,21 +23094,34 @@
     // the script under review, kept in draft.json: loaded once per show when the page has none, and saved by itself
     // (every few seconds, only when something changed: an edit, the acting arriving). Approving clears it on the server.
     function serDraftSync(s) {
+      if (S.draftListFor !== s.id) serDraftListLoad();
       if (S.draftScript || S.draftLoadedFor === s.id) return;
       S.draftLoadedFor = s.id;
       api(`/api/series/${encodeURIComponent(s.id)}/draft`).then(r => {
         if (r.draft?.script && !S.draftScript && S.activeSeries?.id === s.id) {
           S.draftScript = r.draft.script;
+          S.draftScript._draft_id = S.draftScript._draft_id || r.draft.id;
           S.draftSaved = JSON.stringify(r.draft.script);
+          // acting that was still being written when the page closed: those scenes are asked again now
+          // (saved as "pending" they would otherwise wait forever, with no Retry button)
+          const left = (S.draftScript.scenes || []).map((sn, i) => {
+            if (sn._acting !== "pending") return -1;
+            sn._acting = undefined; sn._actTries = 0; sn._actWaiting = false;
+            return serHasActing(sn) ? -1 : i;
+          }).filter(i => i >= 0);
+          if (left.length) setTimeout(() => serActingFor(left), 500);
           S.draftSavedFor = s.id;
           if (S.serTab === "script") drawSeriesStudio();
           toast("The script you were reviewing is back (it was saved)", "ok");
         }
       }).catch(() => { });
     }
-    setInterval(() => {
+    setInterval(() => serDraftSaveNow(), 4000);
+    // saved at once after every AI answer too (the server has already kept the answer itself in draft.json)
+    function serDraftSaveNow() {
       const sid = S.activeSeriesId, sc = S.draftScript;
-      if (!sid || !sc || S.view !== "series" || S.draftSaving) return;
+      if (!sid || !sc || S.view !== "series") return;
+      if (S.draftSaving) return S.draftSavingPromise;
       if (!(sc.scenes || []).length) return;
       if (S.serTab === "script") $$("[data-ser-scene-field]").forEach(el => {   // what is typed in the boxes (as Approve does)
         const i = +el.dataset.idx, f = el.dataset.serSceneField;
@@ -22854,12 +23129,118 @@
       });
       const now = JSON.stringify(sc);
       if (now === S.draftSaved && S.draftSavedFor === sid) return;
+      if (sc._ep_num && sc._resume) {   // a stopped episode's script, reopened: its changes go into that episode
+        S.draftSaving = true;
+        S.draftSavingPromise = send(`/api/series/${encodeURIComponent(sid)}/episodes/${sc._ep_num}/script`, { script: sc }, "PUT")
+          .then(() => { S.draftSaved = now; S.draftSavedFor = sid; })
+          .catch(err => toast(err.message || "Its changes could not be saved", "bad"))
+          .finally(() => { S.draftSaving = false; S.draftSavingPromise = null; });
+        return S.draftSavingPromise;
+      }
       S.draftSaving = true;
-      send(`/api/series/${encodeURIComponent(sid)}/draft`, { script: sc, ep: (S.activeSeries?.episodes || []).length + 1 }, "PUT")
-        .then(() => { S.draftSaved = now; S.draftSavedFor = sid; })
+      S.draftSavingPromise = send(`/api/series/${encodeURIComponent(sid)}/draft`, { script: sc, id: sc._draft_id, ep: (S.activeSeries?.episodes || []).length + 1 }, "PUT")
+        .then(r => {
+          S.draftSaved = now; S.draftSavedFor = sid;
+          if (r?.id && !sc._draft_id) sc._draft_id = r.id;
+          if (r?.drafts) { S.draftList = r.drafts; S.draftListFor = sid; serDraftRefreshBits(); }
+          else if (r?.id) serDraftListLoad();
+        })
         .catch(() => { })
-        .finally(() => { S.draftSaving = false; });
-    }, 4000);
+        .finally(() => { S.draftSaving = false; S.draftSavingPromise = null; });
+      return S.draftSavingPromise;
+    }
+
+    // Every script written and not made yet is kept (studio/drafts.py): the bar at the top of Script Review lists them,
+    // one is open, and the others stay saved until they are approved or deleted.
+    function serDraftListLoad() {
+      const sid = S.activeSeriesId;
+      if (!sid) return;
+      S.draftListFor = sid;
+      api(`/api/series/${encodeURIComponent(sid)}/draft`).then(r => {
+        if (S.activeSeriesId !== sid) return;
+        const was = JSON.stringify([S.draftList || [], S.draftNextEp]);
+        S.draftList = r.drafts || [];
+        S.draftNextEp = r.next_ep || null; S.draftContinuity = r.continuity || "arc";
+        if (was !== JSON.stringify([S.draftList, S.draftNextEp]) && S.serTab === "script") drawSeriesStudio();
+        if (S.draftList.some(x => x.health?.acting_writing > 0)) serDraftPollSoon();   // (counts that will move)
+      }).catch(() => { });
+    }
+    function serAdoptDraft(rec) {   // a kept script opened in Script Review
+      S.draftScript = rec ? rec.script : null;
+      if (!rec) return;
+      S.draftScript._draft_id = S.draftScript._draft_id || rec.id;
+      S.draftSaved = JSON.stringify(S.draftScript); S.draftSavedFor = S.activeSeriesId;
+      S.scenePromptIdeas = {};
+      const left = (S.draftScript.scenes || []).map((sn, i) => {
+        if (sn._acting !== "pending") return -1;
+        sn._acting = undefined; sn._actTries = 0; sn._actWaiting = false;
+        return serHasActing(sn) ? -1 : i;
+      }).filter(i => i >= 0);
+      if (left.length) setTimeout(() => serActingFor(left), 500);
+    }
+    // a kept script written while an earlier episode was next: in a continuing story it does not know what happened in
+    // the episodes made since (their events, their cliffhanger). Approved, it still becomes the next episode number.
+    function serDraftOutdated(x) {
+      const next = S.draftNextEp;
+      if (!x || !x.ep || !next || x.ep >= next || S.draftContinuity === "standalone") return "";
+      const made = next - x.ep;
+      return `written before Episode ${x.ep}${made > 1 ? `–${next - 1}` : ""} ${made > 1 ? "were" : "was"} made: approved now it becomes Episode ${next}, but its story does not know what happened in ${made > 1 ? "them" : "it"}. Check its opening and ending, or write a fresh script.`;
+    }
+    function serKeptHealth(x) {   // one card's counts (worked out on the server from its file): {right, bottom}
+      const h = x.health;
+      if (!h || !h.scenes) return { right: "", bottom: "" };
+      const fail = h.acting_failed, miss = h.acting_missing, wr = h.acting_writing, n = h.lines_ok;
+      const tip = Object.entries(h.failed_why || {}).map(([k, v]) => `scene ${k}: ${v}`).join(" · ");
+      const row = (icon, name, val, cls = "", title = "") =>
+        `<div class="ser-kept-count ${cls}" ${title ? `title="${esc(title)}"` : ""}><span>${icon} ${name}</span><b>${val}</b></div>`;
+      const right = `<div class="ser-kept-counts">
+          ${row("🎭", "Acting", `${h.acting_ok}/${n}`, h.acting_ok === n ? "ok" : "", "scenes with their acting written")}
+          ${wr ? row("⏳", "Writing", wr, "wr", "being written on the server now") : ""}
+          ${fail ? row("✗", "Failed", fail, "bad", tip || "could not be added after 3 tries") : ""}
+          ${miss ? row("⚠️", "Not written", miss, "bad", "no acting yet") : ""}
+          ${row("✍️", "Lines", `${h.lines_ok}/${h.scenes}`, h.lines_ok === h.scenes ? "ok" : "bad", "scenes with spoken lines")}
+          ${row("🎨", "Visual prompts", `${h.prompts_ok}/${h.scenes}`, h.prompts_ok === h.scenes ? "ok" : "bad", "scenes with a visual prompt")}
+          ${row("👥", "Cast", (h.cast_missing || []).length ? `${h.cast_missing.length} missing` : "✓", (h.cast_missing || []).length ? "bad" : "ok",
+                (h.cast_missing || []).length ? "chosen but without lines: " + h.cast_missing.join(", ") : "everyone chosen has lines")}
+        </div>`;
+      const state = h.ready ? `<span class="ser-kept-tag ok">✓ Ready to make</span>`
+        : wr ? `<span class="ser-kept-tag wr">⏳ Writing the acting…</span>` : `<span class="ser-kept-tag bad">Not ready</span>`;
+      const act = (fail || miss) && !wr ? `<button type="button" class="btn sm" data-act="ser-draft-complete" data-id="${esc(x.id)}" title="Write the acting of the ${fail + miss} scene${fail + miss > 1 ? "s" : ""} still without it, on the server (3 tries each)">↻ Retry the ${fail + miss} missing</button>` : "";
+      return { right, bottom: `<div class="ser-kept-bottom">${state}${act}</div>` };
+    }
+    function serDraftsBarHtml() {
+      const list = S.draftList || [];
+      if (!list.length) return `<div id="ser_kept_bar"></div>`;
+      const cur = S.draftScript?._draft_id;
+      const when = t => t ? new Date(t).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+      // a grid of cards, each with its own border: three in a row on a wide screen, fewer on a narrow one
+      return `<div id="ser_kept_bar" class="card" style="padding:12px 16px;margin-bottom:18px;border-radius:12px;background:var(--muted)">
+        <div style="font-size:12.5px;font-weight:600;color:var(--brand-ink);margin-bottom:10px">📝 Scripts written and kept (${list.length})
+          <span style="font-weight:500;color:var(--dim)">· pick the one to review and make; the others stay saved until you approve or delete them</span></div>
+        <div class="ser-kept-grid">${list.slice().reverse().map(x => {
+          const src = x.source || {}, on = x.id === cur, old = serDraftOutdated(x);
+          const from = (src.set_id ? `Set ${src.set_n || "(deleted)"} · Option ${(+src.idx || 0) + 1}` : "Your own idea")
+            + (src.take ? ` · Take ${src.take}` : "");
+          const redo = src.rewrite_of_take ? `rewrite of Take ${src.rewrite_of_take}` : src.rewrite_of ? "a rewrite" : "";
+          const hl = serKeptHealth(x);
+          return `<div class="ser-kept ${on ? "on" : ""}" data-act="ser-draft-open" data-id="${esc(x.id)}" role="button" tabindex="0"
+              title="${esc(x.title || "")} · ${x.scenes} scenes · written ${esc(when(x.written_at))}${x.ep ? ` for Episode ${x.ep}` : ""}${old ? ` · ${old}` : ""}">
+            <div class="ser-kept-head">
+              <span class="ser-kept-top">${on ? "✓ Open · " : ""}${esc(from)}${x.ep ? ` · for Ep ${x.ep}` : ""}</span>
+              <button type="button" class="btn sm icon ghost ser-kept-del" data-act="ser-draft-del" data-id="${esc(x.id)}" title="Delete this script">${ic("x")}</button>
+            </div>
+            <div class="ser-kept-main">
+              <div class="ser-kept-info">
+                <div class="ser-kept-title">${esc(x.title || "Untitled")}</div>
+                <div class="ser-kept-foot">${x.scenes} scenes · ${esc(when(x.written_at))}${redo ? ` · ${esc(redo)}` : ""}</div>
+                ${old ? `<div class="ser-kept-old">⚠ written before the latest episodes were made</div>` : ""}
+              </div>
+              ${hl.right}
+            </div>
+            ${hl.bottom}
+          </div>`;
+        }).join("")}</div></div>`;
+    }
 
     // the saved sets of pitches (studio/pitch_store.py): loaded once per show and episode, drawn again when they come
     function serPitchSync(s, ep) {
@@ -22877,43 +23258,34 @@
     }
     // the series page's Things dialog (GET /api/series/{sid}/things): the show's own things, kept so they look the
     // same in every episode (studio/anim3d/props.py). Built-in things (a ball, a kite) are not listed: they need nothing.
-    async function openThingsDlg() {
-      const s = S.activeSeries; if (!s) return;
-      const d = $("#formdlg");
-      d.innerHTML = `<form method="dialog" class="dlg" style="width:1280px;max-width:96vw;max-height:94vh;overflow-y:auto;border-radius:18px;padding:24px 28px">
-        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px">
-          <div><h2 style="font-size:19px;font-weight:700;margin:0">📦 Things · ${esc(s.title)}</h2>
-            <p class="sub" style="font-size:12.5px;margin:4px 0 0">Things this show's stories use, kept so they look the same in every episode. Built-in things (a ball, a kite, a lantern…) need nothing here.</p></div>
-          <button type="button" class="btn sm icon ghost" data-act="dlg-close" aria-label="Close">${ic("x")}</button>
-        </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px">
-          <input id="th_new" placeholder="A new thing, e.g. magic lamp, school bag, golden key" style="flex:1 1 320px;height:40px" />
-          <button type="button" class="btn primary sm" data-act="th-add">${ic("plus")} Add thing</button>
-        </div>
-        <div id="th_list"><div class="sub" style="font-size:12px">Loading…</div></div>
-      </form>`;
-      if (!d.dataset.thWired) {   // a colour picked on a swatch: that colour of the thing changes
-        d.dataset.thWired = "1";
-        d.addEventListener("change", async e => {
-          const inp = e.target.closest("input[data-th-col]"); if (!inp) return;
-          try {
-            await send(`/api/series/${encodeURIComponent(S.activeSeries.id)}/things/${encodeURIComponent(inp.dataset.pid)}/recolour`, { color: inp.value, from: inp.dataset.from });
-            toast("Recoloured", "ok"); thingsLoad();
-          } catch (err) { toast(err.message || "Could not recolour", "bad"); }
-        });
-      }
-      d.showModal();
-      thingsLoad();
-    }
+    // the old Things dialog: Things is a tab of the series now
+    async function openThingsDlg() { S.serTab = "things"; return drawSeriesStudio(); }
+    document.addEventListener("change", async e => {   // a colour picked on a swatch: that colour of the thing changes
+      const inp = e.target.closest?.("input[data-th-col]"); if (!inp || !S.activeSeries) return;
+      try {
+        await send(`/api/series/${encodeURIComponent(S.activeSeries.id)}/things/${encodeURIComponent(inp.dataset.pid)}/recolour`, { color: inp.value, from: inp.dataset.from });
+        toast("Recoloured", "ok"); thingsLoad();
+      } catch (err) { toast(err.message || "Could not recolour", "bad"); }
+    });
     async function thingsLoad() {
-      const s = S.activeSeries, box = $("#th_list"); if (!s || !box) return;
-      let list = [];
-      try { list = (await api(`/api/series/${encodeURIComponent(s.id)}/things`)).things || []; }
-      catch (e) { box.innerHTML = `<div class="sub">${esc(e.message || "Could not load the things")}</div>`; return; }
-      if (!list.length) { box.innerHTML = `<div class="idea-empty">No things of its own yet. They are added by themselves when a script names something new, or add one above.</div>`; return; }
-      box.innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr));gap:14px">${list.map(t => `
-        <div class="card" style="padding:12px;border-radius:12px;border:1px solid var(--line);display:flex;flex-direction:column;gap:8px">
-          <img data-src="${esc(t.preview)}" alt="${esc(t.name)}" style="width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px;background:var(--muted)" />
+      const s = S.activeSeries; if (!s) return;
+      S.thListFor = s.id;
+      try { S.thList = (await api(`/api/series/${encodeURIComponent(s.id)}/things`)).things || []; }
+      catch (e) { const box = $("#th_list"); if (box) box.innerHTML = `<div class="sub">${esc(e.message || "Could not load the things")}</div>`; return; }
+      const box = $("#th_list");
+      if (box && S.activeSeries?.id === s.id) {
+        box.innerHTML = thingsGridHtml(S.thList);
+        box.querySelectorAll("img[data-src]").forEach(img => thPreview(img, 0));
+      }
+    }
+    function thingsGridHtml(list) {
+      if (!list.length) return `<div class="idea-empty">No things of its own yet. They are added by themselves when a script names something new, or add one above.</div>`;
+      return `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr));gap:14px">${list.map(t => `
+        <div class="card" style="padding:12px;border-radius:12px;border:1px solid var(--line);display:flex;flex-direction:column;gap:8px;background:var(--bg)">
+          <div style="position:relative">
+            <img data-src="${esc(t.preview)}" ${S.thImg?.[t.preview] ? `src="${S.thImg[t.preview]}"` : ""} alt="${esc(t.name)}" style="width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px;background:var(--muted);display:block" />
+            <button type="button" class="btn sm icon th-del" data-act="th-delete" data-pid="${esc(t.id)}" data-name="${esc(t.name)}" title="Delete this thing" aria-label="Delete ${esc(t.name)}">${ic("trash")}</button>
+          </div>
           <b style="font-size:14px">${esc(t.name)}</b>
           <small class="sub" style="font-size:11.5px">${t.model ? "A model from the library" : `Designed from ${t.shapes} shapes`} · heard as: ${esc((t.words || []).slice(0, 5).join(", "))}</small>
           ${t.colours?.length ? `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><small class="sub" style="font-size:11px">Colours (click to change):</small>${t.colours.slice(0, 6).map(c => `<label title="Change this colour" style="width:26px;height:26px;border-radius:999px;border:1px solid var(--line);background:${esc(c)};cursor:pointer;position:relative;overflow:hidden"><input type="color" value="${esc(c)}" data-th-col data-pid="${esc(t.id)}" data-from="${esc(c)}" style="opacity:0;position:absolute;inset:0;cursor:pointer" /></label>`).join("")}</div>`
@@ -22921,18 +23293,24 @@
           <div style="display:flex;gap:6px;flex-wrap:wrap">
             <input id="th_hint_${esc(t.id)}" placeholder="Redesign: what to change (optional)" style="flex:1 1 140px;height:34px;font-size:12px" />
             <button type="button" class="btn sm" data-act="th-redesign" data-pid="${esc(t.id)}">${ic("sparkle")} Redesign</button>
-            <button type="button" class="btn sm ghost" data-act="th-delete" data-pid="${esc(t.id)}" data-name="${esc(t.name)}" style="color:#ef4444">${ic("trash")}</button>
           </div>
         </div>`).join("")}</div>`;
-      box.querySelectorAll("img[data-src]").forEach(img => thPreview(img, 0));
     }
 
     // a thing's preview: while it is being made the server answers with a "making" picture, so ask again shortly
     function thPreview(img, n) {
-      fetch(img.dataset.src).then(r => r.blob()).then(bl => {
-        if (!img.isConnected) return;
+      // (asked again while it is being made, never from the browser's cache; and on the picture as drawn now, if the
+      // page was drawn again meanwhile, so a new thing's picture always arrives without a reload)
+      fetch(img.dataset.src, { cache: n > 0 ? "reload" : "default" }).then(r => r.blob()).then(bl => {
+        if (!img.isConnected) {
+          const now = [...document.querySelectorAll("#th_list img[data-src]")].find(x => x.dataset.src === img.dataset.src);
+          if (!now) return;
+          img = now;
+        }
         img.src = URL.createObjectURL(bl);
-        if (bl.type.includes("svg") && n < 10) setTimeout(() => thPreview(img, n + 1), 6000);
+        // (up to 3 minutes: while episodes are being made the drawing engine is busy, and a new picture waits its turn)
+        if (bl.type.includes("svg") && n < 30) setTimeout(() => thPreview(img, n + 1), 6000);
+        else if (!bl.type.includes("svg")) { S.thImg = S.thImg || {}; S.thImg[img.dataset.src] = img.src; }   // (kept for redraws)
       }).catch(() => { });
     }
 
@@ -23015,7 +23393,7 @@
       <div>
         <div style="display:flex;align-items:center;gap:10px;margin-bottom:4px">
           <span style="font-size:22px">✨</span>
-          <h2 style="font-size:20px;font-weight:700;margin:0;color:var(--brand-ink)">Series Conception & AI Market Studio</h2>
+          <h2 style="font-size:20px;font-weight:700;margin:0;color:var(--brand-ink)">New Show · Concept & AI Ideas</h2>
           <span class="pill primary sm">AI Insights</span>
         </div>
         <p class="sub" style="font-size:13px;margin:0">Pick a video format and a market: AI suggests series ideas, titles, casts and looks that fit them.</p>
@@ -23145,7 +23523,7 @@
     <div class="dlg-foot" style="margin-top:20px;padding-top:14px;border-top:1px solid var(--line);display:flex;justify-content:flex-end;gap:10px">
       <button type="button" class="btn ghost" data-act="dlg-close">Cancel</button>
       <button type="button" class="btn primary" data-act="ser-modal-create-show" style="padding:8px 22px;font-weight:600">
-        🚀 Launch 3D Series & Open Studio
+        🚀 Create Show & Open Studio
       </button>
     </div>
   </form>`;
@@ -23424,7 +23802,7 @@
       const q = S.queue;
       if (!q && S.queueError) return head + `<div class="card" style="padding:32px;text-align:center;background:var(--muted)"><p class="sub">The queue could not be loaded: ${esc(S.queueError)}.${S.queueError === "Not Found" ? " The server is older than this page: restart PeakCut (start.bat dev) and try again." : ""}</p>
         <button type="button" class="btn sm primary" data-act="q-retry" style="margin-top:10px">↻ Retry</button></div>`;
-      if (!q) return head + `<div class="card" style="padding:32px;text-align:center;background:var(--muted)"><p class="sub">Loading the queue…</p></div>`;
+      if (!q) return head + `<div class="card" style="padding:0;background:var(--muted)"><div class="ldr">Loading the queue…</div></div>`;
       const items = q.items || [], prod = S.prodAll || [];
       const waitingList = items.filter(x => x.state === "waiting");
       const doneList = items.filter(x => x.state === "done");
@@ -23437,7 +23815,7 @@
       if (waitingList.length) summaryParts.push(`${waitingList.length} waiting`);
       const summaryText = summaryParts.length ? summaryParts.join(" · ") : "Nothing running or stopped right now";
       const bar = `<div class="card" style="padding:14px 16px;border-radius:14px;border:1px solid var(--line);background:var(--muted);margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
-        <div><b style="font-size:14px">${renderingCount ? `<span class="btn-spin" style="border-color:var(--brand-line);border-top-color:var(--brand)"></span> ` : ""}${esc(summaryText)}</b>
+        <div><b style="font-size:14px">${renderingCount ? `<span class="btn-spin" style="border-color:var(--brand-line);border-top-color:var(--brand);${serSpin()}"></span> ` : ""}${esc(summaryText)}</b>
           ${q.note && (waitingList.length || q.state === "running") ? `<div class="sub" style="font-size:12px;margin-top:4px">${esc(q.note)}</div>` : ""}</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           ${stoppedCount ? `<button type="button" class="btn sm primary" data-act="q-resume-all" title="Resume all stopped episodes at once">${ic("play")} Resume all (${stoppedCount})</button>` : ""}
@@ -23506,7 +23884,7 @@
           : `<div class="card" style="padding:28px;text-align:center;background:var(--muted)"><p class="sub">No failed episodes.</p></div>`;
       } else {
         body = waitingList.length ? `<div class="pp-list" style="max-height:56vh;overflow-y:auto">${renderRows(waitingList)}</div>`
-          : `<div class="card" style="padding:28px;text-align:center;background:var(--muted)"><p class="sub">No episodes waiting. In Script Review, approve an episode with <b>🌙 Add to the overnight queue</b>.</p></div>`;
+          : `<div class="card" style="padding:28px;text-align:center;background:var(--muted)"><p class="sub">No episodes waiting. In Script Review & Approval, approve a ready script with <b>🌙 Start in Queue</b>.</p></div>`;
       }
       return head + bar + tabBar + body;
     }
@@ -23517,7 +23895,7 @@
       const m = S.moves;
       if (!m && S.movesError) return head + `<div class="card" style="padding:32px;text-align:center;background:var(--muted)"><p class="sub">The movements could not be loaded: ${esc(S.movesError)}.${S.movesError === "Not Found" ? " The server is older than this page: restart PeakCut (start.bat dev) and try again." : ""}</p>
         <button type="button" class="btn sm primary" data-act="mv-retry" style="margin-top:10px">↻ Retry</button></div>`;
-      if (!m) return head + `<div class="card" style="padding:32px;text-align:center;background:var(--muted)"><p class="sub">Loading the movements…</p></div>`;
+      if (!m) return head + `<div class="card" style="padding:0;background:var(--muted)"><div class="ldr">Loading the movements…</div></div>`;
       const ai = m.motions.filter(x => x.from === "ai").sort((a, b) => String(b.made).localeCompare(String(a.made)));
       const rec = m.motions.filter(x => x.from !== "ai");
       const teach = `<div class="card" style="padding:14px 16px;border-radius:14px;border:1px solid var(--line);background:var(--muted);margin-bottom:16px">
@@ -23616,7 +23994,7 @@
     // shown or not, and why (studio/anim3d/onscreen.py; saved while the episode is made)
     const SER_OS_ICON = { place: "📍", character: "🧍", thing: "📦", action: "🎬", movement: "🕺", time: "🌙", journey: "🛤️", effect: "✨" };
     function serOnscreenHtml(r) {
-      if (r === "loading") return `<div class="card" style="padding:14px;background:var(--muted);margin-top:8px"><p class="sub">Loading what's on screen…</p></div>`;
+      if (r === "loading") return `<div class="card" style="padding:0 14px;background:var(--muted);margin-top:8px"><div class="ldr sm">Loading what's on screen…</div></div>`;
       if (r.missing || !(r.scenes || []).length) return `<div class="card" style="padding:14px;background:var(--muted);margin-top:8px"><p class="sub">This episode was made before the "What's on screen" check existed. Make it again (or make a new episode) to see it.</p></div>`;
       const nShown = r.scenes.reduce((n, sc) => n + sc.shown.length, 0), nNot = r.scenes.reduce((n, sc) => n + sc.not_shown.length, 0);
       return `<div class="card" style="padding:14px 16px;background:var(--muted);margin-top:8px;border-radius:12px;border:1px solid var(--line)">
@@ -23655,11 +24033,11 @@
       });
       const hasLines = (sn.lines || []).some(l => (l.text || "").trim());
       const head = `<div style="font-size:12px;font-weight:600;color:var(--brand-ink);margin-bottom:5px">🎭 Acting`;
-      if (sn._acting === "pending") return `<div style="margin-bottom:10px">${head} <span style="font-weight:500;color:var(--dim)">⏳ adding what everyone does…</span></div></div>`;
+      if (sn._acting === "queued") return `<div style="margin-bottom:10px">${head} <span style="font-weight:500;color:var(--dim)">⏳ being written on the server (up to ${SER_ACT_TRIES} tries)…</span></div></div>`;
       if (!items.length) {
         if (!hasLines || S.draftScript?.fallback) return "";
         const failed = sn._acting === "failed";
-        return `<div style="margin-bottom:10px">${head} <span style="font-weight:500;color:${failed ? "var(--bad)" : "var(--dim)"}">${failed ? "could not be added." : "none yet."}</span>
+        return `<div style="margin-bottom:10px">${head} <span style="font-weight:500;color:${failed ? "var(--bad)" : "var(--dim)"}">${failed ? `could not be added after ${SER_ACT_TRIES} tries${sn._act_error ? ` (${esc(String(sn._act_error).slice(0, 120))})` : ""}.` : "none yet."}</span>
           <button type="button" class="btn sm ghost" data-act="ser-act-add" data-idx="${i}" style="height:24px;font-size:11px;padding:0 8px;margin-left:6px">${failed ? "↻ Retry" : "＋ Add acting"}</button></div></div>`;
       }
       return `<div style="margin-bottom:10px">
@@ -23667,39 +24045,122 @@
         <div style="display:flex;gap:6px;flex-wrap:wrap">${items.join("")}</div></div>`;
     }
 
-    // The acting is written scene by scene after the script arrives (studio/storyteller.py write_acting): the script
-    // shows at once, and each scene's 🎭 Acting row fills in a few seconds later. Three scenes are asked at a time.
+    // The acting of a kept script is written on the SERVER (studio/acting_jobs.py): two scenes at a time, 3 tries
+    // each, every answer saved in the script's file at once. It goes on when this page is closed or another script is
+    // opened. The page only asks for it (a new script: the server starts by itself) and follows along: while any is
+    // being written it looks every few seconds and fills in the acting rows, the counts on the cards and the
+    // Approve buttons, without drawing the whole page again.
+    const SER_ACT_TRIES = 3;
     function serActingRedraw(i) {
       const box = document.getElementById("ser_act_" + i), sn = S.draftScript?.scenes?.[i];
       if (box && sn) box.innerHTML = serActingHtml(sn, i);
     }
     const serHasActing = sn => !!(sn.setup && ((sn.setup.things || []).length || (sn.setup.start || []).length))
       || (sn.lines || []).some(l => (l.do || []).length || l.camera || (l.react || []).length);
-    async function serActingFor(list) {
-      const script = S.draftScript, sid = S.activeSeriesId;
-      if (!script) return;
-      const todo = list.filter(i => script.scenes?.[i] && (script.scenes[i].lines || []).some(l => (l.text || "").trim()));
-      todo.forEach(i => { script.scenes[i]._acting = "pending"; serActingRedraw(i); });
-      const work = async () => {
-        while (todo.length) {
-          const i = todo.shift(), sn = script.scenes[i];
-          try {
-            const res = await send(`/api/series/${encodeURIComponent(sid)}/script/acting`, { scene: sn });
-            if (S.draftScript !== script) return;   // a new script came meanwhile: this one is gone
-            if (res.setup) sn.setup = res.setup;
-            if (Array.isArray(res.lines)) sn.lines = res.lines;
-            sn._acting = "done";
-          } catch { if (S.draftScript !== script) return; sn._acting = "failed"; }
-          serActingRedraw(i);
+    const serSaid = sn => (sn.lines || []).filter(l => l && typeof l === "object").map(l => String(l.text ?? "")).join("\n");
+    async function serActingFor(list, did) {   // write the missing acting (of these scenes, or all) of a kept script
+      const sid = S.activeSeriesId, id = did || S.draftScript?._draft_id;
+      if (!sid || !id) return;
+      try {
+        if (id === S.draftScript?._draft_id) {
+          (list && list.length ? list : (S.draftScript.scenes || []).map((_, i) => i)).forEach(i => {
+            const sn = S.draftScript.scenes?.[i];
+            if (sn && sn._acting === "done" && !serHasActing(sn)) { sn._acting = "cleared"; delete sn._act_error; }
+          });
+          await serDraftSaveNow();   // (its latest lines first)
         }
-      };
-      await Promise.all([work(), work(), work()]);
+        const r = await send(`/api/series/${encodeURIComponent(sid)}/draft/acting`, { id, scenes: list && list.length ? list : undefined });
+        S.draftList = r.drafts || S.draftList;
+        if (S.draftScript?._draft_id === id) (r.queued || []).forEach(i => {
+          const sn = S.draftScript.scenes[i];
+          if (sn) { sn._acting = "queued"; sn._act_error = ""; serActingRedraw(i); }
+        });
+        if (!(r.queued || []).length) toast("Nothing is missing there now.", "ok");
+        serDraftRefreshBits(); serDraftPollSoon(1500);
+      } catch (err) { toast(err.message, "bad"); }
     }
-    function serActingKick() {   // once per script: every scene that has lines and no acting yet
-      const sc = S.draftScript;
-      if (!sc || sc._actingStarted || sc.fallback || !(sc.scenes || []).length) return;
-      sc._actingStarted = true;
-      serActingFor(sc.scenes.map((sn, i) => serHasActing(sn) ? -1 : i).filter(i => i >= 0));
+    function serActingKick() { serDraftPollSoon(1200); }   // (a new script's acting is started by the server itself)
+    let serPollT = null;
+    function serDraftPollSoon(ms = 2500) { clearTimeout(serPollT); serPollT = setTimeout(serDraftPoll, ms); }
+    async function serDraftPoll() {
+      const sid = S.activeSeriesId;
+      if (!sid || S.view !== "series") return;
+      const id = S.draftScript?._draft_id;
+      try {
+        const r = await api(`/api/series/${encodeURIComponent(sid)}/draft/state${id ? `?id=${encodeURIComponent(id)}` : ""}`);
+        if (S.activeSeriesId !== sid) return;
+        S.draftList = r.drafts || []; S.draftListFor = sid;
+        if (r.next_ep) { S.draftNextEp = r.next_ep; S.draftContinuity = r.continuity || "arc"; }
+        if (id && S.draftScript?._draft_id === id) (r.scenes || []).forEach((srv, i) => {
+          const sn = S.draftScript.scenes?.[i];
+          if (!sn || serSaid(sn) !== srv._said) return;   // (rewritten on the page meanwhile)
+          if (sn._acting === "done" && serHasActing(sn)) return;   // (already here, maybe edited: the page's wins)
+          if (sn._acting === "cleared" && !serHasActing(sn) && !["queued", "done", "failed"].includes(srv._acting)) return;
+          if (srv._acting === sn._acting && srv._acting !== "done") return;
+          ["setup", "lines", "mentions", "_acting", "_act_error", "_act_tries"].forEach(k => { if (k in srv) sn[k] = srv[k]; });
+          serActingRedraw(i);
+        });
+        serDraftRefreshBits();
+        if ((S.draftList || []).some(x => x.health?.acting_writing > 0)) serDraftPollSoon();
+      } catch { serDraftPollSoon(6000); }
+    }
+    // the health of the open script, worked out here from what is on the page (typed edits too), by the same rules
+    // as the server's (studio/drafts.py health): Approve and Queue wait until it is ready
+    function serScriptHealth(sc) {
+      const scenes = sc?.scenes || [];
+      const spoken = sn => (sn.lines || []).some(l => String(l?.text || "").trim()) || !!String(sn.dialogue || "").trim();
+      const prompt = (sn, i) => String(document.querySelector(`[data-ser-scene-field="visual_prompt"][data-idx="${i}"]`)?.value ?? sn.visual_prompt ?? "").trim();
+      const h = { scenes: scenes.length, no_lines: [], acted: 0, writing: [], failed: [], missing: [], no_prompt: [], cast_missing: [] };
+      scenes.forEach((sn, i) => {
+        if (!spoken(sn)) { h.no_lines.push(i + 1); return; }
+        if (serHasActing(sn)) h.acted++;
+        else if (sn._acting === "queued") h.writing.push(i + 1);
+        else if (sn._acting === "failed") h.failed.push(i + 1);
+        else h.missing.push(i + 1);
+      });
+      scenes.forEach((sn, i) => { if (!prompt(sn, i)) h.no_prompt.push(i + 1); });
+      const said = new Set(scenes.flatMap(sn => (sn.lines || []).map(l => String(l?.speaker || "").trim().toLowerCase())));
+      h.cast_missing = (sc?.cast || []).filter(n => { const w = String(n).trim().toLowerCase(); return !said.has(w) && ![...said].some(x => x.startsWith(w)); });
+      const why = [];
+      if (h.writing.length) why.push(`acting is still being written for scene${h.writing.length > 1 ? "s" : ""} ${h.writing.join(", ")}`);
+      if (h.failed.length) why.push(`acting could not be added to scene${h.failed.length > 1 ? "s" : ""} ${h.failed.join(", ")}`);
+      if (h.missing.length) why.push(`scene${h.missing.length > 1 ? "s" : ""} ${h.missing.join(", ")} ${h.missing.length > 1 ? "have" : "has"} no acting yet`);
+      if (h.no_lines.length) why.push(`scene${h.no_lines.length > 1 ? "s" : ""} ${h.no_lines.join(", ")} ${h.no_lines.length > 1 ? "have" : "has"} no spoken lines`);
+      if (h.no_prompt.length) why.push(`scene${h.no_prompt.length > 1 ? "s" : ""} ${h.no_prompt.join(", ")} ${h.no_prompt.length > 1 ? "have" : "has"} no visual prompt`);
+      if (h.cast_missing.length) why.push(`${h.cast_missing.join(", ")} ${h.cast_missing.length > 1 ? "have" : "has"} no lines yet`);
+      h.why = why;
+      h.ready = scenes.length > 0 && !why.length;
+      return h;
+    }
+    function serDraftRefreshBits() {   // the cards and the Approve buttons, drawn again in place
+      const bar = document.getElementById("ser_kept_bar");
+      if (bar) bar.outerHTML = serDraftsBarHtml();
+      const gate = document.getElementById("ser_gate");
+      if (gate && S.draftScript) gate.outerHTML = serApproveHtml(S.draftScript);
+    }
+    document.addEventListener("input", e => {   // a visual prompt typed in: the Approve buttons follow
+      if (!e.target.closest?.('[data-ser-scene-field="visual_prompt"]')) return;
+      clearTimeout(window.__serGateT);
+      window.__serGateT = setTimeout(() => { const g = document.getElementById("ser_gate"); if (g && S.draftScript) g.outerHTML = serApproveHtml(S.draftScript); }, 400);
+    });
+    // the Approve / Queue buttons (or Resume, for a stopped episode's script), waiting for a kept script to be ready
+    function serApproveHtml(sc) {
+      if (sc._ep_num && sc._resume) return `<div id="ser_gate" style="max-width:560px;text-align:right">
+            <small class="sub" style="font-size:12.5px;line-height:1.5;display:block">📝 This is <b>Episode ${sc._ep_num}</b>'s script: it was stopped part-way${sc._resume.done != null ? ` (${sc._resume.done} of ${sc._resume.total} scenes made, they are kept)` : ""}.
+              Resume it with <b>▶ Resume production</b> in the banner above or in <b>🎬 Production</b>. Changes made here are saved into it: the scenes you change are made again, the others stay as they are.</small>
+          </div>`;
+      const h = sc._draft_id ? serScriptHealth(sc) : { ready: true, why: [] };
+      const off = h.ready ? "" : `disabled title="Not ready yet: ${esc(h.why.join("; "))}"`;
+      const retry = (h.failed?.length || h.missing?.length) && !h.writing?.length;
+      return `<div id="ser_gate" style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button class="btn primary" data-act="ser-approve-prod" style="font-size:14px;padding:10px 18px" ${off}>
+                ${ic("play")} 🚀 Approve & Start Full Production${S.draftNextEp ? ` · Episode ${S.draftNextEp}` : ""}
+              </button>
+            </div>
+            ${h.ready ? `<small style="font-size:12px;color:var(--good);font-weight:600">✓ Ready to make: every scene has its lines, acting and visual prompt</small>`
+              : `<small style="font-size:12px;color:var(--brand-deep);text-align:right;max-width:560px">⏳ Not ready yet: ${esc(h.why.join("; "))}${retry ? ` <button type="button" class="btn sm" data-act="ser-draft-complete" data-id="${esc(sc._draft_id)}" style="height:24px;font-size:11px;padding:0 8px;margin-left:4px">↻ Write the missing acting</button>` : ""}</small>`}
+          </div>`;
     }
 
     // A place picture still being made comes back as a "making it" picture 641 px wide: ask again in a few seconds,
@@ -23897,7 +24358,7 @@
         <div class="ce3-head">
           <div>
             <b title="${esc(ep.title || `Episode ${ep.episode_num}`)}">Episode ${ep.episode_num} · ${esc(ep.title)}</b>
-            <span>${fmt(ep.duration || 0)} · ${esc(s?.title || '3D Series')} · ${isMaster ? '16:9 Master Video' : '9:16 Viral Short'}</span>
+            <span>${fmt(ep.duration || 0)} · ${esc(s?.title || 'Show')} · ${isMaster ? '16:9 Master Video' : '9:16 Viral Short'}</span>
           </div>
           <button class="btn icon ghost sm" data-act="closedlg" aria-label="Close">${ic("x")}</button>
         </div>
@@ -24026,7 +24487,7 @@
         </div>
       ` : ''}
 
-      ${S.libView === 'series' ? `<button type="button" class="btn sm ghost" data-act="q-open" style="height:38px;flex-shrink:0;display:flex;align-items:center;gap:6px;white-space:nowrap" title="Approved episodes made one after the other, e.g. overnight">🌙 Queue${S.queueCount ? ` (${S.queueCount})` : ""}</button><button type="button" class="btn sm ghost" data-act="mv-open" style="height:38px;flex-shrink:0;display:flex;align-items:center;gap:6px;white-space:nowrap" title="Every movement the characters can do, for all series">🎬 Movements</button><button class="btn sm primary" data-act="ser-new-show-btn" style="white-space:nowrap;flex-shrink:0">${ic("plus")} New 3D Series</button>` : ''}
+      ${S.libView === 'series' ? `<button type="button" class="btn sm ghost" data-act="q-open" style="height:38px;flex-shrink:0;display:flex;align-items:center;gap:6px;white-space:nowrap" title="Approved episodes made one after the other, e.g. overnight">🌙 Queue${S.queueCount ? ` (${S.queueCount})` : ""}</button><button type="button" class="btn sm ghost" data-act="mv-open" style="height:38px;flex-shrink:0;display:flex;align-items:center;gap:6px;white-space:nowrap" title="Every movement the characters can do, for all series">🎬 Movements</button><button class="btn sm primary" data-act="ser-new-show-btn" style="white-space:nowrap;flex-shrink:0">${ic("plus")} New Show</button>` : ''}
     </div>
     ${S.libView === 'series' ? `
       <div class="ser-organizer" style="display:grid;gap:16px;margin-bottom:24px">
@@ -24086,7 +24547,7 @@
       }).join("") : `
           <div class="empty" style="padding:40px 20px;text-align:center">
             <b>${q ? `No series or episodes match "${esc(S.serSearchQuery)}"` : 'No series created yet'}</b>
-            <p style="margin:8px 0 16px;color:var(--dim)">${q ? 'Try searching by series title (e.g. Cosmo Critters, Bal Veer), genre, or episode name (e.g. Pippin, Glimmer).' : 'Click "New 3D Series" to start your first animated episodic show.'}</p>
+            <p style="margin:8px 0 16px;color:var(--dim)">${q ? 'Try searching by series title (e.g. Cosmo Critters, Bal Veer), genre, or episode name (e.g. Pippin, Glimmer).' : 'Click "New Show" to start your first animated episodic show.'}</p>
             ${q ? `<button type="button" class="btn sm" data-act="ser-clear-search">Clear Search</button>` : ''}
           </div>
         `}
@@ -24194,9 +24655,9 @@
         </div>
       </div>`;
       const topBar = `<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px">
-        <div><h2 style="font-size:20px;margin:0">Your Animated Shows</h2><p class="sub" style="font-size:12.5px;margin:2px 0 0">Pick a show card to open its studio, or create a new 3D series.</p></div>
+        <div><h2 style="font-size:20px;margin:0">Your Shows</h2><p class="sub" style="font-size:12.5px;margin:2px 0 0">Pick a show card to open its studio, or create a new show.</p></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-          <button type="button" class="btn sm primary" data-act="ser-new-show-btn" style="height:36px;border-radius:12px">${ic("plus")} New 3D Series</button>
+          <button type="button" class="btn sm primary" data-act="ser-new-show-btn" style="height:36px;border-radius:12px">${ic("plus")} New Show</button>
         </div>
       </div>`;
       const tabs = [
@@ -24277,16 +24738,16 @@
 
       const needSeries = S.serHub === false && (!S.activeSeries || S.activeSeries.id !== S.activeSeriesId);
       if (!S.seriesList || needSeries) {
-        box.innerHTML = `<div style="padding:60px 20px;text-align:center"><div class="spin" style="margin:0 auto 16px;width:32px;height:32px"></div><p class="sub">Loading Series Studio...</p></div>`;
+        box.innerHTML = `<div class="ldr" style="padding:60px 20px">Loading Series Studio…</div>`;
         await loadSeriesData(needSeries);
       }
 
       // If no series exists yet, show quick series creator card
       if (!S.seriesList || !S.seriesList.length) {
         box.innerHTML = `<div style="max-width:680px;margin:40px auto;padding:36px;background:var(--muted);border-radius:16px;border:1px solid var(--line);text-align:center">
-      <h2 style="font-size:22px;margin-bottom:8px">🎬 3D Episodic Series Studio</h2>
+      <h2 style="font-size:22px;margin-bottom:8px">🎬 Series Studio</h2>
       <p class="sub" style="margin-bottom:24px">Create ongoing animated shows with persistent 3D characters, memory continuity across episodes, and autonomous storytelling.</p>
-      <button class="btn primary" data-act="ser-new-show-btn" style="padding:12px 24px;font-size:15px">${ic("sparkle")} Create Your First 3D Series</button>
+      <button class="btn primary" data-act="ser-new-show-btn" style="padding:12px 24px;font-size:15px">${ic("sparkle")} Create Your First Show</button>
     </div>`;
         return;
       }
@@ -24325,6 +24786,7 @@
       // 1. Pitches Tab
       if (S.serTab === "pitches") {
         serPitchSync(s, epCount + 1);   // the saved sets for this episode (pitches.json; no AI call)
+        if (S.draftListFor !== s.id) serDraftListLoad();   // the kept scripts (for "Open it" on a suggestion)
         const ps = S.pitchSets && S.pitchSets.sid === s.id && S.pitchSets.ep === epCount + 1 ? S.pitchSets : null;
         const sets = ps?.sets || [];
         const cur = sets.find(x => x.id === S.pitchSetId) || sets[sets.length - 1] || null;
@@ -24348,7 +24810,10 @@
               const r = x.recipe ? `${rcpLabel("genre", x.recipe.genre)} · ${(x.recipe.worlds || []).map(w => rcpLabel("worlds", w).replace(/ \(.*\)$/, "")).join(", ")} · ${rcpLabel("audience", x.recipe.audience)}` : "";
               const made = x.pitches.filter(p => p.made_ep).map(p => p.made_ep);   // episodes made from this set: green
               const making = x.pitches.filter(p => p.making_ep && !p.made_ep).map(p => p.making_ep);   // being made now (or stopped part-way)
-              return `<span style="display:inline-flex;align-items:center;gap:2px"><button type="button" class="rcp-chip ${on ? "on" : ""} ${made.length || making.length ? "made" : ""}" data-act="ser-pitch-set" data-id="${esc(x.id)}" title="${esc((making.length ? "Episode " + making.join(", ") + " is in production from this set · " : "") + (made.length ? "Episode " + made.join(", ") + " made from this set · " : "") + (r ? "Made with: " + r + " · " : "") + when)}">${made.length ? "✅ " : making.length ? "⏳ " : ""}Set ${x.n}${x.pitches.some(p => p.edited) ? " ✏️" : ""}</button><button type="button" class="btn sm icon ghost" data-act="ser-pitch-set-del" data-id="${esc(x.id)}" data-n="${x.n}" title="Delete set ${x.n}" style="width:24px;height:24px;color:var(--faint)">${ic("x")}</button></span>`;
+              const scripted = x.pitches.reduce((n, p) => n + (p.scripts || 0), 0);   // scripts written and kept, not made yet
+              const look = made.length || making.length ? "made" : scripted ? "scripted" : "";
+              const writing = S.writingScript && S.writingScript.sid === S.activeSeriesId && String(S.writingScript.key).startsWith(`p:${x.id}:`);
+              return `<span style="display:inline-flex;align-items:center;gap:2px"><button type="button" class="rcp-chip ${on ? "on" : ""} ${look}" data-act="ser-pitch-set" data-id="${esc(x.id)}" title="${esc((making.length ? "Episode " + making.join(", ") + " is in production from this set · " : "") + (made.length ? "Episode " + made.join(", ") + " made from this set · " : "") + (scripted ? scripted + " script" + (scripted > 1 ? "s" : "") + " written from this set, kept in Script Review · " : "") + (r ? "Made with: " + r + " · " : "") + when)}">${writing ? `<span class="btn-spin" style="width:11px;height:11px;margin-right:5px;vertical-align:-1px"></span>` : made.length ? "✅ " : making.length ? "⏳ " : scripted ? "📝 " : ""}Set ${x.n}${x.pitches.some(p => p.edited) ? " ✏️" : ""}</button><button type="button" class="btn sm icon ghost" data-act="ser-pitch-set-del" data-id="${esc(x.id)}" data-n="${x.n}" title="Delete set ${x.n}" style="width:24px;height:24px;color:var(--faint)">${ic("x")}</button></span>`;
             }).join("")}
             <button class="btn sm" data-act="ser-fetch-pitches" title="One AI request: a new set of 3 pitches, kept beside the earlier sets">${ic("sparkle")} Refresh AI Ideas</button>
           </div>
@@ -24417,10 +24882,13 @@
               ${p.new_character ? `<div style="font-size:12px;color:var(--brand-deep);margin-bottom:12px">✨ Introduces new character: <b>${esc(p.new_character.name)}</b> (${esc(p.new_character.species || '')})</div>` : ''}
               ${(p.featured_characters || []).length ? `<div style="font-size:12px;color:var(--dim);margin-bottom:6px">👥 Features: ${(p.featured_characters || []).map(esc).join(", ")}${S.epCast && S.epCast.length ? ` <span style="color:var(--faint)">(your cast above is used)</span>` : ""}</div>` : ''}
             </div>
-            ${p.making_ep && !p.made_ep ? `<button class="btn sm" style="width:100%;margin-top:10px;background:var(--good-soft);border-color:var(--good);color:var(--good)" disabled title="Episode ${p.making_ep} is being made from this pitch: no new script is written from it while it is in production">⏳ In production · Episode ${p.making_ep}</button>`
-            : `<button class="btn primary sm" style="width:100%;margin-top:10px" data-act="ser-pick-pitch" data-idx="${i}">
-              ${ic("sparkle")} Select & Write ${targetScenes}-Scene Script (~${estMins}m)
-            </button>`}
+            ${p.making_ep && !p.made_ep ? `<button type="button" class="btn sm" style="width:100%;margin-top:10px;background:var(--good-soft);border-color:var(--good);color:var(--good)" data-act="ser-tab" data-t="prod" title="Episode ${p.making_ep} is being made from this pitch (no new script is written from it while it is in production). Click to follow it in Production.">⏳ In production · Episode ${p.making_ep} · Follow it</button>`
+            : `${p.scripts ? `<div style="margin-top:10px;padding:8px 10px;border:1px solid var(--brand-deep);background:var(--brand-soft);border-radius:8px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+                <span style="font-size:12px;color:var(--brand-deep);font-weight:600">📝 Script written${p.scripts > 1 ? ` (${p.scripts})` : ""} · kept in Script Review</span>
+                <button type="button" class="btn sm" data-act="ser-pitch-open-script" data-idx="${i}" title="Open the script written from this suggestion (no AI call)">Open it</button></div>` : ""}
+              ${writeScriptBtn(`p:${cur?.id || ""}:${i}`, `<button class="btn ${p.scripts ? "" : "primary "}sm" style="width:100%;margin-top:10px" data-act="ser-pick-pitch" data-idx="${i}" ${p.scripts ? `title="A script is already written from this suggestion: this writes another one beside it (a new AI request)"` : ""}>
+              ${ic("sparkle")} ${p.scripts ? "Write another" : "Select & Write"} ${targetScenes}-Scene Script (~${estMins}m)
+            </button>`, `btn ${p.scripts ? "" : "primary "}sm`, "width:100%;margin-top:10px")}`}
           </div>
         `).join("") : `
           <div class="card" style="grid-column:1/-1;padding:32px;text-align:center;background:var(--muted)">
@@ -24435,19 +24903,20 @@
         <p class="sub" style="font-size:12px;margin-bottom:12px">Write a specific direction, topic, or quest for Episode ${epCount + 1}:</p>
         <div style="display:flex;gap:10px">
           <textarea id="ser_custom_prompt" rows="${S.serSeedIdea ? 5 : 1}" placeholder="e.g. A 3D animated episode where our friends build a wooden treehouse..." style="flex:1;font-size:13px">${esc(S.serSeedIdea || "")}</textarea>
-          <button class="btn primary" data-act="ser-custom-script">${ic("play")} Write ${targetScenes}-Scene Script (~${estMins}m)</button>
+          ${writeScriptBtn("custom", `<button class="btn primary" data-act="ser-custom-script">${ic("play")} Write ${targetScenes}-Scene Script (~${estMins}m)</button>`, "btn primary", "")}
         </div>
       </div>
     `;
       }
 
       // 2. Script & Approval Gate Tab
-      else if (S.serTab === "script") {
-        serDraftSync(s);   // the saved draft (studio/drafts.py): a reload or restart does not lose the script
-        const sc = S.draftScript;
+      else if (S.serTab === "prod") {
+        // Production: the episode being made (or stopped part-way, or just finished) for this show. Script Review
+        // stays free meanwhile, to prepare the next episode. With more than one, each is listed with its own buttons.
         const task = prodHere;
-
-        if (task && ["interrupted", "failed"].includes(task.status) && !task.scenes && !sc && task.can_resume) {
+        setTimeout(() => serProdListLoad(s.id), 0);
+        const others = serProdOthersHtml(s.id, task);
+        if (task && ["interrupted", "failed"].includes(task.status) && !task.scenes && task.can_resume) {
           // stopped before any scene began: nothing to follow yet, but the script is saved
           bodyHtml = `<div class="card" style="padding:24px;background:var(--muted);border-radius:16px">
             <b style="font-size:15px">Episode ${task.ep_num} ${task.status === "failed" ? "stopped by an error" : "stopped before it got going"}</b>
@@ -24467,7 +24936,7 @@
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;flex-wrap:wrap;gap:12px">
             <div>
               <span class="pill ok" style="margin-bottom:6px">Production Complete!</span>
-              <h3 style="font-size:20px;font-weight:700">${esc(sc ? sc.title : 'Episode Completed')}</h3>
+              <h3 style="font-size:20px;font-weight:700">${esc(task.title || 'Episode Completed')}</h3>
               <p class="sub">Duration: ${task.duration || 0}s | 16:9 Master Video + 9:16 Shorts${task.render_seconds ? ` | ⏱️ Rendered in ${serDur(task.render_seconds)}` : ""}</p>
             </div>
             <div class="row" style="gap:8px">
@@ -24488,7 +24957,22 @@
           </div>
         </div>
       `;
-        } else if (sc && sc.scenes && sc.scenes.length) {
+        } else if (others) {
+          bodyHtml = "";
+        } else {
+          bodyHtml = `<div class="card" style="padding:40px 20px;text-align:center;background:var(--muted);border-radius:14px">
+            <p class="sub" style="font-size:14px;margin-bottom:14px">Nothing is being made for this show right now. Approve a script in Script Review & Approval to start an episode; it is followed here.</p>
+            <button class="btn primary" data-act="ser-tab" data-t="script">📝 Open Script Review & Approval</button>
+          </div>`;
+        }
+        bodyHtml = others + bodyHtml;
+      }
+      else if (S.serTab === "script") {
+        serDraftSync(s);   // the saved draft (studio/drafts.py): a reload or restart does not lose the script
+        const sc = S.draftScript;
+        const task = prodHere;
+
+        if (sc && sc.scenes && sc.scenes.length) {
           const nw = sc.narrative_walkthrough || {
             context_motivation: "Designed to explore character bonds, curious mysteries, and cooperative problem-solving through 3D storytelling.",
             previous_bridge: epCount > 0 ? `Bridges directly from Episode ${epCount}'s cliffhanger.` : "Debut franchise premiere introducing our recurring characters to their 3D world.",
@@ -24497,27 +24981,15 @@
             full_spoken_script: `Welcome to the Showrunner's Walkthrough for ${sc.title || 'this episode'}. ${sc.synopsis || ''}. Enjoy the adventure!`
           };
 
-          bodyHtml = `
+          const oldNote = serDraftOutdated((S.draftList || []).find(x => x.id === sc._draft_id));
+          bodyHtml = `${serDraftsBarHtml()}${oldNote && !sc._ep_num ? `<div style="margin:-8px 0 16px;padding:10px 14px;border:1px solid var(--brand-deep);background:var(--brand-soft);border-radius:10px;font-size:12.5px;color:var(--brand-deep)">⚠ This script was ${esc(oldNote)}</div>` : ""}
         <div style="margin-bottom:20px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
           <div>
             <span class="pill primary" style="margin-bottom:4px">Director's Review & Approval Gate</span>
             <h3 style="font-size:18px;font-weight:700">${esc(sc.title || 'Draft Script')}</h3>
             <p class="sub">${esc(sc.synopsis || '')} (${sc.scenes.length} Scenes)</p>
           </div>
-          ${sc._ep_num && sc._resume ? `<div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
-            <div style="display:flex;gap:8px;flex-wrap:wrap">
-              <button class="btn" data-act="ser-approve-queue" style="font-size:14px;padding:10px 18px" title="Carry on with Episode ${sc._ep_num} in the background: finished scenes are kept">🌙 Resume in Queue</button>
-              <button class="btn primary" data-act="ser-approve-prod" style="font-size:14px;padding:10px 18px" title="Carry on with Episode ${sc._ep_num} from where it stopped: finished scenes are kept; a scene you changed here is made again">
-                ${ic("play")} Resume production · Episode ${sc._ep_num}
-              </button>
-            </div>
-            <small class="sub" style="font-size:12px;text-align:right">Episode ${sc._ep_num} was stopped part-way${sc._resume.done != null ? ` · ${sc._resume.done} of ${sc._resume.total} scenes already made` : ""}: they are kept. Only scenes you change here are made again.</small>
-          </div>` : `<div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button class="btn" data-act="ser-approve-queue" style="font-size:14px;padding:10px 18px" title="Start making this episode in the background right away so you can start multiple episodes at once">🌙 Start in Queue</button>
-            <button class="btn primary" data-act="ser-approve-prod" style="font-size:14px;padding:10px 18px">
-              ${ic("play")} 🚀 Approve & Start Full Production
-            </button>
-          </div>`}
+          ${serApproveHtml(sc)}
         </div>
 
         <!-- Director's Episode Narrative & Walkthrough Card with Audio Playback -->
@@ -24572,9 +25044,9 @@
             <p class="sub" id="ser_est_dur_hdr" style="font-size:12px;margin:0">${serLengthText(sc)}</p>
           </div>
           <div class="row" style="gap:8px">
-            <button type="button" class="btn sm" data-act="ser-regen-script" style="display:flex;align-items:center;gap:6px" title="Re-generate full episode script with AI">
+            ${writeScriptBtn(((s0) => s0.set_id ? `p:${s0.set_id}:${+s0.idx}` : "regen")((S.draftList || []).find(x => x.id === sc._draft_id)?.source || {}), `<button type="button" class="btn sm" data-act="ser-regen-script" style="display:flex;align-items:center;gap:6px" title="Write the whole episode again with AI: the new script is kept beside this one (nothing is overwritten)">
               ${ic("sparkle")} Re-write Script
-            </button>
+            </button>`, "btn sm", "display:flex;align-items:center;gap:6px")}
             <button type="button" class="btn sm primary" data-act="ser-ai-add-scene" style="display:flex;align-items:center;gap:6px;box-shadow:0 1px 4px rgba(249,115,22,0.2)" title="AI generates next scene continuing from current story context">
               ${ic("sparkle")} ✨ AI Generate Next Scene
             </button>
@@ -24658,7 +25130,7 @@
                   <button type="button" class="btn sm ghost" data-act="ser-scene-prompt-suggest" data-idx="${i}" style="padding:2px 8px;font-size:11px;height:24px">${ic("sparkle")} Suggest Prompt</button>
                 </div>
                 <textarea rows="2" data-ser-scene-field="visual_prompt" data-idx="${i}" style="width:100%;font-size:12px;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:#fff;line-height:1.4;color:var(--text)" placeholder="Visual prompt for 3D generation...">${esc(sn.visual_prompt || '')}</textarea>
-                <div id="ser_prompt_ideas_${i}" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"></div>
+                <div id="ser_prompt_ideas_${i}" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${serPromptIdeasHtml(sn._prompt_ideas || [], i)}</div>
               </div>
             </div>`;
           }).join("")}
@@ -24674,9 +25146,9 @@
         </div>
       `;
         } else {
-          bodyHtml = `
+          bodyHtml = `${serDraftsBarHtml()}
         <div class="card" style="padding:48px 20px;text-align:center;background:var(--muted);border-radius:14px">
-          <p class="sub" style="font-size:14px;margin-bottom:14px">No draft script currently active for review.</p>
+          <p class="sub" style="font-size:14px;margin-bottom:14px">${(S.draftList || []).length ? "Pick one of the kept scripts above to review it." : "No draft script currently active for review."}</p>
           <button class="btn primary" data-act="ser-tab" data-t="pitches">${ic("sparkle")} Pick an AI Pitch from Ideas</button>
         </div>
       `;
@@ -24684,6 +25156,19 @@
       }
 
       // 3. Character Vault Tab
+      else if (S.serTab === "things") {
+        if (S.thListFor !== s.id) setTimeout(() => thingsLoad(), 0);
+        bodyHtml = `<div class="card" style="padding:20px 24px;border-radius:14px;background:var(--muted);border:1px solid var(--line)">
+          <h3 style="font-size:17px;font-weight:700;margin:0">📦 Things</h3>
+          <p class="sub" style="font-size:12.5px;margin:4px 0 14px">Objects this show's stories use, kept so they look the same in every episode. Built-in things (a ball, a kite, a lantern…) need nothing here.</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px">
+            <input id="th_new" placeholder="A new thing, e.g. magic lamp, school bag, golden key" style="flex:1 1 320px;height:40px" />
+            <button type="button" class="btn primary sm" data-act="th-add">${ic("plus")} Add thing</button>
+          </div>
+          <div id="th_list">${S.thListFor === s.id ? thingsGridHtml(S.thList || []) : `<div class="ldr">Loading the things…</div>`}</div>
+        </div>`;
+        setTimeout(() => $$("#th_list img[data-src]:not([src])").forEach(img => thPreview(img, 0)), 0);   // (pictures already here are kept)
+      }
       else if (S.serTab === "places") {
         bodyHtml = serPlacesHtml(s);
       }
@@ -24878,25 +25363,23 @@
 
       box.innerHTML = `
     <div class="ser-studio-wide" style="max-width:1680px;width:100%;margin:0 auto;padding:8px 0 20px;box-sizing:border-box">
-      <!-- Show Header with PeakCut Design Tokens -->
-      <div style="position:relative;display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:16px;margin-bottom:24px;padding-bottom:20px;border-bottom:1px solid var(--line)">
-        <!-- back to all shows: top right, on the title's line (like the Movements and Queue pages' back buttons) -->
-        <button type="button" class="btn sm" data-act="ser-hub-back" style="position:absolute;top:0;right:0;height:36px;padding:0 14px;background:var(--accent-soft,#fff7ed);border:1.5px solid var(--accent,#f97316);color:var(--accent,#ea580c);font-weight:700;white-space:nowrap;border-radius:10px" title="All your shows">← Back to all shows</button>
-        <div style="min-width:0;flex:1 1 420px">
-          <div style="display:flex;align-items:center;gap:10px;margin-bottom:4px;padding-right:190px;flex-wrap:wrap">
-            <h2 style="font-size:22px;font-weight:700">${esc(s.title)}</h2>
-            <span class="pill primary">${esc(s.aspect_ratio || '16:9')}</span>
-            <span class="pill">${esc(s.genre || '3D Animation')}</span>
-            <span class="pill ok">${(s.default_language || 'en').toUpperCase()}</span>
-          </div>
-          ${S.rcpOpts ? `<div style="margin-top:6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">${rcpSummaryHtml(rcpOfSeries(s))}<button type="button" class="btn sm ghost" data-act="rcp-open" title="Change the show's title, genre, recipe, language, aspect or continuity" style="padding:2px 10px;font-size:12px">✏️ Edit</button></div>` : `<p class="sub" style="font-size:13px">${esc(s.visual_style || '')}</p>`}
+      <!-- Show Header: the title and "Back to all shows" on one line; the tags, Edit and the show's tools below -->
+      <div style="margin-bottom:20px;padding-bottom:16px;border-bottom:1px solid var(--line)">
+        <div style="display:flex;align-items:center;gap:12px">
+          <h2 style="font-size:22px;font-weight:700;margin:0;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(s.title)}">${esc(s.title)}</h2>
+          <button type="button" class="btn sm" data-act="ser-hub-back" style="flex-shrink:0;height:36px;padding:0 14px;background:var(--accent-soft,#fff7ed);border:1.5px solid var(--accent,#f97316);color:var(--accent,#ea580c);font-weight:700;white-space:nowrap;border-radius:10px" title="All your shows">← Back to all shows</button>
         </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px 16px;flex-wrap:wrap;margin-top:10px">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0;flex:1 1 380px">
+            <span class="pill primary">${esc(s.aspect_ratio || '16:9')}</span>
+            <span class="pill ok">${(s.default_language || 'en').toUpperCase()}</span>
+            ${S.rcpOpts ? `${rcpSummaryHtml(rcpOfSeries(s)).replace('class="rcp-sum"', 'class="rcp-sum" style="display:contents"')}
+            <button type="button" class="btn sm ghost" data-act="rcp-open" title="Change the show's title, genre, recipe, language, aspect or continuity" style="padding:2px 10px;font-size:12px">✏️ Edit</button>`
+            : `<span class="pill">${esc(s.genre || '3D Animation')}</span><span class="sub" style="font-size:12.5px">${esc(s.visual_style || '')}</span>`}
+          </div>
 
-        <!-- Stylized PeakCut Controls: back to all shows on top (like the other pages' back buttons), the show's tools below -->
-        <div class="ser-head-tools" style="display:flex;flex-direction:column;align-items:flex-end;gap:10px;margin-left:auto">
-        <div class="row" style="align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end">
-          <!-- Searchable Voiceover Language Dropdown -->
-          ${searchPicker("ser_lang_select", "🌐", "Voiceover language", SER_LANGUAGES, s.default_language || "hi", "Search language...")}
+          <!-- the show's tools -->
+          <div class="row ser-head-tools" style="align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end;margin-left:auto">
 
           <!-- Searchable Series Switcher Dropdown -->
           ${searchPicker("ser_switcher", "🎬", "Select series show", (S.seriesList || []).map(item => ({
@@ -24907,19 +25390,16 @@
       })), s.id, "Search series shows...")}
 
           <button type="button" class="btn sm ghost" data-act="ser-delete-show" data-sid="${esc(s.id)}" data-title="${esc(s.title)}" style="color:#ef4444;border-color:rgba(239,68,68,0.25);height:36px;display:flex;align-items:center;gap:6px" title="Delete this show">${ic("trash")} Delete</button>
-          <button type="button" class="btn sm" data-act="th-open" style="height:36px;padding:0 12px;background:var(--muted);border:1px solid var(--line-2,#d5cec6);color:var(--text);font-weight:600;border-radius:10px;flex-shrink:0;display:flex;align-items:center;gap:6px;white-space:nowrap" title="The show's own things (a basket, a magic lamp…): recolour or redesign them">📦 Things</button>
-          <button type="button" class="btn sm" data-act="rcp-open" style="height:36px;padding:0 12px;background:var(--muted);border:1px solid var(--line-2,#d5cec6);color:var(--text);font-weight:600;border-radius:10px;flex-shrink:0;display:flex;align-items:center;gap:6px;white-space:nowrap" title="Everything chosen for this show: title, genre, recipe, language, aspect, continuity. Changes apply to the next episodes">✏️ Show settings</button>
           <button type="button" class="btn sm" data-act="q-open" style="height:36px;padding:0 12px;background:var(--muted);border:1px solid var(--line-2,#d5cec6);color:var(--text);font-weight:600;border-radius:10px;flex-shrink:0;display:flex;align-items:center;gap:6px;white-space:nowrap" title="Approved episodes made one after the other, e.g. overnight">🌙 Queue${S.queueCount ? ` (${S.queueCount})` : ""}</button>
           <button type="button" class="btn sm" data-act="mv-open" style="height:36px;padding:0 12px;background:var(--muted);border:1px solid var(--line-2,#d5cec6);color:var(--text);font-weight:600;border-radius:10px;display:flex;align-items:center;gap:6px;white-space:nowrap" title="Every movement the characters can do, for all series">🎬 Movements</button>
-          <button class="btn sm primary" data-act="ser-new-show-btn" style="height:36px;display:flex;align-items:center;gap:6px">${ic("plus")} New 3D Series</button>
-        </div>
+          <button class="btn sm primary" data-act="ser-new-show-btn" style="height:36px;display:flex;align-items:center;gap:6px">${ic("plus")} New Show</button>
+          </div>
         </div>
       </div>
 
       ${serTabsHtml(s, prodHere, epCount, charCount)}
 
-      ${prodHere && prodHere.status === "rendering" && S.serTab !== "script" ? serProdMiniHtml(prodHere) : ""}
-      ${prodHere && prodHere.status === "interrupted" && S.serTab !== "script" ? `<div class="pp-mini" id="ser_prod_mini"><b>Episode ${prodHere.ep_num} stopped part-way</b><small>${esc(prodHere.message || "")}</small>${prodHere.can_resume ? `<button type="button" class="btn sm primary" data-act="ser-prod-resume" data-sid="${esc(s.id)}" data-ep="${prodHere.ep_num}">${ic("play")} Resume production</button>${+S.draftScript?._ep_num === +prodHere.ep_num ? `<button type="button" class="btn sm" data-act="ser-tab" data-t="script" title="Its script is already open in Script Review">📝 Back to the open script</button>` : `<button type="button" class="btn sm" data-act="ser-prod-script" data-sid="${esc(s.id)}" data-ep="${prodHere.ep_num}" title="Open the script this episode is made from in Script Review (no AI calls)">📝 Open the saved script</button>`}` : `<button type="button" class="btn sm" data-act="ser-tab" data-t="script">Open</button>`}</div>` : ""}
+      ${S.serTab !== "prod" ? serProdBannerHtml(s, prodHere) : ""}
       <!-- Tab Body -->
       <div>${bodyHtml}</div>
     </div>
@@ -25684,7 +26164,7 @@
           return;
         }
         if (a === "ser-new-show-btn") {   // asked first, so a stray click does not start a new show
-          if (!await ask("Start a new 3D series?", "The New 3D Series form opens. The AI is used only when you press Get ideas, Suggest or Build series.", "Start")) return;
+          if (!await ask("Start a new show?", "The New Show form opens. The AI is used only when you press Get ideas, Suggest or Build series.", "Start")) return;
           return openNewShowModal();
         }
         if (a === "ser-mkt-switch") {
@@ -25722,6 +26202,13 @@
             return drawSeriesStudio();
           } catch (e) { return toast(e.message || "Could not open the saved script", "bad"); }
         }
+        if (a === "ser-prod-follow") {   // the Production tab's panel shows this episode now
+          const it = (S.serProdAll?.[d.sid]?.list || []).find(x => +x.ep_num === +d.ep);
+          S.serProdStatus = { ...(it || {}), ep_num: +d.ep, status: it?.status || "rendering", message: it?.message || "Loading…" };
+          S.serProdSid = d.sid;
+          if (S.serProdStatus.status === "rendering") serWatchProduction(d.sid, +d.ep);
+          return drawSeriesStudio();
+        }
         if (a === "ser-prod-stop") {   // stop: everything finished is kept, and Resume carries on
           if (!await ask("Stop making this episode?", "It stops within a few seconds. Finished scenes, their voices and the part of this scene already drawn are all kept: press Resume later to carry on from there.", "Stop")) return;
           const done = busy(b, "Stopping…");
@@ -25744,7 +26231,7 @@
             // which episode is being made: its card then shows no Resume button while it runs
             S.serProdStatus = { ...(S.serProdStatus || {}), status: "rendering", ep_num: +d.ep, message: "Starting again…" };
             S.serProdSid = d.sid;
-            S.serTab = "script";   // straight to the production panel (Script Review & Approval), where it is followed
+            S.serTab = "prod";   // straight to the Production tab, where it is followed
             window.scrollTo({ top: 0, behavior: "smooth" });
             serWatchProduction(d.sid, +d.ep);
             drawSeriesStudio();
@@ -25915,7 +26402,7 @@
           S.avatarVer = Date.now();
           await loadSeriesData(true);
           drawShell();
-          toast(`Created 3D Series "${title}" with ${chars.length} characters in Vault!`, "ok");
+          toast(`Created the show "${title}" with ${chars.length} characters in Vault!`, "ok");
           if (S.view === "library") drawLibraryOrganizer();
           else drawSeriesStudio();
           return;
@@ -25998,19 +26485,20 @@
           const done = busy(b, "Suggesting…");
           try {
             const res = await send(`/api/series/${encodeURIComponent(S.activeSeriesId)}/scenes/suggest-prompt`,
-              { scene: sc, hint: sc.setting || sc.visual_prompt || "", count: 3 });
+              { scene: sc, hint: sc.setting || sc.visual_prompt || "", count: 3, idx, draft_id: S.draftScript?._draft_id });
             S.scenePromptIdeas = S.scenePromptIdeas || {};
             S.scenePromptIdeas[idx] = res.prompts || [];
+            sc._prompt_ideas = res.prompts || [];   // kept with the scene (the server saved them in draft.json too)
+            serDraftSaveNow();
             const box = $("#ser_prompt_ideas_" + idx);
-            if (box) box.innerHTML = S.scenePromptIdeas[idx].map((p, k) =>
-              `<button type="button" class="btn sm ghost" data-act="ser-scene-prompt-pick" data-idx="${idx}" data-pi="${k}" title="${esc(p.visual_prompt)}" style="font-size:11.5px;padding:4px 10px;border:1px solid var(--line);background:#fff">✨ <b>${esc(p.label)}</b>${p.kit ? ` · ${esc(p.kit)}` : ""}${p.time ? ` · ${esc(p.time)}` : ""}</button>`).join("");
+            if (box) box.innerHTML = serPromptIdeasHtml(S.scenePromptIdeas[idx], idx);
           } catch (e) { toast(e.message || "Could not suggest prompts", "bad"); }
           finally { done(); }
           return;
         }
         if (a === "ser-scene-prompt-pick") {
           const idx = +d.idx, pi = +d.pi;
-          const p = S.scenePromptIdeas?.[idx]?.[pi];
+          const p = (S.scenePromptIdeas?.[idx] || S.draftScript?.scenes?.[idx]?._prompt_ideas)?.[pi];
           const sc = S.draftScript?.scenes?.[idx];
           if (!p || !sc) return;
           sc.visual_prompt = p.visual_prompt || sc.visual_prompt;
@@ -26077,6 +26565,42 @@
           await loadSeriesData(true); return drawSeriesStudio();
         }
         if (a === "ser-act-add") { serActingFor([+d.idx]); return; }
+        if (a === "ser-draft-complete") { serActingFor(null, d.id); return; }   // a card's "Retry the missing"
+        if (a === "ser-pitch-open-script") {   // the newest script written from this suggestion, in Script Review
+          const set = S.pitchSets?.sets?.find(x => x.id === S.pitchSetId) || S.pitchSets?.sets?.[S.pitchSets.sets.length - 1];
+          const hit = (S.draftList || []).filter(x => x.source?.set_id === set?.id && +x.source?.idx === +d.idx).pop();
+          if (!hit) { serDraftListLoad(); return toast("Its script is not in the list yet: try again in a moment.", "warn"); }
+          syncDomToDraftScript(); serDraftSaveNow();
+          try {
+            const r = await send(`/api/series/${encodeURIComponent(S.activeSeriesId)}/draft/open`, { id: hit.id });
+            serAdoptDraft(r.draft); S.draftList = r.drafts || S.draftList;
+            S.serTab = "script";
+          } catch (err) { toast(err.message, "bad"); }
+          return drawSeriesStudio();
+        }
+        if (a === "ser-draft-open") {   // another kept script in Script Review (the open one is saved first)
+          if (d.id === S.draftScript?._draft_id) return;   // (it is open already)
+          syncDomToDraftScript(); serDraftSaveNow();
+          try {
+            const r = await send(`/api/series/${encodeURIComponent(S.activeSeriesId)}/draft/open`, { id: d.id });
+            serAdoptDraft(r.draft); S.draftList = r.drafts || S.draftList;
+            if (r.next_ep) S.draftNextEp = r.next_ep;
+          } catch (err) { toast(err.message, "bad"); }
+          return drawSeriesStudio();
+        }
+        if (a === "ser-draft-del") {
+          const x = (S.draftList || []).find(y => y.id === d.id);
+          const xs = x?.source || {};
+          const which = (xs.set_id ? `Set ${xs.set_n || "(deleted)"} · Option ${(+xs.idx || 0) + 1}` : "Your own idea") + (xs.take ? ` · Take ${xs.take}` : "");
+          if (!await ask("Delete this script?", `${which}: "${x?.title || "This script"}" is removed from the kept scripts, with its acting. Writing it again would be a new AI request.`, "Delete", true)) return;
+          try {
+            const r = await send(`/api/series/${encodeURIComponent(S.activeSeriesId)}/draft?id=${encodeURIComponent(d.id)}`, {}, "DELETE");
+            S.draftList = r.drafts || [];
+            if (S.draftScript?._draft_id === d.id) serAdoptDraft(r.draft || null);
+            S.pitchSets = null; S.pitchSetsLoading = null;   // its pitch loses the "script written" colour if it was the only one
+          } catch (err) { toast(err.message, "bad"); }
+          return drawSeriesStudio();
+        }
         if (a === "ser-act-del") {   // remove one item of a scene's acting before production
           const sn = S.draftScript?.scenes?.[+d.idx]; if (!sn) return;
           const k = +d.k, ln = sn.lines?.[+d.line];
@@ -26085,6 +26609,8 @@
           else if (d.kind === "do") ln?.do?.splice(k, 1);
           else if (d.kind === "react") ln?.react?.splice(k, 1);
           else if (d.kind === "camera" && ln) delete ln.camera;
+          if (!serHasActing(sn)) { sn._acting = "cleared"; delete sn._act_error; }
+          serDraftSaveNow();
           return drawSeriesStudio();
         }
         if (a === "mv-open") { S.movesOpen = true; S.moves = null; S.movesError = ""; return drawSeriesStudio(); }
@@ -26395,7 +26921,7 @@
         }
         if (a === "ser-fetch-pitches") {   // one AI request: a new set, kept in pitches.json with the others
           const ep = (S.activeSeries?.episodes || []).length + 1;
-          const done = busy(b, "Writing a new set of pitches…");
+          const done = busy(b, "Writing 3 new ideas (up to a minute)…");
           try {
             const r = await send(`/api/series/${encodeURIComponent(S.activeSeriesId)}/pitch-sets`,
               { ep, target_scenes: S.serTargetScenes || 12, scene_duration: S.serSceneDur || 60 });
@@ -26413,12 +26939,16 @@
           return drawSeriesStudio();
         }
         if (a === "ser-pitch-set-del") {
-          if (!await ask(`Delete set ${d.n}?`, "Its pitches are removed from this episode's saved sets.", "Delete", true)) return;
+          if (!await ask(`Delete set ${d.n}?`, "Its pitches are removed from this episode's saved sets. New characters it brought into the Vault for an episode that was never finished are removed too (anyone in a finished episode stays).", "Delete", true)) return;
           const ep = S.pitchSets?.ep;
           try {
-            await send(`/api/series/${encodeURIComponent(S.activeSeriesId)}/pitch-sets/${encodeURIComponent(d.id)}?ep=${ep}`, {}, "DELETE");
+            const r = await send(`/api/series/${encodeURIComponent(S.activeSeriesId)}/pitch-sets/${encodeURIComponent(d.id)}?ep=${ep}`, {}, "DELETE");
             S.pitchSets.sets = S.pitchSets.sets.filter(x => x.id !== d.id);
             if (S.pitchSetId === d.id) S.pitchSetId = S.pitchSets.sets.length ? S.pitchSets.sets[S.pitchSets.sets.length - 1].id : null;
+            if ((r?.removed_characters || []).length) {   // the Vault without them
+              toast(`Removed from the Vault: ${r.removed_characters.join(", ")}`, "ok");
+              await loadSeriesData(true);
+            }
           } catch (err) { toast(err.message, "bad"); }
           return drawSeriesStudio();
         }
@@ -26468,7 +26998,7 @@
           return;
         }
         if (a === "th-delete") {
-          if (!confirm(`Delete “${d.name}” from this show's things? Episodes already made keep it; new scenes design it again if a script names it.`)) return;
+          if (!await ask(`Delete “${d.name}”?`, "It is removed from this show's things. Episodes already made keep it; a new scene designs it again if a script names it.", "Delete", true)) return;
           try { await send(`/api/series/${encodeURIComponent(S.activeSeries.id)}/things/${encodeURIComponent(d.pid)}`, {}, "DELETE"); toast("Deleted", "ok"); thingsLoad(); }
           catch (e) { toast(e.message || "Could not delete it", "bad"); }
           return;
@@ -26503,43 +27033,30 @@
           if (!pitch) return;
           const targetScenes = S.serTargetScenes || 12;
           const sceneDur = S.serSceneDur || 60;
-          const done = busy(b, "Writing script…");
-          try {
-            const set = S.pitchSets?.sets?.find(x => x.id === S.pitchSetId) || S.pitchSets?.sets?.[S.pitchSets.sets.length - 1];
-            S.draftScript = await send(`/api/series/${encodeURIComponent(S.activeSeriesId)}/script`, {
-              pitch,
-              ep: (S.activeSeries?.episodes || []).length + 1,
-              pitch_ref: set ? { set_id: set.id, idx } : undefined,
-              target_scenes: targetScenes,
-              scene_duration: sceneDur,
-              cast: serEpisodeCast(pitch),
-              newcomer: !!S.epNewcomer && !pitch.new_character
-            });
-            S.serTab = "script";
-            S.serProdStatus = null;
-          } catch (err) { toast(err.message, "bad"); }
-          finally { done(); }
-          return drawSeriesStudio();
+          const set = S.pitchSets?.sets?.find(x => x.id === S.pitchSetId) || S.pitchSets?.sets?.[S.pitchSets.sets.length - 1];
+          return writeScript(`p:${set?.id || ""}:${idx}`, targetScenes, {   // (the set and the option: no other set looks busy)
+            pitch,
+            ep: (S.activeSeries?.episodes || []).length + 1,
+            pitch_ref: set ? { set_id: set.id, idx } : undefined,
+            target_scenes: targetScenes,
+            scene_duration: sceneDur,
+            cast: serEpisodeCast(pitch),
+            newcomer: !!S.epNewcomer && !pitch.new_character
+          });
         }
         if (a === "ser-custom-script") {
           const promptText = $("#ser_custom_prompt")?.value?.trim();
           if (!promptText) return toast("Type a prompt or seed idea first.", "warn");
           const targetScenes = S.serTargetScenes || 12;
           const sceneDur = S.serSceneDur || 60;
-          const done = busy(b, "Writing script…");
-          try {
-            S.draftScript = await send(`/api/series/${encodeURIComponent(S.activeSeriesId)}/script`, {
-              pitch: promptText,
-              target_scenes: targetScenes,
-              scene_duration: sceneDur,
-              cast: serEpisodeCast(null),
-              newcomer: !!S.epNewcomer
-            });
-            S.serTab = "script";
-            S.serProdStatus = null;
-          } catch (err) { toast(err.message, "bad"); }
-          finally { done(); }
-          return drawSeriesStudio();
+          S.serSeedIdea = promptText;   // (kept in the box while it is written: the page redraws meanwhile)
+          return writeScript("custom", targetScenes, {
+            pitch: promptText,
+            target_scenes: targetScenes,
+            scene_duration: sceneDur,
+            cast: serEpisodeCast(null),
+            newcomer: !!S.epNewcomer
+          });
         }
         function syncDomToDraftScript() {
           if (!S.draftScript || !S.draftScript.scenes) return;
@@ -26564,11 +27081,13 @@
               synopsis: S.draftScript.synopsis,
               scenes: S.draftScript.scenes,
               target_scene_num: n,
-              scene_duration: sceneDur
+              scene_duration: sceneDur,
+              draft_how: "add", draft_idx: n - 1, draft_id: S.draftScript?._draft_id   // (kept by the server the moment it is written)
             });
             if (res && (res.dialogue || res.visual_prompt)) {
               res.scene_num = n;
               S.draftScript.scenes.push(res);
+              serDraftSaveNow();
               toast(`✨ AI generated Scene ${n}: "${res.setting || ''}"!`, "ok");
             } else {
               toast("Could not generate scene with AI", "bad");
@@ -26594,11 +27113,13 @@
               scenes: S.draftScript.scenes,
               target_scene_num: n,
               scene_duration: S.serSceneDur || 60,
-              instruction: `Feature ${who} prominently with clear dialogue and action continuing the episode story so ${who} is included.`
+              instruction: `Feature ${who} prominently with clear dialogue and action continuing the episode story so ${who} is included.`,
+              draft_how: "add", draft_idx: n - 1, draft_id: S.draftScript?._draft_id
             });
             if (res && (res.dialogue || res.visual_prompt)) {
               res.scene_num = n;
               S.draftScript.scenes.push(res);
+              serDraftSaveNow();
               if (S.draftScript.cast_check) S.draftScript.cast_check.missing = [];
               toast(`✨ Added Scene ${n} for ${who}!`, "ok");
             } else {
@@ -26625,11 +27146,13 @@
               synopsis: S.draftScript.synopsis,
               scenes: S.draftScript.scenes,
               target_scene_num: idx + 1,
-              scene_duration: sceneDur
+              scene_duration: sceneDur,
+              draft_how: "scene", draft_idx: idx, draft_id: S.draftScript?._draft_id   // (kept by the server the moment it is written)
             });
             if (res && (res.dialogue || res.visual_prompt)) {
               res.scene_num = idx + 1;
               Object.assign(cur, res);
+              serDraftSaveNow();
               toast(`✨ Scene ${idx + 1} generated from story context!`, "ok");
             } else {
               toast("Could not write scene with AI", "bad");
@@ -26672,37 +27195,47 @@
           if (S.draftScript.scenes.length <= 1) return toast("An episode must have at least one scene.", "warn");
           S.draftScript.scenes.splice(idx, 1);
           S.draftScript.scenes.forEach((sc, i) => { sc.scene_num = i + 1; });
+          serDraftSaveNow();
           toast("Scene deleted", "ok");
           return drawSeriesStudio();
         }
         if (a === "ser-regen-script") {
           const targetScenes = S.serTargetScenes || (S.draftScript?.scenes?.length || 12);
           const sceneDur = S.serSceneDur || 60;
-          const done = busy(b, "Writing script…");
-          try {
-            const premise = S.draftScript?.title || S.draftScript?.synopsis || "Exciting 3D animated adventure";
-            S.draftScript = await send(`/api/series/${encodeURIComponent(S.activeSeriesId)}/script`, {
-              pitch: premise,
-              target_scenes: targetScenes,
-              scene_duration: sceneDur,
-              cast: S.draftScript?.cast || serEpisodeCast(null),
-              newcomer: !!S.epNewcomer
-            });
-            toast(`Generated ${S.draftScript?.scenes?.length || 0} scenes (~${Math.round((targetScenes * sceneDur) / 60)}m)!`, "ok");
-          } catch (err) { toast(err.message, "bad"); }
-          finally { done(); }
-          return drawSeriesStudio();
+          // written again from the same suggestion it came from (its whole story plan when the set is loaded), and kept
+          // under the same set and option, beside this one
+          const src = (S.draftList || []).find(x => x.id === S.draftScript?._draft_id)?.source || {};
+          const fromSet = src.set_id ? S.pitchSets?.sets?.find(x => x.id === src.set_id)?.pitches?.[+src.idx] : null;
+          const premise = fromSet || S.draftScript?.title || S.draftScript?.synopsis || "Exciting 3D animated adventure";
+          syncDomToDraftScript(); serDraftSaveNow();   // (the script open now stays kept: the new one goes beside it)
+          return writeScript(src.set_id ? `p:${src.set_id}:${+src.idx}` : "regen", targetScenes, {
+            pitch: premise,
+            pitch_ref: src.set_id ? { set_id: src.set_id, idx: +src.idx } : undefined,
+            rewrite_of: S.draftScript?._draft_id || undefined,   // (its card says "rewrite of Take 1")
+            ep: S.draftScript?._ep_num || undefined,
+            target_scenes: targetScenes,
+            scene_duration: sceneDur,
+            cast: S.draftScript?.cast || serEpisodeCast(null),
+            newcomer: !!S.epNewcomer
+          });
         }
         if (a === "ser-approve-queue") {
           syncDomToDraftScript();
+          if (S.draftScript?._draft_id && !(S.draftScript._ep_num && S.draftScript._resume)) {   // (the gate, also here)
+            const h = serScriptHealth(S.draftScript);
+            if (!h.ready) return toast("Not ready yet: " + h.why.join("; "), "warn");
+          }
           let epNum = S.draftScript?._ep_num || (S.activeSeries?.episodes || []).length + 1;
           if (!S.draftScript?._ep_num) try { epNum = (await api(`/api/series/${encodeURIComponent(S.activeSeriesId)}/next-episode`)).ep_num || epNum; } catch { }
           const done = busy(b, "Starting…");
           try {
             await send(`/api/series/${encodeURIComponent(S.activeSeriesId)}/episodes/${epNum}/approve`, { script: S.draftScript });
+            if (S.draftScript) delete S.draftScript._draft_id;   // (it left the kept scripts: never saved back into them)
             S.draftSaved = JSON.stringify(S.draftScript); S.draftSavedFor = S.activeSeriesId;   // approved: not saved as a draft again
             S.pitchSets = null; S.pitchSetsLoading = null;   // its pitch now shows In production (green)
-            toast(`Episode ${epNum} started! Track it in 🌙 Queue → Being made now.`, "ok");
+            serDraftListLoad();
+            S.draftScript = null; S.draftLoadedFor = null;   // (Script Review opens the next kept script, for the next episode)
+            toast(`Episode ${epNum} started! Follow it in the 🎬 Production tab (or 🌙 Queue → Being made now).`, "ok");
             done();
             drawSeriesStudio();
           } catch (err) { toast(err.message, "bad"); done(); }
@@ -26716,7 +27249,7 @@
           }
           S.serHub = false;
           S.serProdStatus = { status: "rendering", ep_num: +d.ep, message: "Loading…" };
-          S.serTab = "script";
+          S.serTab = "prod";
           remember("series", "clips");
           window.scrollTo({ top: 0, behavior: "smooth" });
           serWatchProduction(d.sid, +d.ep);
@@ -26772,16 +27305,23 @@
         }
         if (a === "ser-approve-prod") {
           syncDomToDraftScript();
+          if (S.draftScript?._draft_id && !(S.draftScript._ep_num && S.draftScript._resume)) {   // (the gate, also here)
+            const h = serScriptHealth(S.draftScript);
+            if (!h.ready) return toast("Not ready yet: " + h.why.join("; "), "warn");
+          }
           let epNum = S.draftScript?._ep_num || (S.activeSeries?.episodes || []).length + 1;
           if (!S.draftScript?._ep_num) try { epNum = (await api(`/api/series/${encodeURIComponent(S.activeSeriesId)}/next-episode`)).ep_num || epNum; } catch { }
           const done = busy(b, "Launching production…");
           try {
             await send(`/api/series/${encodeURIComponent(S.activeSeriesId)}/episodes/${epNum}/approve`, { script: S.draftScript });
+            if (S.draftScript) delete S.draftScript._draft_id;   // (it left the kept scripts: never saved back into them)
             S.draftSaved = JSON.stringify(S.draftScript); S.draftSavedFor = S.activeSeriesId;   // approved: not saved as a draft again
             S.pitchSets = null; S.pitchSetsLoading = null;   // its pitch now shows In production (green)
+            serDraftListLoad();
             S.serProdStatus = { status: "rendering", progress: 0, percent: 0, ep_num: epNum, message: "Starting…", started_at: Date.now() / 1000 - (S.serClockOff || 0), scenes: [] };
             S.serProdSid = S.activeSeriesId;
-            S.serTab = "script";
+            S.serTab = "prod";
+            S.draftScript = null; S.draftLoadedFor = null;   // (Script Review opens the next kept script, for the next episode)
             S.epCast = null; S.epNewcomer = false;
             drawSeriesStudio();
             serWatchProduction(S.activeSeriesId, epNum);

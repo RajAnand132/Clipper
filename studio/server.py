@@ -109,6 +109,11 @@ def _startup():
     updates.note_version(used_before=any(config.USERS_DIR.glob("*/*")))
     updates.start(idle=_nothing_running)   # looks for a newer PeakCut every minute, in the background
     discover.warm_up()
+    try:   # kept scripts whose scenes were waiting for their acting when PeakCut stopped: carried on
+        from . import acting_jobs
+        threading.Thread(target=lambda: _quiet(acting_jobs.resume_all), daemon=True).start()
+    except Exception as e:  # noqa: BLE001
+        log.warning("the kept scripts' acting was not taken up again: %s", e)
 
 
 # ================================================================ the gate: who is asking, and are they allowed
@@ -2923,8 +2928,14 @@ def _thing_out(sid: str, p: dict) -> dict:
     from studio.anim3d import props as _p
     return {"id": p["id"], "name": p.get("name", ""), "words": p.get("words") or [], "model": p.get("model") or "",
             "shapes": len(p.get("recipe") or []), "colours": _p.colours(p),
-            "preview": f"/api/series/{sid}/things/{p['id']}/preview.jpg?v="
-                       + hashlib.sha1(json.dumps([p.get("model"), p.get("recipe")], sort_keys=True).encode()).hexdigest()[:10]}
+            "preview": f"/api/series/{sid}/things/{p['id']}/preview.jpg?v=" + _thing_tag(p)}
+
+
+THING_PICTURE = "studio-1"   # how the picture is taken: changed, every thing's picture is made again once (plain studio)
+
+
+def _thing_tag(p: dict) -> str:
+    return hashlib.sha1(json.dumps([p.get("model"), p.get("recipe"), THING_PICTURE], sort_keys=True).encode()).hexdigest()[:10]
 
 
 @app.get("/api/series/{sid}/things")
@@ -2982,18 +2993,18 @@ def _series_thing_delete(sid: str, pid: str):
 
 @app.get("/api/series/{sid}/things/{pid}/preview.jpg")
 def _series_thing_preview(sid: str, pid: str, v: str = ""):
-    """A still of the thing in a scene: made when first asked for (and after each change), then kept."""
+    """A still of the thing alone in a plain studio: made when first asked for (and after each change), then kept."""
     from studio import anim3d
     from studio.anim3d import props as _p, worker
     s = memory.get_series(sid)
     p = next((x for x in _p.vault(s) if x["id"] == pid), None)
     if not p:
         raise HTTPException(404, "Thing not found")
-    tag = hashlib.sha1(json.dumps([p.get("model"), p.get("recipe")], sort_keys=True).encode()).hexdigest()[:10]
+    tag = _thing_tag(p)
     out = config.DATA_DIR / "series" / sid / "things" / f"{_motion_name(pid)}_{tag}.jpg"
     if not out.is_file():
-        if not worker.available():
-            return FileResponse(WEB / "brand" / "favicon.svg", media_type="image/svg+xml")
+        if not worker.available():   # (never kept by the browser: the real picture comes on a later ask)
+            return FileResponse(WEB / "brand" / "favicon.svg", media_type="image/svg+xml", headers={"Cache-Control": "no-store"})
 
         def work(b):
             if anim3d.thing_preview(s, p, video_formats.resolve(s), out, browser=b):
@@ -3171,8 +3182,11 @@ def _series_scene_suggest_prompt(sid: str, body: dict = Body(...)):
     s = memory.get_series(sid)
     if not s:
         raise HTTPException(404, "Series not found")
-    return concepts.suggest_scene_prompts(s, dict(body.get("scene") or {}), str(body.get("hint") or "")[:500],
-                                         int(body.get("count") or 3))
+    res = concepts.suggest_scene_prompts(s, dict(body.get("scene") or {}), str(body.get("hint") or "")[:500],
+                                        int(body.get("count") or 3))
+    if isinstance(res, dict) and res.get("prompts"):   # the ideas are kept with the scene in draft.json
+        _keep_in_draft(sid, "prompts", body.get("idx"), res, did=body.get("draft_id"))
+    return res
 
 
 @app.post("/api/series/{sid}/preview-scene")
@@ -3529,7 +3543,7 @@ def _series_pitch_set_new(sid: str, body: dict = Body(default={})):
         scenes, sec = 0, 0
     res = storyteller.pitch_next_episodes(sid, scenes, sec)
     if not res:
-        raise HTTPException(503, "No pitches came back. Check the AI page, then try again.")
+        raise HTTPException(503, storyteller.last_pitch_error or "No pitches came back. Check the AI page, then try again.")
     ep = _pitch_ep(sid, (body or {}).get("ep"))
     st = pitch_store.add_set(sid, ep, res, recipes.of_series(s), {"scenes": scenes, "sec": sec} if scenes and sec else None)
     ctx.bump()
@@ -3552,8 +3566,10 @@ def _series_pitch_set_delete(sid: str, set_id: str, ep: int | None = None):
     from studio import pitch_store
     if not pitch_store.delete_set(sid, _pitch_ep(sid, ep), set_id):
         raise HTTPException(404, "Set not found")
+    # the characters it brought in for an episode that was never finished go with it (studio/series.py)
+    removed = series_engine.drop_characters_of_set(sid, set_id)
     ctx.bump()
-    return {"ok": True}
+    return {"ok": True, "removed_characters": removed}
 
 
 @app.post("/api/series/{sid}/script")
@@ -3582,9 +3598,23 @@ def _generate_series_script(sid: str, body: dict = Body(...)):
         lang_guard.fix(script, (memory.get_series(sid) or {}).get("default_language", "en"), str(script.get("title") or ""))
     except Exception as e:  # noqa: BLE001
         log.warning("language check of the script failed: %s", e)
-    try:   # the draft is kept in a file at once: a reload or restart never loses it (studio/drafts.py)
+    try:   # actions written into the spoken words go in brackets: acted, not read aloud (studio/directions.py)
+        from studio import directions
+        directions.fix(script)
+    except Exception as e:  # noqa: BLE001
+        log.warning("direction check of the script failed: %s", e)
+    try:   # kept in a file at once, BESIDE the scripts written before (studio/drafts.py): none is ever overwritten
         from studio import drafts
-        drafts.save(sid, script, _pitch_ep(sid, body.get("ep")))
+        ref0 = body.get("pitch_ref") if isinstance(body.get("pitch_ref"), dict) else {}
+        drafts.new(sid, script, _pitch_ep(sid, body.get("ep")),
+                   {"set_id": str(ref0.get("set_id") or ""),
+                    "idx": int(ref0["idx"]) if str(ref0.get("idx", "")).lstrip("-").isdigit() else None,
+                    "title": str(script.get("title") or (pitch.get("title") if isinstance(pitch, dict) else pitch) or "")[:120],
+                    "own": (not isinstance(pitch, dict) and not ref0.get("set_id")) or None,
+                    "rewrite_of": str(body.get("rewrite_of") or "")[:20] or None})   # (Re-write Script: which one)
+        if script.get("_draft_id") and not script.get("fallback"):   # its acting, written on the server meanwhile
+            from studio import acting_jobs
+            acting_jobs.add(sid, script["_draft_id"])
     except Exception as e:  # noqa: BLE001
         log.warning("the draft script was not kept: %s", e)
     try:   # the pitch (or own idea) this episode is written from, kept until the episode is made
@@ -3602,10 +3632,25 @@ def _series_scene_acting(sid: str, body: dict = Body(...)):
     """The acting for one scene of a draft script (Script Review asks for each scene after the script arrives)."""
     if not memory.get_series(sid):
         raise HTTPException(404, "Series not found")
-    res = storyteller.write_acting(sid, dict(body.get("scene") or {}))
+    sent = dict(body.get("scene") or {})
+    res = storyteller.write_acting(sid, sent)
     if res.get("error"):
         raise HTTPException(503, res["error"])
+    _keep_in_draft(sid, "acting", body.get("idx"), res, sent=sent, did=body.get("draft_id") or sent.get("_draft_id"))
     return res
+
+
+def _keep_in_draft(sid: str, how: str, idx, result: dict, sent: dict | None = None, base: dict | None = None,
+                   did: str | None = None) -> None:
+    """Every AI answer of Script Review goes into its kept script at once (studio/drafts.py keep): it cost an AI call.
+    did: the script it was asked for (another one may be open by the time it comes back)."""
+    try:
+        if idx is None or not isinstance(result, dict):
+            return
+        from studio import drafts
+        drafts.keep(sid, how, int(idx), result, sent=sent, base=base, did=str(did) if did else None)
+    except Exception as e:  # noqa: BLE001
+        log.warning("the AI answer was not kept in the draft: %s", e)
 
 
 @app.post("/api/series/{sid}/generate-scene")
@@ -3613,7 +3658,15 @@ def _generate_series_scene(sid: str, body: dict = Body(...)):
     s = memory.get_series(sid)
     if not s:
         raise HTTPException(404, "Series not found")
-    return storyteller.generate_single_scene(sid, body)
+    res = storyteller.generate_single_scene(sid, body)
+    how = body.get("draft_how")   # "scene" (written again) or "add" (a new one), and where: kept in draft.json at once
+    if how in ("scene", "add") and isinstance(res, dict) and (res.get("dialogue") or res.get("visual_prompt")):
+        if body.get("target_scene_num"):
+            res.setdefault("scene_num", int(body["target_scene_num"]))
+        _keep_in_draft(sid, how, body.get("draft_idx"), res,
+                       base={"title": body.get("title") or "New Episode", "synopsis": body.get("synopsis") or "",
+                             "scenes": list(body.get("scenes") or [])}, did=body.get("draft_id"))
+    return res
 
 
 @app.post("/api/series/{sid}/episodes/{ep_num}/approve")
@@ -3621,36 +3674,92 @@ def _approve_series_episode(sid: str, ep_num: int, body: dict = Body(...)):
     script = body.get("script")
     if not script:
         raise HTTPException(400, "Script data is required for approval")
+    from studio import drafts, pitch_store
+    did = body.get("draft_id") or script.get("_draft_id")
+    draft = drafts.get(sid, did) if did else None
+    src = (draft or {}).get("source") or (script.get("_source") if isinstance(script.get("_source"), dict) else {}) or {}
+    if src.get("set_id"):
+        script = {**script, "_source": {"set_id": str(src["set_id"]), "idx": src.get("idx"),
+                                        "title": str(src.get("title") or script.get("title") or "")[:120]}}
+        try:
+            pitch_store.choose(sid, ep_num, {"title": script["_source"]["title"]}, str(src["set_id"]), src.get("idx"))
+        except Exception as e:  # noqa: BLE001
+            log.warning("could not record chosen pitch for ep %s: %s", ep_num, e)
     # a queued episode can be started by hand too: the queue shows it as being made and does not make it again
     res = series_engine.start_episode_production(sid, ep_num, script)
-    from studio import drafts
-    drafts.clear(sid)   # approved: the episode keeps its own copy of the script now
+    drafts.clear(sid, did)   # approved: the episode keeps its own copy now
     return res
 
 
 @app.get("/api/series/{sid}/draft")
-def _series_draft(sid: str):
-    """The script being reviewed, saved (studio/drafts.py), or null."""
+def _series_draft(sid: str, id: str | None = None):
+    """The script open in Script Review (or the one asked for), and the list of every kept script (studio/drafts.py)."""
     from studio import drafts
     if not memory.get_series(sid):
         raise HTTPException(404, "Series not found")
-    return {"draft": drafts.get(sid)}
+    return {"draft": drafts.get(sid, id), "drafts": drafts.listing(sid), **_draft_context(sid)}
+
+
+def _draft_context(sid: str) -> dict:
+    """What the kept-scripts bar needs besides the list: the number the next approved episode gets, and whether the
+    show's episodes continue one another (a script written before the latest episode was made does not know it)."""
+    from studio import episode_queue
+    return {"next_ep": episode_queue.next_episode_number(sid),
+            "continuity": (memory.get_series(sid) or {}).get("continuity") or "arc"}
+
+
+@app.post("/api/series/{sid}/draft/acting")
+def _series_draft_acting(sid: str, body: dict = Body(...)):
+    """Write (again) the missing acting of a kept script on the server: every scene without it, or the ones named
+    ({"id", "scenes": [0, 3]}). Failed scenes get 3 new tries. Works for any kept script, open or not."""
+    from studio import acting_jobs, drafts
+    did = str(body.get("id") or "")
+    if not drafts.get(sid, did):
+        raise HTTPException(404, "That script is no longer kept")
+    only = [int(i) for i in body.get("scenes") or [] if str(i).lstrip("-").isdigit()] or None
+    queued = acting_jobs.add(sid, did, only)
+    ctx.bump()
+    return {"queued": queued, "drafts": drafts.listing(sid)}
+
+
+@app.get("/api/series/{sid}/draft/state")
+def _series_draft_state(sid: str, id: str | None = None):
+    """(the page asks every few seconds while acting is being written) every kept script's counts, and the acting of
+    the one asked for, scene by scene: nothing else, so it is quick."""
+    from studio import drafts
+    rec = drafts.get(sid, id) if id else None
+    keys = drafts.ACTING_KEYS
+    scenes = [{k: sc.get(k) for k in keys if k in sc} | {"_said": drafts._said(sc)}
+              for sc in ((rec or {}).get("script", {}).get("scenes") or []) if isinstance(sc, dict)]
+    return {"drafts": drafts.listing(sid), "id": id, "scenes": scenes, **_draft_context(sid)}
+
+
+@app.post("/api/series/{sid}/draft/open")
+def _series_draft_open(sid: str, body: dict = Body(...)):
+    """Open another kept script in Script Review."""
+    from studio import drafts
+    rec = drafts.open_(sid, str(body.get("id") or ""))
+    if rec is None:
+        raise HTTPException(404, "That script is no longer kept")
+    return {"draft": rec, "drafts": drafts.listing(sid), **_draft_context(sid)}
 
 
 @app.put("/api/series/{sid}/draft")
 def _series_draft_save(sid: str, body: dict = Body(...)):
-    """Save the script being reviewed (edits, acting), so nothing is lost."""
+    """Save a script under review (edits, acting) into its kept copy, so nothing is lost."""
     from studio import drafts
     if not memory.get_series(sid) or not isinstance(body.get("script"), dict):
         raise HTTPException(400, "A script is needed")
-    rec = drafts.save(sid, body["script"], body.get("ep"))
-    return {"ok": True, "saved_at": rec["saved_at"]}
+    rec = drafts.save(sid, body["script"], body.get("ep"), body.get("id"))
+    return {"ok": True, "saved_at": rec["saved_at"], "id": rec["id"], "drafts": drafts.listing(sid)}
 
 
 @app.delete("/api/series/{sid}/draft")
-def _series_draft_clear(sid: str):
+def _series_draft_clear(sid: str, id: str | None = None):
+    """Delete a kept script (the open one when no id is given)."""
     from studio import drafts
-    return {"ok": drafts.clear(sid)}
+    ok = drafts.remove(sid, id)
+    return {"ok": ok, "drafts": drafts.listing(sid), "draft": drafts.get(sid), **_draft_context(sid)}
 
 
 @app.get("/api/series/{sid}/next-episode")
@@ -3695,7 +3804,8 @@ def _queue_add(body: dict = Body(...)):
         raise HTTPException(409, res.get("message") or "Could not add it to the queue")
     if body.get("script"):   # a newly approved script, queued: the draft is done
         from studio import drafts
-        drafts.clear(str(body.get("sid") or ""))
+        sc0 = body.get("script") if isinstance(body.get("script"), dict) else {}
+        drafts.clear(str(body.get("sid") or ""), body.get("draft_id") or sc0.get("_draft_id"))
     return res
 
 
@@ -3767,6 +3877,18 @@ def _stream_scene_preview(sid: str, ep_num: int, idx: int):
         raise HTTPException(404, "This scene is not finished yet")
     return FileResponse(p, media_type="video/mp4", content_disposition_type="inline",
                         headers={"Accept-Ranges": "bytes", "Cache-Control": "no-cache"})
+
+
+@app.put("/api/series/{sid}/episodes/{ep_num}/script")
+def _series_episode_script_save(sid: str, ep_num: int, body: dict = Body(...)):
+    """A stopped episode's script, changed in Script Review: saved into its folder; Resume makes the changed scenes
+    again and keeps every other finished one."""
+    if not isinstance(body.get("script"), dict):
+        raise HTTPException(400, "A script is needed")
+    res = series_engine.save_episode_script(sid, ep_num, body["script"])
+    if not res.get("ok"):
+        raise HTTPException(409, res.get("message") or "Could not save it")
+    return res
 
 
 @app.get("/api/series/{sid}/episodes/{ep_num}/script")

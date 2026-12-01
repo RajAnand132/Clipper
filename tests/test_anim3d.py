@@ -15,6 +15,7 @@ from unittest.mock import patch
 sys.path.insert(0, ".")
 data = Path(tempfile.mkdtemp(prefix="peakcut-3d-"))
 os.environ["PEAKCUT_DATA"] = str(data)
+os.environ["PEAKCUT_ACCOUNTS"] = "0"   # the Studio pages as the one owner (tests/run.py turns sign-in on for the others)
 os.environ["PEAKCUT_IMAGE_PROVIDERS"] = "procedural"
 os.environ["PEAKCUT_3D_HEIGHT"] = "360"      # small and quick for the test
 os.environ["PEAKCUT_3D_FPS"] = "12"
@@ -62,11 +63,17 @@ spec = director.build_spec(sc, series, fmt, "en", spans, words, 9.5, 1, "16:9", 
 ids = [c["id"] for c in spec["cast"]]
 check("the cast is the speakers (the narrator is not on screen)", ids == ["chintu", "bhalu"])
 check("the world follows the setting", spec["world"]["preset"] == "forest_autumn")
-check("the first scene starts with someone walking in", any(w["kind"] == "in" for c in spec["cast"] for w in c["walk"]))
+# (plan 20 part C: a scene opens one of five ways — busy, from the back, from the side, together, a reveal — so an
+# arriving opening walks someone in, and the others have everyone already there)
+check("the first scene opens its own way: arriving ones walk in, busy and reveal ones are already there",
+      spec["staging"] in ("busy", "back", "side", "together", "reveal")
+      and (spec["staging"] in ("busy", "reveal") or any(w["kind"] == "in" for c in spec["cast"] for w in c["walk"])))
 check("a greeting makes the speaker wave", any(a["type"] == "wave" and a["who"] == "chintu" for a in spec["actions"]))
 check("listeners share a surprise", any(e["who"] == "chintu" and e["emo"] == "surprised" for e in spec["emotions"]))
-check("a happy ending is one short jump and a wave, not everyone jumping",
-      sum(a["type"] == "jump" for a in spec["actions"]) == 1
+# (plan 20 part B: the happy ending varies — a clap, a hop, a wave, a jump or nothing — it used to be a jump every time)
+check("a happy ending is one small move at most, never everyone jumping, and short",
+      sum(a["type"] == "jump" for a in spec["actions"]) <= 1
+      and sum(a["type"] in ("jump", "clap", "bounce") and a["t0"] >= 8.0 for a in spec["actions"]) <= 1
       and all(a["t1"] - a["t0"] <= 1.3 for a in spec["actions"] if a["type"] == "jump"))
 sh = spec["shots"]
 check("shots cover the whole scene without gaps", sh[0]["t0"] == 0 and sh[-1]["t1"] == 9.5 and

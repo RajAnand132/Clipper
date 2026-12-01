@@ -658,7 +658,9 @@ function buildFx(scene, f, R) {
     const g = add(new THREE.Group());
     g.add(new THREE.Mesh(new THREE.SphereGeometry(moon ? 2.2 : 2.8, 28, 20), B(moon ? 0xfff6d5 : 0xffd23f)));
     g.add(new THREE.Mesh(new THREE.SphereGeometry(moon ? 3.4 : 4.6, 28, 20), B(moon ? 0xfff6d5 : 0xffb02e, { transparent: true, opacity: 0.18, depthWrite: false })));
-    g.userData = { x: moon ? 9 : -10, y: 15, z: -42 };
+    // where it is and how it moves (studio/anim3d/story.py sky_motion): rising, setting, or simply there
+    g.userData = { x: moon ? 9 : -10, y: 15, z: -42, motion: f.motion || "stay" };
+    if (!moon) g.userData.glow = g.children[1];
   } else if (f.name === "birds") {
     for (let i = 0; i < 9; i++) {
       const m = M(0x2a2a2a, 0.8, { side: THREE.DoubleSide }), b = add(new THREE.Group());
@@ -716,7 +718,19 @@ function updateFx(fx, t, story) {
   } else if (fx.name === "rainbow") {
     fx.parts.forEach(a => { a.visible = true; a.material.opacity = 0.55 * k; });
   } else if (fx.name === "moon" || fx.name === "sun") {
-    const g = fx.parts[0], d = g.userData; g.visible = true; g.position.set(d.x, d.y - 4 * (1 - ease(dt / 2.2)), d.z); g.scale.setScalar(0.4 + 0.6 * k);
+    const g = fx.parts[0], d = g.userData; g.visible = true;
+    if (d.motion === "set") {   // sinking slowly to the horizon, growing a little and turning orange and red
+      const u = ease(clamp01(dt / 6));
+      g.position.set(d.x, 9 - 8 * u, d.z); g.scale.setScalar(1 + 0.25 * u);
+      if (fx.name === "sun") { g.children[0].material.color.setRGB(1, 0.82 - 0.38 * u, 0.25 - 0.15 * u);
+        if (d.glow) d.glow.material.color.setRGB(1, 0.55 - 0.25 * u, 0.2); }
+    } else if (d.motion === "rise") {   // coming up from the horizon, warming from orange to yellow
+      const u = ease(clamp01(dt / 5));
+      g.position.set(d.x, 1.5 + 11 * u, d.z); g.scale.setScalar(1.2 - 0.2 * u);
+      if (fx.name === "sun") g.children[0].material.color.setRGB(1, 0.55 + 0.27 * u, 0.15 + 0.1 * u);
+    } else {   // simply there: in its place, no movement
+      g.position.set(d.x, d.y, d.z); g.scale.setScalar(Math.max(0.001, k));
+    }
   } else if (fx.name === "birds") {
     fx.parts.forEach(b => { const d = b.userData; b.visible = true;
       b.position.set(d.x0 + dt * 10, d.y + Math.sin(dt * 2 + d.ph) * 0.3, d.z); b.rotation.y = 0;

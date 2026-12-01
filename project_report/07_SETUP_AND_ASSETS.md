@@ -50,7 +50,7 @@ Python package to `requirements.txt`, so a new computer gets it from the same tw
 .\.venv\Scripts\python -m studio.fetch_assets            everything missing (speech, 3d, voices, motions, sounds)
 .\.venv\Scripts\python -m studio.fetch_assets status     what is there, what is missing, the programs
 .\.venv\Scripts\python -m studio.fetch_assets 3d         one group only
-.\.venv\Scripts\python -m studio.fetch_assets cmu        the optional motion-capture collection (1 GB download, about 3 GB unpacked)
+.\.venv\Scripts\python -m studio.fetch_assets cmu        only the motion-capture collection (part of the full download) (1 GB download, about 3 GB unpacked)
 ```
 `status` exits with code 1 when something needed is missing, so scripts can check it.
 
@@ -60,10 +60,13 @@ Python package to `requirements.txt`, so a new computer gets it from the same tw
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | `speech` | Parakeet TDT 0.6b v2 (int8) | 480 MB | https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8.tar.bz2 | CC-BY-4.0 | `models/` | `transcribe.py` (via `fetch_model.py`) |
 | `voices` | Kokoro int8, many languages | 132 MB | https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-int8-multi-lang-v1_0.tar.bz2 | Apache-2.0 | `models/kokoro-int8-multi-lang-v1_0/` | `kokoro.py` |
-| `3d` | 16 Kenney packs (nature, city ×3, car, food, furniture, space, train, castle, pirate, holiday, survival, fantasy town, graveyard, platformer) | 70 MB | https://kenney.nl/assets/{pack} (the site's download button hands out each file) | CC0 | `assets/models/_zips/` → unpacked to `assets/models/lib/` + `models.json` | `anim3d/models.py`, `web/studio3d/models.js` |
+| `3d` | 22 Kenney packs (nature, city ×3, car, food, furniture, space, train, castle, pirate, holiday, survival, fantasy town, graveyard, platformer, mini-shop, mini-dungeon, mini-arena, retro-urban, modular-buildings, toy-car) and 6 KayKit packs (`KAYKIT_PACKS`: .gltf turned into .glb and scaled by `models.FOREIGN_SCALE`) | 100 MB | https://kenney.nl/assets/{pack} (the site's download button hands out each file) · https://github.com/KayKit-Game-Assets/{repo}/archive/refs/heads/main.zip | CC0 | `assets/models/_zips/` → unpacked to `assets/models/lib/` + `models.json` | `anim3d/models.py`, `web/studio3d/models.js` |
 | `motions` | Quaternius Universal Animation Library 1 and 2 (89 clips, glTF); then turned into 43 movements (`assets/motions/library.json`, by `anim3d/motion_library.py`) | 25 MB | https://opengameart.org/sites/default/files/universal_animation_librarystandard.zip · …/universal_animation_library_2standard.zip | CC0 | `assets/motions/source/quaternius/`, `assets/motions/library.json` | Motion Vault (Stage 5b) |
-| `sounds` | swish, boom (from whoosh-short, impact-bass-1), made quieter (×0.46, ×0.52) with ffmpeg | < 1 MB | https://raw.githubusercontent.com/heygen-com/hyperframes/main/skills/media-use/audio/assets/sfx/ | Pixabay licence | `music/sfx/` (+ `CREDITS.txt`) | `sfx.py` (built-in sounds are used without them) |
-| `cmu` *(optional)* | CMU motion capture, BVH (2,548 clips); 82 acted ones are added to `library.json` after the download | 1 GB download, about 3 GB unpacked | https://github.com/sfd158/cmu-mocap/archive/refs/heads/master.zip | Free for any use | `assets/motions/source/cmu/` | Motion Vault (Stage 5b) |
+| `sounds` | `swish`, `boom` (HyperFrames) + 37 numbered foley variations from 3 Kenney Audio packs (`impact-sounds`, `rpg-audio`, `interface-sounds`: `step_*_1..3`, `thud_1..3`, `knock_1..3`, `bell_1..2`, `door_creak_1..3`, `rustle_1..3`, `set_down_1..3`, `pop_1..3`, `sparkle_1..2`, `tada`, `clock_tick_1..2`), normalized with ffmpeg | ~5 MB | https://raw.githubusercontent.com/heygen-com/hyperframes/main/skills/media-use/audio/assets/sfx/ · https://kenney.nl/assets/{pack} | Pixabay licence / CC0 | `music/sfx/` (+ `CREDITS.txt`) | `sfx.py` (built-in sounds are used without them) |
+| `music` | 249 FreePD instrumental tracks in 16 mood folders (`MUSIC_TRACKS` in `fetch_assets.py`) | about 1 GB | https://raw.githubusercontent.com/0lhi/FreePD/stream/{category}/{file} | CC0 | `music/<mood>/` (+ `CREDITS.txt`) | `soundtrack.py` (`music_track`, `scene_mood`: the scene's feeling and place pick the folder; made-here music when a folder is empty) |
+| `ambient` | 349 BigSoundBank.com recordings in 18 kinds (`studio/ambient_sounds.json`, `fetch_ambient`), each cut to the middle 3 minutes, one channel, Vorbis q1 | about 300 MB (about 1.3 GB downloaded) | https://bigsoundbank.com/UPLOAD/ogg/{number}.ogg (licence page https://bigsoundbank.com/licenses.html, checked 1 December 2026) | CC0-like, no credit needed | `music/ambient/<kind>/bsb_<number>.ogg`; copies for 33 places (`_places` in the list) in `music/ambient/places/<place>/` and `<place>/night/`; an empty folder pair for every other place | `soundtrack.ambience_track` (your own files in the kind's folder first, then the downloaded ones, then a close kind, then made here), `sfx.scene_beds` (a place folder with recordings first, its `night/` folder at night; else place, time and weather pick the kind) |
+| `piper` | vits-piper es_ES-davefx-medium, es_MX-ald-medium, and `piper-phonemize-fix==1.2.2` installed with pip (`PHONEMIZER`) | 135 MB | https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-{voice}.tar.bz2 | Recordings CC0 / Unlicense (MODEL_CARD on huggingface.co/rhasspy/piper-voices); Piper MIT, sherpa-onnx Apache-2.0 | `assets/voices/piper/` | `piper.py` (voice picker; the offline voice when the online one is unreachable, `tts.offline_voice`) |
+| `cmu` | CMU motion capture, BVH (2,548 clips); 82 acted ones are added to `library.json` after the download | 1 GB download, about 3 GB unpacked | https://github.com/sfd158/cmu-mocap/archive/refs/heads/master.zip | Free for any use | `assets/motions/source/cmu/` | Motion Vault (Stage 5b) |
 
 The Arabic speech model (107 MB) stays optional and is added in the app (**Settings → Speech models**,
 `fetch_model.py`).
@@ -92,7 +95,7 @@ The Arabic speech model (107 MB) stays optional and is added in the app (**Setti
 | Caption fonts (Anton, Poppins, Noto Sans Devanagari, ...) | `studio/fonts/` | SIL Open Font License / Apache |
 | Facecam finder (OpenCV YuNet) | `studio/models/face_detection_yunet_2023mar.onnx` | MIT |
 | 3D engine (three.js r160, glTF loader) | `web/studio3d/vendor/` | MIT |
-| Music and most sound effects | made with numpy at run time (`music.py`, `sfx.py`) | — |
+| Most sound effects, and music for an empty mood folder | made with numpy at run time (`music.py`, `sfx.py`) | — |
 
 ---
 
@@ -104,7 +107,7 @@ data/
 ├── assets/
 │   ├── models/_zips/             Kenney packs as downloaded (fetch_assets 3d)
 │   ├── models/lib/               unpacked models + models.json catalogue
-│   ├── motions/source/           Quaternius (+ optional CMU) motion recordings
+│   ├── motions/source/           Quaternius and CMU motion recordings
 │   ├── motions/library.json      the recordings turned into movements our characters play
 │   ├── motions/vault.json        movements the AI designed (learned once, kept)
 │   ├── motions/state.json        how often each movement is used; recorded ones turned off

@@ -27,7 +27,7 @@ are there, and only then offer to delete the old folder. Never delete anything w
   starts PeakCut; `project_report/02_USER_GUIDE.md` (sections 1–4) has every step and download link. By hand it is two commands:
   `pip install -r requirements.txt` (in `.venv`), then `python -m studio.fetch_assets`,
   which downloads everything else into the data folder (speech model, 3D models, voices, movements, sound effects;
-  about 700 MB, all free) and checks for ffmpeg and Chrome/Edge. The data folder is never published, so **anything
+  about 5 GB downloaded and 6 GB kept, all free) and checks for ffmpeg and Chrome/Edge. The data folder is never published, so **anything
   new that PeakCut downloads must be added to `studio/fetch_assets.py`**, and any new Python package to
   `requirements.txt`, so a new computer gets it too. Do this straight away, without asking, and add its row to the
   download tables in `project_report/02_USER_GUIDE.md` (2.1) and `project_report/07_SETUP_AND_ASSETS.md` (3.2).

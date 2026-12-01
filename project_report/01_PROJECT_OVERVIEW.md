@@ -95,5 +95,5 @@ flowchart TD
    The AI Studio makes 3D animated episodes locally: free 3D models (Kenney, CC0), free voices (Edge, Kokoro),
    music and sound effects made on the computer. Only the script and acting use the AI key.
 7. **Two-Command Setup**:
-   `setup.bat` installs everything (Python packages and every model and library, about 700 MB) and `start.bat`
+   `setup.bat` installs everything (Python packages and every model and library, about 6 GB) and `start.bat`
    starts it; see [07_SETUP_AND_ASSETS.md](07_SETUP_AND_ASSETS.md).

@@ -338,3 +338,4 @@ Run one with `.\.venv\Scripts\python tests\test_story.py` (each prints `ALL PASS
 | Roadmap Step 4 ([18](../planning/18_LOCAL_PERFORMANCE_UX_AND_PIPELINE_OPTIMIZATION.md) Phases 1, 2, 5; [10](../planning/10_PRODUCTION_PROGRESS.md)) | One encoder, voices ahead, frame pipe, Stop, time left per kind, overnight queue | **Built** |
 | [15 — Ideas of every kind](../planning/15_IDEAS_OF_EVERY_KIND.md) (roadmap Step 5) | Ideas from many worlds with places, pitches that travel, the story so far, three new formats | **Built** |
 | [16 — Show Recipes](../planning/16_SHOW_RECIPES.md) (roadmap Step 5) | One clear way to make a show: a recipe of 6 choices, in New Show and a Recipe dialog | **Built** (the 5 tabs kept, by choice) |
+| [20 — Realistic episodes](../planning/20_REALISTIC_EPISODES.md) (roadmap Step 6) | Camera, acting, openings, narration acted, sound, joins by movement, title card, YouTube safety, checks after making | **Built** (open items in its section 6) |

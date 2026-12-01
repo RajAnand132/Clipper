@@ -97,6 +97,10 @@ def normalize_scene(sc: dict, series: dict, fmt: dict, lang: str = "en") -> dict
         kind = animals.animal_kind(chars.get(ln["speaker"].lower()))
         if kind:
             ln["animal"] = kind          # its "भौं-भौं!" becomes a real bark (tts.synthesize_lines)
+        who = chars.get(ln["speaker"].lower()) or {}
+        if not kind and re.search(r"robot|android|cyborg|रोबोट|बॉट",   # a robot sounds like one (plan 20 part I)
+                                  " ".join(str(who.get(f) or "") for f in ("species", "visual_anchor", "role")), re.I):
+            ln["voice_fx"] = "robot"
         v = _voice_for(ln["speaker"], chars, fmt, lang)
         if not ln.get("voice_id"):
             ln["voice_id"] = v["voice_id"]
@@ -111,7 +115,9 @@ def normalize_scene(sc: dict, series: dict, fmt: dict, lang: str = "en") -> dict
         mv = MOVE_ALIASES.get(str(sh.get("camera_motion", "")).lower(), str(sh.get("camera_motion", "")).lower())
         sh["camera_motion"] = mv if mv in MOVES else fmt["motion"]["moves"][i % len(fmt["motion"]["moves"])]
     sc["lines"], sc["shots"] = lines, shots
-    in_scene = {x.lower() for x in (sc.get("characters") or [])} | {ln["speaker"].lower() for ln in lines}
+    # in a fixed order: as the scene lists them, then as they first speak. (It was a set: its order changed with every
+    # start of PeakCut, so a finished scene looked "changed" after a restart and was drawn again; 1 December.)
+    in_scene = list(dict.fromkeys([x.lower() for x in (sc.get("characters") or [])] + [ln["speaker"].lower() for ln in lines]))
     sc["cast"] = [chars[n] for n in in_scene if n in chars]
     return sc
 
@@ -267,6 +273,15 @@ def _runtime_stamp() -> str:
     return h.hexdigest()[:12]
 
 
+def _join_kind(a: dict, b: dict) -> str:
+    """How scene a hands over to scene b: "same" (the same place, carrying on), "time" (the same place, later, or a
+    different time of day), "place" (somewhere else)."""
+    ta, tb = str((a.get("set") or {}).get("time") or ""), str((b.get("set") or {}).get("time") or "")
+    if _place_key(a) != _place_key(b):
+        return "place"
+    return "time" if ta and tb and ta != tb else "same"
+
+
 def _scene_hash(sc: dict, fmt: dict, aspect: str) -> str:
     keep = {"lines": sc["lines"], "shots": sc["shots"], "grade": fmt["grade"], "style": fmt["visual"]["style"],
             "cap": fmt["captions"], "aspect": aspect, "v": ENGINE_VERSION,
@@ -278,16 +293,38 @@ def _scene_hash(sc: dict, fmt: dict, aspect: str) -> str:
     return hashlib.sha1(json.dumps(keep, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
 
 
-def _content_hash(sc: dict, fmt: dict, aspect: str) -> str:
+def _content_hash(sc: dict, fmt: dict, aspect: str, cast_order: list | None = None) -> str:
     """What a scene is: its lines with their acting, its place, setup and cast, its look and captions; but not the
     version of the 3D engine. Approving an episode's saved script again keeps every scene whose content is unchanged
-    (its finished video, voices and animation), and makes again only the scenes that were edited."""
+    (its finished video, voices and animation), and makes again only the scenes that were edited.
+    The cast counts whoever is in it, in any order (sorted by name). cast_order: the designs in a given order instead
+    (only to recognise scenes finished before 1 December, whose fingerprint took the cast in a random order)."""
     lines = [{k: ln.get(k) for k in ("speaker", "text", "voice_id", "do", "camera", "react", "show", "emotion")}
              for ln in sc.get("lines") or []]
+    if cast_order is not None:
+        cast = cast_order
+    elif anim3d.enabled_for(fmt):
+        cast = [anim3d.characters.design_for(c, fmt) for c in sorted(sc.get("cast", []), key=lambda c: str(c.get("name") or ""))]
+    else:
+        cast = []
     keep = {"lines": lines, "setting": sc.get("setting", ""), "set": sc.get("set"), "setup": sc.get("setup"),
-            "chars": sc.get("characters", []), "cast": [anim3d.characters.design_for(c, fmt) for c in sc.get("cast", [])]
-            if anim3d.enabled_for(fmt) else [], "grade": fmt["grade"], "cap": fmt["captions"], "aspect": aspect}
+            "chars": sc.get("characters", []), "cast": cast, "grade": fmt["grade"], "cap": fmt["captions"], "aspect": aspect}
     return hashlib.sha1(json.dumps(keep, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()[:16]
+
+
+def _same_content(stored: str | None, content: str, sc: dict, fmt: dict, aspect: str) -> bool:
+    """A finished scene's saved fingerprint is this scene's: the same, or (made before 1 December) the same in one of
+    the orders its cast could have come in then. Nothing else may differ."""
+    if not stored:
+        return False
+    if stored == content:
+        return True
+    cast = sc.get("cast") or []
+    if not anim3d.enabled_for(fmt) or not 2 <= len(cast) <= 6:
+        return False
+    import itertools
+    designs = [anim3d.characters.design_for(c, fmt) for c in cast]
+    return any(_content_hash(sc, fmt, aspect, list(order)) == stored for order in itertools.permutations(designs))
 
 
 def _voice_hash(sc: dict) -> str:
@@ -368,6 +405,76 @@ def voices_ahead(sc: dict, idx: int, ep_dir: Path, fmt: dict, keep_finished=Fals
     return t
 
 
+# the voices sit in the place (plan 20 parts I and M): a little room sound indoors, a long echo in a cave, a temple
+# or a hall, open air outside (nothing added)
+ECHOEY = ("cave", "temple", "palace", "castle", "station", "mall", "stage")
+
+
+def _room_sound(spec3d: dict) -> str:
+    """The ffmpeg filter (ending in ",") that puts the scene's voices in its place, or "" outdoors."""
+    from studio.anim3d.sets import INDOOR
+    kit = str(((spec3d or {}).get("world") or {}).get("preset") or "")
+    if kit in ECHOEY:
+        return "aecho=0.85:0.75:90|170|260:0.22|0.14|0.08,"
+    if kit in INDOOR:
+        return "aecho=0.9:0.8:28|47:0.12|0.07,"
+    return ""
+
+
+def _cards_ass(sc: dict, lang: str, w: int, h: int, total: float):
+    """The title card (first scene) and the ending line (last scene) as subtitle lines: (the file's head with its
+    styles, [event lines]), or None. They pop up and shrink away; never a fade (plan 20 decision 5). High in the
+    picture, over the opening and closing wide shots, never over a face."""
+    t, e = sc.get("_title"), sc.get("_ending")
+    if not (t or e) or total < 3:
+        return None
+    hi = lang == "hi"
+
+    def font(s):   # Hindi letters need the Devanagari font
+        return "Noto Sans Devanagari" if any("\u0900" <= ch <= "\u097f" for ch in s) else "Lilita One"
+
+    def clean(s, n=60):
+        s = " ".join(str(s or "").replace("{", "(").replace("}", ")").replace("\\", " ").split())
+        return s if len(s) <= n else s[: n - 1].rstrip() + "…"
+
+    def ts(x):
+        return f"{int(x // 3600)}:{int(x % 3600 // 60):02d}:{x % 60:05.2f}"
+
+    def pop(t0, t1, text, size, y, colour="&H00FFFFFF"):
+        d = int((t1 - t0) * 1000)
+        anim = (f"\\an8\\pos({w // 2},{int(y)})\\fs{size}\\fn{font(text)}\\1c{colour}\\fscx60\\fscy60"
+                f"\\t(0,260,\\fscx106\\fscy106)\\t(260,420,\\fscx100\\fscy100)\\t({d - 280},{d},\\fscx0\\fscy0)")
+        return f"Dialogue: 5,{ts(t0)},{ts(t1)},Card,,0,0,0,,{{{anim}}}{text}"
+
+    k = h / 1080
+    lines = []
+    if t:
+        show, title = clean(t.get("show"), 40), clean(t.get("title"))
+        ep = f"{'एपिसोड' if hi else 'Episode'} {t.get('ep')}"
+        end = min(total - 0.2, 3.6)
+        if show:
+            lines.append(pop(0.3, end, show, int(92 * k), h * 0.08, "&H0035C8FF"))
+        lines.append(pop(0.55, end, f"{ep}: {title}" if title else ep, int(58 * k), h * 0.08 + 110 * k))
+        if t.get("before") and total > 6:   # the story goes on: a line on what happened last time
+            lines.append(pop(end + 0.1, min(total - 0.2, end + 2.8),
+                             f"{'पिछली बार' if hi else 'Last time'}: {clean(t['before'], 48)}", int(46 * k), h * 0.08))
+    if e:
+        t0 = max(0.2, total - 3.0)
+        lines.append(pop(t0, total - 0.05, "फिर मिलेंगे अगले एपिसोड में!" if hi else "See you in the next episode!",
+                         int(64 * k), h * 0.08, "&H0035C8FF"))
+        if e.get("next"):
+            lines.append(pop(t0 + 0.25, total - 0.05, f"{'अगली बार' if hi else 'Next time'}: {clean(e['next'], 48)}",
+                             int(46 * k), h * 0.08 + 96 * k))
+    head = (f"[Script Info]\nScriptType: v4.00+\nPlayResX: {w}\nPlayResY: {h}\nWrapStyle: 0\n\n[V4+ Styles]\n"
+            "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, "
+            "Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, "
+            "MarginR, MarginV, Encoding\n"
+            f"Style: Card,Lilita One,{int(64 * k)},&H00FFFFFF,&H00FFFFFF,&H00301A0A,&H00000000,0,0,0,0,100,100,0,0,1,"
+            f"{max(3, int(6 * k))},0,8,40,40,40,1\n\n[Events]\n"
+            "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text")
+    return head, lines
+
+
 def _grade_for(fmt: dict, is3d: bool) -> str:
     """The format's colour grade. On 3D animation the film grain is a third as strong: clean 3D shapes with heavy
     moving grain look dirty, and the grain made every scene take minutes to save and hundreds of MB."""
@@ -416,7 +523,7 @@ def render_scene(sc: dict, idx: int, ep_dir: Path, series: dict, fmt: dict, lang
     manifest = ep_dir / f"{tag}.json"
     digest = _scene_hash(sc, fmt, aspect)
     content = _content_hash(sc, fmt, aspect)
-    unchanged = lambda m0: keep_finished == "unchanged" and m0.get("content") == content   # noqa: E731
+    unchanged = lambda m0: keep_finished == "unchanged" and _same_content(m0.get("content"), content, sc, fmt, aspect)   # noqa: E731
     if final.is_file() and manifest.is_file():
         try:
             m = json.loads(manifest.read_text(encoding="utf-8"))
@@ -447,7 +554,7 @@ def render_scene(sc: dict, idx: int, ep_dir: Path, series: dict, fmt: dict, lang
         if clip3d.is_file() and clip3d.stat().st_size > 1000 and scene_meta.is_file():
             try:
                 cached_spec = json.loads(scene_meta.read_text(encoding="utf-8"))
-                if keep_finished is True or cached_spec.get("_hash") == digest or (keep_finished == "unchanged" and cached_spec.get("_content") == content):
+                if keep_finished is True or cached_spec.get("_hash") == digest or (keep_finished == "unchanged" and _same_content(cached_spec.get("_content"), content, sc, fmt, aspect)):
                     spec3d, clips, used = cached_spec, [clip3d], ["anim3d"]
             except Exception:  # noqa: BLE001
                 pass
@@ -535,11 +642,11 @@ def render_scene(sc: dict, idx: int, ep_dir: Path, series: dict, fmt: dict, lang
                     try:
                         from studio import visuals
                         cast_list = sc.get("cast") or series.get("characters") or []
-                        spk = sc["lines"][0].get("speaker", "Bheem") if sc.get("lines") else "Bheem"
+                        spk = sc["lines"][0].get("speaker", "Hero") if sc.get("lines") else "Hero"
                         ok = visuals.render_3d_animated_scene(
                             characters=cast_list,
                             speaker_name=spk,
-                            setting=sh.get("visual_prompt", "Dholakpur Indian Village"),
+                            setting=sh.get("visual_prompt", "Indian Village"),
                             visual_style=fmt["visual"]["style"],
                             audio_path=audio,
                             out_mp4=clip,
@@ -558,8 +665,12 @@ def render_scene(sc: dict, idx: int, ep_dir: Path, series: dict, fmt: dict, lang
         log.error("scene %s: no shot could be rendered", idx)
         return None
 
-    # 3. captions
+    # 3. captions (and the title card on the first scene, the ending on the last: plan 20 part P)
     ass_name = ""
+    cards = _cards_ass(sc, lang, w, h, total)
+    if cards and not (captions and words):
+        ass_name = f"{tag}.ass"
+        (ep_dir / ass_name).write_text(cards[0] + "\n" + "\n".join(cards[1]) + "\n", encoding="utf-8")
     if captions and words:
         cap, hook_look = _caption_look(fmt, aspect)
         script = "hi" if lang == "hi" and any("ऀ" <= ch <= "ॿ" for ch in "".join(x["w"] for x in words)) else ""
@@ -567,6 +678,9 @@ def render_scene(sc: dict, idx: int, ep_dir: Path, series: dict, fmt: dict, lang
         try:
             ass = render.build_ass(words, 0.0, total, "", cap, [], 0, cap_y, show_hook=False, hook_look=hook_look,
                                    script=script, play_res=(w, h))
+            if cards:   # the card's style beside the captions' styles, its lines after theirs
+                ass = ass.replace("\n\n[Events]", "\n" + cards[0].split("Encoding\n", 1)[1].split("\n\n[Events]")[0]
+                                  + "\n\n[Events]", 1).rstrip("\n") + "\n" + "\n".join(cards[1]) + "\n"
             ass_name = f"{tag}.ass"
             (ep_dir / ass_name).write_text(ass, encoding="utf-8")
         except Exception as e:  # noqa: BLE001
@@ -591,7 +705,8 @@ def render_scene(sc: dict, idx: int, ep_dir: Path, series: dict, fmt: dict, lang
         fdir = str(FONTS_DIR).replace("\\", "/").replace(":", "\\:")
         post.insert(len(post) - 1, f"ass={ass_name}:fontsdir='{fdir}'")
     chain += ",".join(post) + "[v]"
-    chain += f";[{len(clips)}:a]aresample=48000,aformat=channel_layouts=stereo,apad=whole_dur={total:.3f}[a]"
+    room = _room_sound(spec3d) if audio else ""
+    chain += f";[{len(clips)}:a]aresample=48000,{room}aformat=channel_layouts=stereo,apad=whole_dur={total:.3f}[a]"
     head = list(cmd)
     build = lambda v: head + ["-filter_complex", chain, "-map", "[v]", "-map", "[a]", "-t", f"{total:.3f}", "-r", str(out_fps),  # noqa: E731
                               *v, "-color_range", "tv", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", str(final.name)]
@@ -693,7 +808,10 @@ def _episode_sound(made: list, offsets: list, fmt: dict, script: dict, seed: int
     segments, events, dips, moods, beds = [], [], [], [], []
     fallback = str((fmt.get("sound") or {}).get("ambience") or "")
     for k, ((idx, sc, res), off) in enumerate(zip(made, offsets)):
-        mood, level = soundtrack.scene_mood(sc.get("lines") or [], theme, str(sc.get("music") or ""))
+        st = sc.get("set") or {}
+        place = " ".join(str(x or "") for x in (sc.get("setting"), st.get("kit"), st.get("place"), st.get("time")))
+        mood, level = soundtrack.scene_mood(sc.get("lines") or [], theme, str(sc.get("music") or ""), place=place,
+                                            seed=seed * 31 + k)
         end = offsets[k + 1] if k + 1 < len(offsets) else total
         segments.append((off, end, mood, level))
         moods.append(mood)
@@ -858,6 +976,17 @@ def build_episode(series: dict, ep_num: int, script: dict, ep_dir: Path, progres
     rendered, starts, t = [], [], 0.0
     scene_words = []   # (words, duration) per made scene, for the short's captions
     made = []          # (scene index, scene, result) per made scene, for the music and the sound effects
+    for i, sc in enumerate(scenes):   # how each scene joins the next (plan 20 part L): the same place, a new place, later
+        nxt = scenes[i + 1] if i + 1 < len(scenes) else None
+        sc["_join"] = {"prev": scenes[i - 1].get("_join", {}).get("next") if i else None,
+                       "next": _join_kind(sc, nxt) if nxt else "end"}
+    if scenes:   # the episode's own opening and ending (plan 20 part P)
+        from studio import memory
+        before = memory.get_episode(series.get("id", ""), ep_num - 1) if ep_num > 1 and series.get("id") else None
+        after = memory.get_episode(series.get("id", ""), ep_num + 1) if series.get("id") else None
+        scenes[0]["_title"] = {"show": str(series.get("title") or ""), "ep": ep_num, "title": str(script.get("title") or ""),
+                               "before": str((before or {}).get("title") or "")}
+        scenes[-1]["_ending"] = {"next": str((after or {}).get("title") or "")}
     for i, sc in enumerate(scenes):
         idx = i + 1
         if stop_asked(ep_dir):
@@ -911,7 +1040,9 @@ def build_episode(series: dict, ep_num: int, script: dict, ep_dir: Path, progres
         log.warning("could not save what's on screen: %s", e)
 
     tr.step("stitch", "running")
-    trans = fmt["motion"].get("transition", "fade")
+    # scenes are joined straight: each scene already ends and begins with a camera movement that carries over
+    # (rising away, coming down into the next place: plan 20 part L, decision 5 — never a fade or a dissolve)
+    trans = "cut" if anim3d.enabled_for(fmt) else fmt["motion"].get("transition", "fade")
     stitched = ep_dir / f"episode_{ep_num:03d}_voice.mp4"
     ok = concat.stitch_scenes(rendered, stitched, transition="none" if trans == "cut" else trans, transition_dur=0.5,
                               on_frac=lambda f: tr.step("stitch", "running", f))
@@ -957,6 +1088,12 @@ def build_episode(series: dict, ep_num: int, script: dict, ep_dir: Path, progres
     else:
         tr.step("music", "skipped")
 
+    if ok and master.is_file():   # the checks after making (plan 20 part Q), into "What's on screen"
+        try:
+            _picture_checks(master, made, offsets, ep_dir / "onscreen.json")
+        except Exception as e:  # noqa: BLE001  (a check never stops the episode)
+            log.warning("the checks after making could not run: %s", e)
+
     short = ep_dir / f"episode_{ep_num:03d}_short.mp4"
     if stop_asked(ep_dir):
         return stopped()
@@ -985,6 +1122,53 @@ def build_episode(series: dict, ep_num: int, script: dict, ep_dir: Path, progres
             "short": short if short.is_file() else None,
             "duration": concat._get_duration(master) if master.is_file() else 0,
             "scenes": scenes, "format": fmt["id"], "progress": tr.status(), "sound": sound}
+
+
+def _picture_checks(master: Path, made: list, offsets: list, onscreen_file: Path) -> list:
+    """Look through the finished episode for what a viewer would notice (plan 20 part Q): a picture that does not
+    change for more than 3 seconds, a black picture, a long silence. Each is added to its scene's "not shown" list in
+    "What's on screen", with what to do. Returns the problems found as (scene, what, why)."""
+    cmd = ["ffmpeg", "-v", "info", "-nostats", "-i", str(master),
+           "-vf", "scale=320:-2,freezedetect=n=0.003:d=3,blackdetect=d=0.4:pix_th=0.08",
+           "-af", "silencedetect=n=-45dB:d=4", "-f", "null", "-"]
+    p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1800,
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    log_text = p.stderr or ""
+    found = []
+
+    def spans(start_key, end_key):
+        starts = [float(m) for m in re.findall(start_key + r":\s*([0-9.]+)", log_text)]
+        ends = [float(m) for m in re.findall(end_key + r":\s*([0-9.]+)", log_text)]
+        return [(a, ends[k] if k < len(ends) else None) for k, a in enumerate(starts)]
+
+    def scene_at(t):
+        k = 0
+        for j, off in enumerate(offsets):
+            if t >= off - 0.01:
+                k = j
+        return made[k][0] if made else 1, t - (offsets[k] if offsets else 0)
+
+    for a, b in [(a, b) for a, b in spans("freeze_start", "freeze_end")]:
+        idx, at = scene_at(a)
+        long_ = f"{(b - a):.1f} s" if b else "to the end"
+        found.append((idx, f"a still picture at {at:.1f} s ({long_})",
+                      "nothing on screen moved for that long; make this scene again"))
+    for a, b in spans("black_start", "black_end"):
+        idx, at = scene_at(a)
+        found.append((idx, f"a black picture at {at:.1f} s", "the picture went black; make this scene again"))
+    for a, b in spans("silence_start", "silence_end"):
+        idx, at = scene_at(a)
+        long_ = f"{(b - a):.1f} s" if b else "to the end"
+        found.append((idx, f"silence at {at:.1f} s ({long_})", "no voice, music or sound for that long"))
+    if found and onscreen_file.is_file():
+        data = json.loads(onscreen_file.read_text(encoding="utf-8"))
+        for sc in data.get("scenes", []):
+            sc["not_shown"] = [x for x in sc.get("not_shown", []) if not x.get("check")]   # the last check's results go
+            for idx, what, why in found:
+                if sc.get("scene") == idx:
+                    sc["not_shown"].append({"kind": "check", "what": what, "why": why, "check": True})
+        onscreen_file.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    return found
 
 
 def _onscreen(scene_file: Path, series: dict, idx: int, sc: dict) -> dict | None:

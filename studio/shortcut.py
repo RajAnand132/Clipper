@@ -1,5 +1,6 @@
 """Put a PeakCut icon on the desktop (and in the Start menu), so it opens like any app."""
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -47,7 +48,8 @@ def _arguments(port: int) -> list:
         written = ""
     for name, flag in (("PEAKCUT_DATA", "--data"), ("PEAKCUT_MODELS", "--models")):
         value = os.environ.get(name, "")
-        if value and name not in written:
+        set_there = re.search(rf"^\s*{name}\s*=\s*\S", written, re.M)   # (a commented-out line does not count)
+        if value and not set_there:
             args += [flag, str(Path(value).resolve())]
     return args
 

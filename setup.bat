@@ -2,7 +2,8 @@
 rem PeakCut setup for Windows: run once on a new computer (double-click, or type setup.bat in this folder).
 rem 1. makes a private Python environment in .venv
 rem 2. installs the Python packages from requirements.txt
-rem 3. downloads everything else: speech model, 3D models, voices, movements, sounds (about 700 MB, first time only)
+rem 3. downloads everything else: speech model, 3D models, voices, movements, sounds, music, background sounds
+rem    and the CMU movements (about 5 GB downloaded and 6 GB kept, first time only)
 rem Safe to run again: whatever is already there is kept.
 setlocal
 cd /d "%~dp0"

@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import logging
 import random
+import re
 import subprocess
 from pathlib import Path
 
@@ -36,7 +37,7 @@ CACHE_DIR = config.DATA_DIR / "series" / "_sound_cache"
 AUDIO_EXT = (".mp3", ".wav", ".m4a", ".ogg", ".flac")
 
 MOODS = ["calm", "playful", "wonder", "lullaby", "epic", "horror", "tension", "emotional", "upbeat", "synth",
-         "chiptune", "quirky", "jazz_noir"]
+         "chiptune", "quirky", "jazz_noir", "devotional", "world", "electronic"]
 AMBIENCES = ["rain", "wind", "night", "hum", "birds", "water", "crowd", "traffic", "train", "underwater"]
 
 
@@ -58,7 +59,10 @@ _RECIPES = {
     "synth":     dict(chords=[[45, 52, 57], [41, 48, 53], [43, 50, 55], [40, 47, 52]], bpm=96, voice="pulse", bass=True, pad=0.35),
     "chiptune":  dict(chords=[[60, 64, 67], [57, 60, 64], [65, 69, 72], [67, 71, 74]], bpm=132, voice="square", bass=True, drums="pop"),
     "quirky":    dict(chords=[[60, 63, 67], [62, 65, 69], [60, 63, 67], [58, 62, 65]], bpm=104, voice="pluck", bass=True),
-    "jazz_noir": dict(chords=[[50, 53, 57, 60], [55, 59, 62, 65], [48, 52, 55, 59], [45, 49, 52, 55]], bpm=62, voice="pad", bass=True, soft=True),
+    "jazz_noir":  dict(chords=[[50, 53, 57, 60], [55, 59, 62, 65], [48, 52, 55, 59], [45, 49, 52, 55]], bpm=62, voice="pad", bass=True, soft=True),
+    "devotional": dict(chords=[[57, 62, 64], [55, 60, 62], [53, 57, 60], [57, 62, 64]], bpm=58, voice="pad", soft=True, pad=0.4),
+    "world":      dict(chords=[[50, 57, 62], [53, 57, 60], [55, 59, 62], [50, 57, 62]], bpm=88, voice="pluck", bass=True, pad=0.25),
+    "electronic": dict(chords=[[45, 52, 57], [48, 55, 60], [43, 50, 55], [41, 48, 53]], bpm=122, voice="pulse", bass=True, drums="pop", pad=0.3),
 }
 
 
@@ -244,15 +248,21 @@ def _write_wav(samples: np.ndarray, path: Path) -> Path:
 MUSIC_VERSIONS = 8   # different arranged tracks per mood (made once, then kept in the cache)
 
 
-def music_track(mood: str, seed: int = 0) -> Path | None:
-    """A loopable music file for a mood: a track from your library, else a synthesised loop."""
+def music_track(mood: str, seed: int = 0, avoid: set | None = None) -> Path | None:
+    """A loopable music file for a mood: a track from your library (data/music/<mood>/), else a synthesised loop.
+    avoid: tracks already used in this episode — another one is taken while there is one (plan 20 part H)."""
     if not mood or mood == "none":
         return None
     lib = MUSIC_DIR / mood
     if lib.is_dir():
         tracks = sorted(p for p in lib.iterdir() if p.suffix.lower() in AUDIO_EXT)
+        used = {a.name.lower() for a in (avoid or set())}   # (by name: one track may sit in two mood folders)
+        fresh = [p for p in tracks if p.name.lower() not in used]
         if tracks:
-            return random.Random(seed).choice(tracks)
+            pick = random.Random(seed).choice(fresh or tracks)
+            if avoid is not None:
+                avoid.add(pick)
+            return pick
     v = seed % MUSIC_VERSIONS   # each mood has several different tracks; the episode and scene pick one
     out = CACHE_DIR / f"music2_{mood}_{v}.wav"   # music2: the arranged tracks of studio/music.py
     if not out.is_file():
@@ -265,14 +275,46 @@ def music_track(mood: str, seed: int = 0) -> Path | None:
     return out
 
 
-def ambience_track(kind: str, seed: int = 0) -> Path | None:
+# the background recordings (plan 19 Ext 3B): data/music/ambient/<kind>/, downloaded ones named bsb_<number>.ogg
+# (`fetch_assets ambient`, BigSoundBank.com), and anything else in there is your own
+AMBIENT_DIR = MUSIC_DIR / "ambient"
+# your own single files straight in music/ambient/ under these names also count (the names used before the folders)
+AMBIENT_FILES = {"birds": "forest_birds", "rain": "rain", "water": "river_stream", "night": "night_crickets",
+                 "traffic": "city_traffic", "crowd": "market_crowd"}
+# the kinds PeakCut can make itself when no recording is there
+MADE_HERE = {"rain", "wind", "night", "birds", "water", "crowd", "traffic", "train", "underwater", "hum"}
+# a kind with no recordings borrows a close one (sea -> water ...); kinds not here and not made here stay silent
+CLOSE_KIND = {"sea": "water", "farm": "birds", "station": "crowd", "cave": "wind", "factory": "hum", "kids": "crowd"}
+
+
+def _recordings(kind: str) -> tuple[list[Path], list[Path]]:
+    """(your own recordings, downloaded ones) for a kind of background sound."""
+    own, got = [], []
+    for d in (AMBIENT_DIR / kind, MUSIC_DIR / "ambience" / kind):   # (music/ambience/<kind>/: the older place)
+        if d.is_dir():
+            for p in sorted(d.iterdir()):
+                if p.suffix.lower() not in AUDIO_EXT or p.name.startswith(("_", ".")) or ".part" in p.name:
+                    continue   # (half-downloaded files)
+                (got if p.name.lower().startswith("bsb_") else own).append(p)
+    name = AMBIENT_FILES.get(kind)
+    if name and AMBIENT_DIR.is_dir():
+        own += sorted(p for p in AMBIENT_DIR.iterdir() if p.is_file() and p.stem.lower() == name
+                      and p.suffix.lower() in AUDIO_EXT)
+    return own, got
+
+
+def ambience_track(kind: str, seed: int = 0, _tried: tuple = ()) -> Path | None:
+    """A background sound for a kind (rain, sea, crowd...): one of your own recordings when there are any, else one
+    of the downloaded ones (a different one per episode), else a close kind's, else one made here."""
     if not kind or kind == "none":
         return None
-    lib = MUSIC_DIR / "ambience" / kind
-    if lib.is_dir():
-        tracks = sorted(p for p in lib.iterdir() if p.suffix.lower() in AUDIO_EXT)
-        if tracks:
-            return random.Random(seed).choice(tracks)
+    own, got = _recordings(kind)
+    if own or got:
+        return random.Random(f"{seed}:{kind}").choice(own or got)
+    if kind in CLOSE_KIND and kind not in _tried:
+        return ambience_track(CLOSE_KIND[kind], seed, _tried + (kind,))
+    if kind not in MADE_HERE:
+        return None
     out = CACHE_DIR / f"amb_{kind}.wav"
     if not out.is_file():
         try:
@@ -286,31 +328,49 @@ def ambience_track(kind: str, seed: int = 0) -> Path | None:
 # ---------------------------------------------------------------- theme music
 # per theme: the mood for each feeling, the stingers (studio/sfx.py names) and whether footsteps are heard
 THEMES = {
-    "kids":       dict(calm="lullaby", tense="quirky", sad="emotional", happy="upbeat", wonder="wonder",
+    "kids":       dict(calm=["calm", "lullaby"], tense="quirky", sad="emotional", happy=["upbeat", "playful", "quirky"],
+                       wonder=["wonder", "playful"],
                        stings={"surprise": "sparkle", "bounce": "pop", "end": "tada"}),
-    "comedy":     dict(calm="quirky", tense="quirky", sad="emotional", happy="upbeat", wonder="playful",
+    "comedy":     dict(calm=["quirky", "playful"], tense="quirky", sad="emotional", happy=["upbeat", "playful", "quirky"],
+                       wonder=["playful", "quirky"],
                        stings={"surprise": "boing", "funny": "rimshot", "bounce": "boing", "end": "slide_whistle"}),
     "bedtime":    dict(calm="lullaby", tense="wonder", sad="lullaby", happy="lullaby", wonder="wonder",
-                       stings={"surprise": "sparkle"}),
+                       stings={"surprise": "sparkle"}, places=False),
     "horror":     dict(calm="tension", tense="horror", sad="emotional", happy="tension", wonder="tension",
-                       stings={"scared": "heartbeat", "surprise": "horror_hit"}, dip=True),
+                       stings={"scared": "heartbeat", "surprise": "horror_hit"}, dip=True, places=False),
     "thriller":   dict(calm="jazz_noir", tense="tension", sad="emotional", happy="calm", wonder="tension",
-                       stings={"surprise": "whisper_swell", "scared": "heartbeat"}, dip=True),
+                       stings={"surprise": "whisper_swell", "scared": "heartbeat"}, dip=True, places=False),
     "noir":       dict(calm="jazz_noir", tense="tension", sad="jazz_noir", happy="jazz_noir", wonder="jazz_noir",
-                       stings={"surprise": "whisper_swell"}),
-    "epic":       dict(calm="wonder", tense="tension", sad="emotional", happy="epic", wonder="wonder",
+                       stings={"surprise": "whisper_swell"}, places=False),
+    "epic":       dict(calm="wonder", tense=["tension", "epic"], sad="emotional", happy=["epic", "upbeat"], wonder="wonder",
                        stings={"surprise": "whoosh"}),
-    "scifi":      dict(calm="synth", tense="tension", sad="emotional", happy="synth", wonder="wonder",
+    "scifi":      dict(calm=["synth", "electronic"], tense="tension", sad="emotional", happy=["synth", "electronic"],
+                       wonder=["wonder", "synth"],
                        stings={"surprise": "whoosh"}),
     "retro":      dict(calm="chiptune", tense="chiptune", sad="emotional", happy="chiptune", wonder="chiptune",
-                       stings={"surprise": "pop", "bounce": "pop", "end": "tada"}),
-    "doc":        dict(calm="calm", tense="tension", sad="emotional", happy="upbeat", wonder="wonder",
+                       stings={"surprise": "pop", "bounce": "pop", "end": "tada"}, places=False),
+    "doc":        dict(calm=["calm", "world"], tense="tension", sad="emotional", happy="upbeat", wonder="wonder",
                        stings={}, steps=False),
-    "drama":      dict(calm="calm", tense="tension", sad="emotional", happy="upbeat", wonder="wonder",
+    "drama":      dict(calm=["calm", "emotional"], tense="tension", sad="emotional", happy="upbeat", wonder="wonder",
                        stings={"surprise": "whisper_swell"}),
     "motivation": dict(calm="emotional", tense="epic", sad="emotional", happy="epic", wonder="epic",
-                       stings={}, steps=False),
+                       stings={}, steps=False, places=False),
 }
+# where a scene is sets its music too (plan 20 part H): a temple sounds devotional, a village bazaar like folk music,
+# a space station like synths. First match wins; the words come from the scene's setting, its set and the time.
+PLACE_MOODS = [
+    ("devotional", re.compile(r"temple|shrine|mandir|ashram|monastery|church|mosque|gurudwara|pray|puja|मंदिर|पूजा|आश्रम", re.I)),
+    ("chiptune", re.compile(r"arcade|video ?game|pixel|retro game|game world", re.I)),
+    ("synth", re.compile(r"space|station|rocket|spaceship|planet|galaxy|\blab\b|laborator|robot|future|cyber|"
+                         r"अंतरिक्ष|प्रयोगशाला", re.I)),
+    ("electronic", re.compile(r"city_street|\bcity\b|mall|metro|neon|club|disco|rooftop|highway|शहर", re.I)),
+    ("upbeat", re.compile(r"festival|party|celebrat|birthday|wedding|diwali|holi|\bfair\b|carnival|mela|stadium|"
+                          r"त्योहार|मेला|शादी|जन्मदिन|दिवाली|होली", re.I)),
+    ("tension", re.compile(r"haunted|graveyard|crypt|dungeon|\bcave\b|ruins|गुफा|भूत", re.I)),
+    ("world", re.compile(r"village|bazaar|market|desert|farm|camel|folk|tribe|countryside|gaon|गाँव|गांव|बाज़ार|बाजार|"
+                         r"रेगिस्तान|खेत", re.I)),
+    ("lullaby", re.compile(r"\bnight\b|midnight|bedroom|bedtime|sleep|starry|रात|सोने", re.I)),
+]
 FORMAT_THEME = {
     "kids_3d": "kids", "pixar_family": "kids", "cartoon_2d": "kids", "chhota_bheem": "kids", "claymation": "comedy",
     "comedy": "comedy", "bedtime": "bedtime", "horror": "horror", "scary_narration": "horror",
@@ -339,8 +399,22 @@ def theme_for(fmt: dict, episode_mood: str = "") -> dict:
     return th
 
 
-def scene_mood(lines: list[dict], theme: dict, override: str = "") -> tuple[str, int]:
-    """(mood, level 1-3) for one scene: the script's choice, else the feeling its lines carry most."""
+def place_mood(place: str) -> str:
+    """The music a place asks for ("" when the place says nothing): see PLACE_MOODS."""
+    return next((m for m, rx in PLACE_MOODS if rx.search(place or "")), "")
+
+
+def _pick(choice, seed: int) -> str:
+    """One mood from a theme's choice (a mood, or a list of moods to vary between)."""
+    if isinstance(choice, (list, tuple)):
+        return random.Random(seed).choice(list(choice)) if choice else "calm"
+    return choice
+
+
+def scene_mood(lines: list[dict], theme: dict, override: str = "", place: str = "", seed: int = 0) -> tuple[str, int]:
+    """(mood, level 1-3) for one scene: the script's choice, else what the place and the feeling of its lines ask for.
+    A strong feeling (fear, sadness) wins; otherwise the place gives the scene its sound (a temple, a bazaar, a space
+    station), and each feeling may vary between a few moods (seed: per scene) so episodes do not all sound alike."""
     if override in MOODS:
         return override, 2
     count = {"tense": 0, "sad": 0, "happy": 0, "wonder": 0, "calm": 0}
@@ -350,14 +424,19 @@ def scene_mood(lines: list[dict], theme: dict, override: str = "") -> tuple[str,
             if e in group:
                 count[k] += 1
     feel, n = max(count.items(), key=lambda kv: kv[1])
+    by_place = place_mood(place) if theme.get("places", True) else ""
+    if by_place and (not n or feel in ("calm", "wonder")
+                     or (feel == "happy" and by_place not in ("lullaby", "tension"))):
+        return by_place, (1 if by_place in ("lullaby", "devotional") or feel == "calm" else 2)
     if not n:
         return theme["base"], 2
     level = 3 if feel == "tense" and n >= 2 else 1 if feel in ("calm", "sad") else 2
-    return theme.get(feel, theme["base"]), level
+    mood = _pick(theme.get(feel, theme["base"]), seed)
+    return (mood if mood in MOODS else theme["base"]), level
 
 
-def _loop(mood: str, seed: int) -> np.ndarray | None:
-    f = music_track(mood, seed)
+def _loop(mood: str, seed: int, avoid: set | None = None) -> np.ndarray | None:
+    f = music_track(mood, seed, avoid)
     if not f:
         return None
     from studio import sfx
@@ -394,12 +473,13 @@ def build_score(segments: list[tuple[float, float, str, int]], total: float, see
     loops: dict[tuple, np.ndarray | None] = {}
     xf = int(1.5 * SR)
     runs: dict[str, int] = {}   # how many times a mood has started: when it comes back later, it is another track
+    used: set = set()           # your tracks already in this episode: never the same one twice (plan 20 part H)
     for i, (s0, s1, mood, level) in enumerate(segments):
         if not (i and segments[i - 1][2] == mood):
             runs[mood] = runs.get(mood, -1) + 1
         key = (mood, runs[mood])
         if key not in loops:
-            loops[key] = _loop(mood, seed + runs[mood])
+            loops[key] = _loop(mood, seed + runs[mood], used)
         loop = loops[key]
         if loop is None or not len(loop):
             continue
@@ -460,6 +540,13 @@ def _bed(kind: str, seed: int) -> np.ndarray | None:
             x = np.interp(np.arange(int(len(x) * SR / sr)) * sr / SR, np.arange(len(x)), x).astype(np.float32)
         if len(x) <= SR:
             return None
+        # a short recording repeats: its end fades into its start so the join is never heard (no click, no gap)
+        k = min(int(1.0 * SR), len(x) // 4)
+        if k > 0:
+            w = np.linspace(0, 1, k, dtype=np.float32)
+            head = x[:k].copy()
+            x = x[k:].copy()
+            x[-k:] = x[-k:] * np.sqrt(1 - w) + head * np.sqrt(w)
         # every background at its own steady loudness (by its average, not its loudest raindrop): rain clearly
         # there, birds and crickets soft, a machine hum low
         rms = float(np.sqrt(np.mean(x ** 2))) or 1.0
@@ -471,7 +558,8 @@ def _bed(kind: str, seed: int) -> np.ndarray | None:
 
 
 BED_LEVEL = {"rain": 0.16, "wind": 0.12, "night": 0.07, "birds": 0.07, "crowd": 0.11, "traffic": 0.1, "train": 0.13,
-             "water": 0.13, "underwater": 0.12, "hum": 0.07}
+             "water": 0.13, "underwater": 0.12, "hum": 0.07, "sea": 0.13, "farm": 0.08, "station": 0.1, "kids": 0.08,
+             "room": 0.05, "cave": 0.08, "hospital": 0.06, "factory": 0.09, "fire": 0.1, "church": 0.08}
 
 
 def build_ambience(segments: list, total: float, seed: int = 0) -> np.ndarray | None:

@@ -129,6 +129,46 @@ check("a storm outside thunders now and then while the scene is indoors",
 amb = soundtrack.build_ambience([(0, 5, [("birds", 0.7, False)]), (5, 10, [("rain", 1.0, False)])], 10.0, 1)
 arms = lambda a, b: float(np.sqrt(np.mean(amb[int(a * soundtrack.SR):int(b * soundtrack.SR)] ** 2)))  # noqa: E731
 check("the rain starts where the rainy scene starts", arms(7, 9) > 2 * arms(2, 4) and len(amb) == 10 * soundtrack.SR)
+check("the sea by a beach, children at a school by day, a farm's animals, a station's bustle",
+      beds({"preset": "beach"}) == ["sea"] and beds({"preset": "school", "time": "morning"}) == ["kids"]
+      and beds({"preset": "farm", "time": "morning"}) == ["farm"] and beds({"preset": "station"}) == ["station"])
+# background recordings: downloaded ones in music/ambient/<kind>/bsb_*.ogg, your own beside them win
+tone = (0.1 * np.sin(np.arange(3 * soundtrack.SR) / 7)).astype(np.float32)
+crowd_dir = soundtrack.AMBIENT_DIR / "crowd"
+crowd_dir.mkdir(parents=True, exist_ok=True)
+soundfile.write(str(crowd_dir / "bsb_0001.ogg"), tone, soundtrack.SR)
+soundfile.write(str(crowd_dir / "_bsb_0002.download.ogg"), tone, soundtrack.SR)   # half-downloaded: never used
+check("a downloaded recording is used for its kind", soundtrack.ambience_track("crowd", 3).name == "bsb_0001.ogg")
+soundfile.write(str(crowd_dir / "my market.wav"), tone, soundtrack.SR)
+check("your own recording is used before the downloaded ones",
+      all(soundtrack.ambience_track("crowd", s).name == "my market.wav" for s in range(6)))
+(soundtrack.AMBIENT_DIR / "sea").mkdir(exist_ok=True)
+check("a kind with no recording borrows a close one, or one made here",
+      soundtrack.ambience_track("sea", 1).name.startswith("amb_water") and soundtrack.ambience_track("station", 1).name == "my market.wav")
+check("a kind that cannot be made here stays silent without a recording",
+      soundtrack.ambience_track("room", 1) is None and soundtrack.ambience_track("church", 1) is None)
+check("a recording becomes a quiet bed", soundtrack._bed("crowd", 1) is not None)
+temple = soundtrack.AMBIENT_DIR / "places" / "temple"
+temple.mkdir(parents=True, exist_ok=True)
+check("an empty place folder changes nothing", beds({"preset": "temple", "time": "morning"}) == ["birds"])
+soundfile.write(str(temple / "bells.wav"), tone, soundtrack.SR)
+check("your own sound of a place is played there, with the rain still on top",
+      beds({"preset": "temple", "time": "morning"}) == ["places/temple"]
+      and beds({"preset": "temple", "weather": "rain"}) == ["rain", "places/temple"]
+      and soundtrack.ambience_track("places/temple", 2).name == "bells.wav")
+check("at night a place plays its night folder, or the usual night sound while that is empty",
+      beds({"preset": "temple", "time": "night"}) == ["night"])
+(temple / "night").mkdir(exist_ok=True)
+soundfile.write(str(temple / "night" / "evening aarti.wav"), tone, soundtrack.SR)
+check("a place's night recording plays at night", beds({"preset": "temple", "time": "night"}) == ["places/temple/night"]
+      and soundtrack.ambience_track("places/temple/night", 1).name == "evening aarti.wav")
+from studio import fetch_assets  # noqa: E402
+kinds = {k for k, *_r in fetch_assets.ambient_list()}
+nums = {n for _k, n, *_r in fetch_assets.ambient_list()}
+from studio.anim3d import sets as _sets  # noqa: E402
+check("every place pick is a downloaded recording, in a real place folder",
+      all(n in nums and p.split("/")[0] in _sets.KITS and p.split("/")[1:] in ([], ["night"]) for p, n in fetch_assets.ambient_places()))
+check("every downloaded kind has its own loudness", kinds <= set(soundtrack.BED_LEVEL))
 
 # ---------------------------------------------------------------- animals sound like animals
 check("a dog is a dog, a boy is not", animals.animal_kind({"species": "Indian street dog"}) == "dog"
@@ -162,7 +202,7 @@ check("the versions of a mood are different tracks (another key and tempo)",
       len(v0) != len(v1) and soundtrack.MUSIC_VERSIONS >= 8)
 seen_seeds = []
 real_loop = soundtrack._loop
-soundtrack._loop = lambda mood, seed: (seen_seeds.append((mood, seed)), np.ones(soundtrack.SR, dtype=np.float32) * 0.1)[1]
+soundtrack._loop = lambda mood, seed, avoid=None: (seen_seeds.append((mood, seed)), np.ones(soundtrack.SR, dtype=np.float32) * 0.1)[1]
 soundtrack.build_score([(0, 5, "upbeat", 2), (5, 10, "upbeat", 2), (10, 15, "wonder", 2), (15, 20, "upbeat", 2)], 20, 7,
                        soundtrack.theme_for(formats.get("kids_3d")))
 soundtrack._loop = real_loop

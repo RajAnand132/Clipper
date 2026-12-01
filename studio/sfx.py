@@ -331,7 +331,42 @@ def _riser(rng):
     return _norm(x, 0.5)
 
 
+# ---------------------------------------------------------------- foley: the small sounds of what people do
+# (plan 20 part I): hands, cloth, a bite, a thing set down. Your own recordings (clap.wav, rustle.wav ...) in
+# <data>/music/sfx win, as for every effect.
+def _clap(rng):
+    sec = 0.16
+    n = int(sec * SR)
+    x = _noise(n, rng, 700, 6000) * _env(n, 0.0008, 0.018)
+    x += 0.25 * _noise(n, rng, 200, 1200) * _env(n, 0.001, 0.04)   # the hollow of the hands
+    return _norm(x, 0.7)
+
+
+def _rustle(rng):   # cloth moving: a soft, short brush of noise
+    sec = 0.32
+    n = int(sec * SR)
+    x = _noise(n, rng, 1500, 9000, tilt=0.4) * np.sin(np.pi * _t(sec) / sec) ** 1.5
+    x *= 0.6 + 0.4 * np.abs(np.sin(2 * np.pi * 23 * _t(sec)))
+    return _norm(x, 0.35)
+
+
+def _bite(rng):   # a crisp bite and a crunch
+    sec = 0.22
+    n = int(sec * SR)
+    x = _noise(n, rng, 1200, 7000) * _env(n, 0.001, 0.025)
+    x += 0.6 * _noise(n, rng, 400, 3000) * _env(n, 0.003, 0.06) * (np.arange(n) > n * 0.25)
+    return _norm(x, 0.55)
+
+
+def _set_down(rng):   # a thing put down or picked up: a light knock with a little scrape
+    t = _t(0.18)
+    x = np.sin(2 * np.pi * 420 * t) * _env(len(t), 0.001, 0.02)
+    x += 0.4 * _noise(len(t), rng, 800, 5000) * _env(len(t), 0.002, 0.05)
+    return _norm(x, 0.45)
+
+
 EFFECTS = {
+    "clap": _clap, "rustle": _rustle, "bite": _bite, "set_down": _set_down,
     "swish": _swish, "boom": _boom, "riser": _riser,
     "step_grass": lambda r: _step(r, "grass"), "step_wood": lambda r: _step(r, "wood"),
     "step_snow": lambda r: _step(r, "snow"), "step_sand": lambda r: _step(r, "sand"),
@@ -550,10 +585,13 @@ def effect(name: str) -> np.ndarray | None:
         if own:
             x = _decode(own)
     base = name.split("~")[0]   # "step_grass~3": the third take of a step on grass (a walk is not one sound repeated)
-    if x is None and base != name and USER_DIR.is_dir():
-        own = next((p for p in sorted(USER_DIR.iterdir()) if p.stem.lower() == base and p.suffix.lower() in AUDIO_EXT), None)
-        if own:
-            x = _decode(own)
+    if x is None and USER_DIR.is_dir():
+        # your own recordings of it: "dog_bark.wav", "dog_bark_2.mp3", "dog_bark-3.wav" … — each take picks one, so
+        # a dog does not bark the same recorded bark every time (plan 20 part G)
+        takes = sorted(p for p in USER_DIR.iterdir() if p.suffix.lower() in AUDIO_EXT
+                       and re.fullmatch(re.escape(base) + r"(?:[ _-]?\(?\d+\)?)?", p.stem.lower()))
+        if takes:
+            x = _decode(takes[zlib.crc32(name.encode()) % len(takes)])
     if x is None and base in EFFECTS:
         x = EFFECTS[base](np.random.default_rng(zlib.crc32(name.encode()) % 1000))   # same sound on every run
     if x is not None:
@@ -662,8 +700,12 @@ def screen_sfx(spec: dict | None) -> list[tuple[float, str, float]]:
 
 
 # ---------------------------------------------------------------- the background sound of a place
-WATER = {"river", "ghat", "lake", "beach", "waterfall", "ship_deck", "pirate_cove"}
-CROWD = {"bazaar", "mela", "station", "stadium", "cafe", "market", "mall", "airport", "castle_town"}
+SEA = {"beach", "ship_deck", "pirate_cove"}
+WATER = {"river", "ghat", "lake", "waterfall"}
+CROWD = {"bazaar", "mela", "stadium", "cafe", "market", "mall", "airport", "castle_town"}
+KIDS = {"school", "playground"}
+FARM = {"farm", "field"}
+QUIET_ROOMS = {"room", "bedroom", "kitchen", "office", "library"}
 ROAD = {"city_street", "highway", "bus_stop", "downtown", "future_city"}
 NATURE = {"forest_green", "forest_autumn", "jungle", "garden", "village", "farm", "field", "playground", "mountain",
           "temple", "ruins", "palace", "haveli"}
@@ -688,7 +730,11 @@ def scene_beds(world: dict | None, fallback: str = "") -> list[tuple[str, float,
             beds.append(("wind", 0.55, False))
     elif weather in ("snow", "fog") and not indoor:
         beds.append(("wind", 0.45 if weather == "snow" else 0.3, False))
-    if kit == "train_interior":
+    from studio import soundtrack
+    place = f"places/{kit}/night" if night else f"places/{kit}"   # (a place's night sounds are in its night/ folder)
+    if kit and any(soundtrack._recordings(place)):   # the sound of this very place comes first
+        beds.append((place, 0.8, False))
+    elif kit == "train_interior":
         beds.append(("train", 0.9, False))
     elif kit == "bus_interior":   # the road outside, heard through the bus
         beds.append(("traffic", 0.8, True))
@@ -696,13 +742,27 @@ def scene_beds(world: dict | None, fallback: str = "") -> list[tuple[str, float,
         beds.append(("underwater", 0.9, False))
     elif kit in ("space", "space_station", "lab"):
         beds.append(("hum", 0.5, False))
+    elif kit in SEA:   # waves (a river's water when no sea recording is there)
+        beds.append(("sea", 0.6 if weather in ("rain", "storm") else 0.8, False))
     elif kit in WATER:
         beds.append(("water", 0.6 if weather in ("rain", "storm") else 0.8, False))
+    elif kit == "station":   # announcements, trains, people (a crowd when no station recording is there)
+        beds.append(("station", 0.7, False))
+    elif kit in KIDS and not night:   # children playing, through the walls in a school
+        beds.append(("kids", 0.45 if indoor else 0.7, indoor))
+    elif kit == "cave":
+        beds.append(("cave", 0.6, False))
+    elif kit == "hospital":
+        beds.append(("hospital", 0.6, False))
+    elif kit in FARM and not night and weather not in ("rain", "storm"):   # animals (birds when no farm recording)
+        beds.append(("farm", 0.7, False))
+    elif kit in QUIET_ROOMS:   # the quiet sound of a house (only with a recording: never made here)
+        beds.append(("room", 0.6, False))
     elif kit in CROWD:
         beds.append(("crowd", 0.55 if night else 0.75, indoor))
     elif kit in ROAD:
         beds.append(("traffic", 0.6, False))
-    elif kit in ("cave", "haunted_house", "graveyard", "castle", "desert", "sky_world"):
+    elif kit in ("haunted_house", "graveyard", "castle", "desert", "sky_world"):
         beds.append(("wind", 0.35, False))
     elif not indoor and weather not in ("rain", "storm"):
         if night:
@@ -719,6 +779,16 @@ GROUND = {"snow": "step_snow", "beach": "step_sand", "room": "step_wood", "space
 SCARY = {"scared", "fear", "afraid", "terrified", "mysterious", "whisper"}
 SURPRISE = {"surprised", "shocked", "amazed", "curious"}
 HAPPY = {"happy", "excited", "joy", "laughing", "funny"}
+
+
+# an action and the small sound it makes (plan 20 part I): (effect, when in the action 0..1, loudness)
+FOLEY = {
+    "reach_down": ("set_down", 0.55, 0.35), "reach_up": ("rustle", 0.4, 0.3), "give": ("rustle", 0.45, 0.3),
+    "eat": ("bite", 0.35, 0.45), "throw": ("whoosh", 0.35, 0.4), "kick": ("thud", 0.3, 0.45),
+    "fall": ("thud", 0.6, 0.5), "sit": ("rustle", 0.6, 0.3), "bow": ("rustle", 0.3, 0.25),
+    "wave": ("rustle", 0.1, 0.18), "shrug": ("rustle", 0.2, 0.18), "scratch": ("rustle", 0.2, 0.22),
+    "push": ("thud", 0.4, 0.35), "climb": ("rustle", 0.2, 0.3), "peel": ("rustle", 0.3, 0.3),
+}
 
 
 def plan_scene(spec: dict | None, words: list[dict], lines: list[dict], spans: list, theme: dict,
@@ -744,7 +814,7 @@ def plan_scene(spec: dict | None, words: list[dict], lines: list[dict], spans: l
                 pts = e.get("pts") or []
                 length = sum(((pts[i + 1][0] - pts[i][0]) ** 2 + (pts[i + 1][1] - pts[i][1]) ** 2) ** 0.5
                              for i in range(len(pts) - 1)) if pts else 7.0
-                rate = 9.0 if length < 2 else 11.0
+                rate = 17.0 if e.get("run") else 9.0 if length < 2 else 11.0   # a run: quicker feet
                 soft = e.get("kind") == "move" or length < 2   # a step on the spot is quieter
                 k = 0
                 t = t0 + (np.pi / 2) / rate
@@ -756,11 +826,18 @@ def plan_scene(spec: dict | None, words: list[dict], lines: list[dict], spans: l
                     k += 1
         for a in spec.get("actions", []):
             t0, t1 = float(a.get("t0", 0)), float(a.get("t1", 0))
-            if a.get("type") == "jump":
+            kind = a.get("type")
+            if kind == "jump":
                 ev.append((t0, "whoosh", 0.5))
                 ev.append((t0 + (t1 - t0) * 0.72, "thud", 0.45))
-            elif a.get("type") == "bounce" and stings.get("bounce"):
+            elif kind == "bounce" and stings.get("bounce"):
                 ev.append((t0, stings["bounce"], 0.4))
+            elif kind == "clap":   # the claps themselves, in time with the hands (runtime.js claps about 3 a second)
+                for k in range(max(1, min(5, int((t1 - t0) * 3)))):
+                    ev.append((t0 + 0.15 + k / 3, f"clap~{k}", 0.5))
+            elif kind in FOLEY:
+                name, at, g = FOLEY[kind]
+                ev.append((t0 + (t1 - t0) * at, name, g))
     # 1b. what happens on screen (lightning, falling stars, fireworks, things flying in)
     ev.extend(screen_sfx(spec))
     # 2. words in the dialogue
@@ -794,8 +871,9 @@ def plan_scene(spec: dict | None, words: list[dict], lines: list[dict], spans: l
             continue
         last[name] = t
         kept.append((round(t, 3), name, g))
-    steps = [e for e in kept if e[1].startswith("step_")]
-    others = [e for e in kept if not e[1].startswith("step_")][:14]
+    quiet = ("step_", "clap", "rustle", "set_down", "bite")   # footsteps and foley: small sounds, not counted
+    steps = [e for e in kept if e[1].startswith(quiet)]
+    others = [e for e in kept if not e[1].startswith(quiet)][:14]
     return sorted(steps + others)
 
 
