@@ -13,8 +13,10 @@ Welcome to the comprehensive technical documentation and project report for **Cl
 | **03** | [03_SYSTEM_ARCHITECTURE.md](03_SYSTEM_ARCHITECTURE.md) | **System Architecture & Technical Design** | Micro-kernel design, tech stack matrix, module-by-module breakdown, sequence diagrams, database ERD. |
 | **04** | [04_PIPELINE_AND_ALGORITHMS.md](04_PIPELINE_AND_ALGORITHMS.md) | **Pipeline & Algorithm Deep-Dive** | Offline ASR (`sherpa-onnx`), Virality scoring formula, gaming facecam CV detection, live stream buffer, FFmpeg compositor. |
 | **05** | [05_ENHANCEMENT_ROADMAP.md](05_ENHANCEMENT_ROADMAP.md) | **Local Enhancement Roadmap** | Clipping: Hormozi/MrBeast subtitles, auto-emojis, long-video map-reduce, GPU acceleration (NVENC), active speaker tracking. AI Studio: Stages 5b–7, plans 15–16. |
-| **06** | [06_AI_STUDIO.md](06_AI_STUDIO.md) | **AI Studio: 3D Animated Series** | From idea to episode, the Director, the vaults (characters, places, things), what can be acted out, the 3D engine, tests, plan status. |
+| **06** | [06_AI_STUDIO.md](06_AI_STUDIO.md) | **AI Studio: 3D Animated Series** | From idea to episode (Mermaid diagrams), Pitch Sets, Multi-Drafts & Health Gate, Parallel Production Queue, the Director, Vaults, 3D Engine & Backend Modules, tests, plan status. |
 | **07** | [07_SETUP_AND_ASSETS.md](07_SETUP_AND_ASSETS.md) | **Setup System & Downloaded Assets** | `setup.bat` / `start.bat`, `fetch_assets` groups with every link and licence, safe downloads, the `data/` folder, adding a new download. |
+| **08** | [08_STARTING_FROM_SCRATCH.md](08_STARTING_FROM_SCRATCH.md) | **Starting From Scratch: Complete Setup & First-Run Guide** | Step-by-step zero-to-first-output checklist, prerequisites, `.env` & AI keys, `fetch_assets status`, test suite, first clip & first 3D episode walkthrough. |
+| **09** | [09_AUDIO_VOICES_AND_LIPSYNC.md](09_AUDIO_VOICES_AND_LIPSYNC.md) | **Audio, Voices, Lip-Sync, Music & Sound Effects** | Edge Neural / Piper / Kokoro TTS, `directions.py` stage-cue stripping, Rhubarb viseme lip-sync, 247 FreePD music tracks, 349 ambient beds, 39 Kenney SFX. |
 
 The engineering plans (one per feature, with their status) are in [`../planning/`](../planning/README.md).
 
@@ -25,8 +27,8 @@ The engineering plans (one per feature, with their status) are in [`../planning/
 ### Setting up a new computer (once)
 Install Python 3.10+, Git, FFmpeg and Chrome/Edge first ([02_USER_GUIDE.md, section 1](02_USER_GUIDE.md)), then:
 ```cmd
-git clone <this repository> C:\peakcut
-cd C:\peakcut
+git clone https://github.com/RajAnand132/Clipper.git C:\Clipper
+cd C:\Clipper
 setup.bat
 ```
 `setup.bat` makes the `.venv` Python environment, installs `requirements.txt`, and runs
@@ -65,7 +67,7 @@ http://127.0.0.1:8765
 
 ---
 
-## What Has Been Developed (status on 29 November 2026)
+## What Has Been Developed (status on 2 December 2026)
 
 ### Clipping (the original Clipper)
 Clips from any video or live stream: offline speech to text, AI picking the moments, vertical 9:16 renders with
@@ -107,12 +109,6 @@ in one order, so nothing is scattered.
 | **6. Realistic episodes** (built 1 December — open items in [plan 20](../planning/20_REALISTIC_EPISODES.md) section 6) | Film-like camera and natural acting, entrances that change, named things clearly seen, the sky following the words, actions acted not spoken, animals that sound and move like animals, music of every kind, real skies and textures and sound effects, YouTube-safe episodes |
 | **7. Publishing** | 3–5 shorts per episode, thumbnails, full episodes on YouTube with a playlist |
 | **8. Workbench** | Live 3D preview in Script Review, splitting the biggest files, optional Blender hero episodes |
-
---- | :--- | :--- |
-| **Stage 5b** (built) | **Motion Vault:** any action the script names is learned once and kept: built-in actions first, then learned ones, then 135 recorded movements (Quaternius, CMU), then designed by the AI (automatic, no page); new kinds of places designed once and kept. | [plan 14](../planning/14_SHOW_WHAT_IS_SAID.md), [plan 17](../planning/17_MOTION_VAULT.md) |
-| **Stage 6** | Living scenes: wind, background people and animals, lighting, tails and ears moving. | plan 14 |
-| **Stage 7** | "What's on screen" check per scene, and a full new test episode. | plan 14 |
-| **Step 5** (built) | Ideas of every kind (genres, worlds, places) and Show Recipes (one clear way to make a show). | [plan 15](../planning/15_IDEAS_OF_EVERY_KIND.md), [plan 16](../planning/16_SHOW_RECIPES.md) |
 
 ---
 

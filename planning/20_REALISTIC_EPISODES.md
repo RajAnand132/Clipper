@@ -329,11 +329,31 @@ Sources (YouTube rules, checked 1 December 2026):
   (shows saved as `chhota_bheem` open it); every format is marked 3D (they all render in 3D).
 - Fixed on the way: "mall" and "flight" never matched in the place finder (a hidden character), the motion blur
   washing day scenes white (found while checking).
+- **3D Polish, Audio & Series Studio UX (2 December)**:
+  - **3D & Motion**: Smooth eased head turns between speakers & independent left/right talking arm envelopes (`runtime.js`); skirt/leg walk-clipping fix & cap height fix (`runtime.js`); kitchen cabinet/window overlap fix (`sets.js`); `"on table"` / container placement in `setup.things` & portable prop vanish cues on `"disappear"` / `"गायब"` (`director.py`); clean `studio_plain` background for **Movements** previews (`anim3d/__init__.py`, cache-busted in `server.py`).
+  - **Expanded Local Audio (`fetch_assets.py`)**: 37 numbered Kenney `CC0` foley variations (`step_*_1..3`, `thud_1..3`, `knock_1..3`, `bell_1..2`, `door_creak_1..3`, `rustle_1..3`, `set_down_1..3`, `pop_1..3`, `sparkle_1..2`, `tada`, `clock_tick_1..2`) + `247` FreePD `CC0` music tracks across 16 moods + `349` BigSoundBank ambient recordings + Piper offline voices.
+  - **Series Studio & Queue UX (`web/index.html`, `server.py`, `episode_queue.py`, `pitch_store.py`, `drafts.py`)**: Responsive hub layout (no horizontal scroll below `1120px`), floating New Show modal, unified **Production Queue** showing all running & stopped episodes in `Being made now` with `Stop all` / `Resume all` and concurrent episode starts, multi-set `making_ep` tracking across sets, total pitch count across all sets, and dynamic draft health / `+ Add acting` re-queuing when acting chips or scenes are removed.
+
+### The scheme for finishing Step 6 (agreed 2 December)
+Rules for every part: it only adds to what is there (no set, character, camera or timing rule changes); without its
+download a scene looks exactly as before; the toon look keeps its own style; each download goes into
+`fetch_assets` (part of the full download) and the setup tables; each part is checked with before/after stills of
+the same scenes, then the 3D tests.
+
+| # | Part | Download (licence) | What uses it | Status |
+|---|---|---|---|---|
+| A1 | Real skies and ground | Poly Haven: 31 sky photos, 32 surfaces (CC0) | `studio/anim3d/photoreal.py` picks by place, time, weather (same place: same sky); `web/studio3d/photo.js`: a sky dome in the scene's own colours with real clouds, melting into the fog; real ground and room floors in the set's own colour | **built 2 December** |
+| A2 | Animals that really move | Quaternius Farm Animals + Animal Pack Vol.2 (CC0) | `studio/anim3d/animals.py`, `web/studio3d/animals.js`: a dog, cat, horse, cow, pig, sheep or zebra the story names is a real, life-size animal that breathes and runs when it comes in or runs off (idle/walk/run from the time); cow, pig, sheep, zebra named only with the download; two things named one after the other get their own spots. Vol.1 and Vol.2's dog, wolf and eagle lost their colours in their files: not used. Talking animal characters keep their cartoon bodies | **built 2 December** |
+| A3 | Emojis and caption fonts | Noto Emoji (OFL; not OpenMoji: CC BY-SA would bind the videos), Modak, Yatra One, Rozha One, Kalam (OFL) | `render.HINDI_FONTS`: Show settings → Hindi caption font (Noto, Yatra One, Modak, Rozha One, Kalam), in the episode and its short; Noto Color Emoji downloaded so headings' emoji are drawn on any computer (emoji in headings were already drawn from the system's font; Windows has one, a Linux server may not) | **built 2 December** |
+| A4 | Real instrument sounds, Music page | VCSL (CC0): piano, glockenspiel, marimba, harp, kalimba, vibraphone, xylophone (6 MB kept) | `studio/instruments.py`: each show's tune played on a real instrument (Show's choice `tune_instrument`, else one fitting its music, the same in every episode; the old synth without the download or when chosen); the made-here music's melodies (keys, bells, music box, pizzicato) on real instruments (`music.real_lead`, cache `music3_`). Series Studio → 🎵 Music (`studio/music_library.py`): hear and change each show's tune; every mood's tracks: play, turn off (`data/music/off.json`, never picked), move to another mood, add files; nothing deleted | **built 2 December** |
+| A5 | Walking styles | 100STYLE (CC BY 4.0; owner: keep it, the credit line goes into the description with the posting step): 18 forward walks read out of the zip (50 KB kept) | `studio/anim3d/walks.py`: each style's median step measured in our joints (24 poses), swings as big as the cartoon walk's, its own pace; `director._walk_styles` gives each walk a style from who the character is (king proud, guard march, monk, thief tiptoe, robot, zombie, old, heavy, penguin, chicken) then how they feel while walking (sad, happy, a happy child skips, angry, scared) or a hurry; `motion.js styledWalk`. Animals and narrated runs keep theirs; without the download the cartoon walk | **built 2 December** |
+| B6 | Depth staging | — | people at different distances from the camera, not all side by side | to do |
 
 ### Still open
-- **Downloads of section 3:** Poly Haven skies (HDRI) and surfaces (PBR), Kenney / Sonniss sounds beyond the ones
-  in, VCSL instruments, extra fonts, OpenMoji, 100STYLE walks, Quaternius animals.
-- **H:** a Music page; richer made-here music with real instrument sounds (needs VCSL).
-- **I:** real photo skies and surfaces (need the Poly Haven downloads).
+- **Downloads of section 3:** Kenney / Sonniss sounds beyond the ones
+  in (VCSL instruments, fonts, 100STYLE walks, Quaternius animals and Poly Haven are in since 2 December; OpenMoji
+  left out: CC BY-SA would bind the videos).
+- **H:** music credits written into the upload description automatically (with Step 7), with the 100STYLE walks'
+  credit line (`data/assets/motions/WALKS_CREDIT.txt`).
 - **J:** a check of thumbnails against earlier ones (with Step 7's thumbnails).
 - **L:** depth rules (people at different distances from the camera) beyond today's staging.

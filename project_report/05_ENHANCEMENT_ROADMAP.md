@@ -197,7 +197,7 @@ flowchart TD
 
 ## 7. AI Studio Roadmap (3D Animated Series)
 
-Status on 30 November 2026. Each step has its own plan in [`../planning/`](../planning/README.md); what the AI Studio
+Status on 2 December 2026. Each step has its own plan in [`../planning/`](../planning/README.md); what the AI Studio
 does today is in [06_AI_STUDIO.md](06_AI_STUDIO.md).
 
 ```mermaid
@@ -207,6 +207,7 @@ flowchart LR
     S6 --> S7["Stage 7<br/>What's on screen<br/>+ new episode"]
     S7 --> P15["Plan 15<br/>Ideas of every kind<br/>(built)"]
     S7 --> P16["Plan 16<br/>Show Recipes<br/>(built)"]
+    P16 --> P20["Plan 20<br/>Realistic episodes<br/>(built)"]
 ```
 
 | Step | What it brings | Status |
@@ -220,5 +221,5 @@ flowchart LR
 | **Plan 15: Ideas of every kind** (roadmap Step 5) | Ideas from 13 worlds with their places and their own recipe, pitches that travel as full story plans kept in sets, the story so far kept between episodes, kid-safe current affairs, 3 new formats | **Built** |
 | **Plan 16: Show Recipes** (roadmap Step 5) | One clear way to make a show: 6 choices (genre, world, flavour, audience, look, telling) driving everything; a Recipe dialog per show | **Built** |
 | **Plan 14 Stage 4 leftovers** (roadmap Step 5) | The 📦 Things page (preview, recolour, redesign); characters named but absent shown in a thought bubble; things in or on containers | **Built** |
-| **Plan 20: Realistic episodes** (roadmap Step 6) | Film-like camera (long steady shots that move), natural acting on a budget, five ways to open a scene, stage directions acted not read, narration acted, animals in several takes, foley and room sound, a robot voice, scene changes by movement (no fades), title card and ending, a YouTube and child-safety rule for every story, checks for still or black pictures and silences; on 2 December: a steadier camera, smooth feelings, walks and blinks, light motion blur, mouth shapes from the voice (Rhubarb), a smoothness check, per-scene numbers, a near-copy check, continuity in the same place, captions off faces, acted pauses, phone / megaphone / monster voices, Hinglish captions, Britain's look, the same show tune every episode | **Built** (open items: plan 20 section 6) |
+| **Plan 20: Realistic episodes** (roadmap Step 6) | Film-like camera (long steady shots that move), natural acting on a budget, five ways to open a scene, stage directions acted not read, narration acted, animals in several takes, foley and room sound, a robot voice, scene changes by movement (no fades), title card and ending, a YouTube and child-safety rule for every story, checks for still or black pictures and silences; on 2 December: steadier camera, smooth head turns & talking arms, skirt/kitchen/container/vanish fixes, `studio_plain` movement previews, light motion blur, mouth shapes from the voice (Rhubarb), smoothness & originality checks, continuity in the same place, captions off faces, acted pauses, phone/megaphone/monster voices, Hinglish captions, Britain's look, consistent show tune, `39` SFX wavs (`CC0` Kenney variations), `247` FreePD tracks, `349` ambient beds, Piper offline voices, and parallel Production Queue hub | **Built** (open items: plan 20 section 6) |
 

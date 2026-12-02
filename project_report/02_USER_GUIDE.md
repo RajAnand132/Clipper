@@ -28,11 +28,11 @@ Leave about **3 GB** free for Clipper and its downloads, plus room for your vide
 Three things: get the code, run the setup once, start it.
 
 ### Step 1. Get the code
-Use a short folder that stays put, such as `C:\peakcut` (Windows) or `~/peakcut` (Mac, Linux). A long or temporary
+Use a short folder that stays put, such as `C:\Clipper` (Windows) or `~/Clipper` (Mac, Linux). A long or temporary
 folder breaks the speech model on Windows (Windows cannot open paths over 260 characters).
 ```cmd
-git clone <this repository> C:\peakcut
-cd C:\peakcut
+git clone https://github.com/RajAnand132/Clipper.git C:\Clipper
+cd C:\Clipper
 ```
 
 ### Step 2. Run the setup, once
@@ -65,6 +65,11 @@ Check what is there at any time:
   sounds    ready
   cmu       missing
   lipsync   missing
+  photoreal missing
+  animals   missing
+  fonts     missing
+  instruments missing
+  walks     missing
   ffmpeg    found
   ffprobe   found
   Chrome or Edge found
@@ -86,10 +91,15 @@ All free. Everything goes into the `data` folder, which is never published to Gi
 | `piper` | Two offline Spanish voices (Piper davefx, ald); they need `piper-phonemize-fix` 1.2.2 (in `requirements.txt`; this command installs it too if it is missing), which turns their text into speech sounds (MIT, includes espeak-ng, GPL-3.0) | 135 MB | Spanish voices without the internet; the voice picker's offline list | https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models (from https://huggingface.co/rhasspy/piper-voices) | Recordings CC0 / Unlicense; Piper MIT | `data/assets/voices/piper/` |
 | `cmu` | CMU motion capture in BVH form (2,548 recordings; 82 acted ones become movements) | 1 GB download, about 3 GB unpacked | More character movements: acting like animals, crying, laughing, drums, brushing teeth, peek-a-boo... | https://github.com/sfd158/cmu-mocap (data from https://mocap.cs.cmu.edu) | Free for any use | `data/assets/motions/` |
 | `lipsync` | Rhubarb Lip Sync 1.14.0, the version for this computer's system (Windows, Mac or Linux) | about 87 MB | Mouths that move with the real sounds of the voice, in any language (nine mouth shapes, moment by moment) | https://github.com/DanielSWolf/rhubarb-lip-sync/releases/tag/v1.14.0 | MIT (includes PocketSphinx, BSD) | `data/models/rhubarb/` |
+| `photoreal` | Poly Haven: 31 sky photos (by time of day and weather) and 30 ground and floor surfaces (grass, leaves, sand, snow, stone, tiles, planks) | about 700 MB downloaded, 80 MB kept (the skies are made 4096 wide on the way) | Real skies with real clouds and real ground and room floors, in each place's own colours (film look only) | https://polyhaven.com (skies: HDRIs → pure skies; textures) | CC0 (no credit needed) | `data/assets/skies/`, `data/assets/surfaces/` |
+| `animals` | Quaternius Farm Animals and Animal Pack Vol.2: cow, horse, zebra, pig, sheep, a pug (for "dog") and a cat, with their own walk, run and idle | about 9 MB downloaded, 4 MB kept | Animals the story names that really breathe, walk and run (cow, pig, sheep and zebra are only named with it) | https://opengameart.org/content/lowpoly-animated-farm-animal-pack and /content/animated-animales-low-poly | CC0 (no credit needed) | `data/assets/animals/` |
+| `fonts` | Four Hindi caption fonts (Yatra One, Rozha One, Modak, Kalam) and Noto Color Emoji, from Google Fonts | about 27 MB | A Hindi show's caption font (Show settings → Hindi caption font); emoji in headings drawn on any computer | https://github.com/google/fonts (ofl/yatraone, rozhaone, modak, kalam, notocoloremoji) | OFL (no credit needed in videos) | `data/fonts/` |
+| `instruments` | VCSL real instrument notes: piano, glockenspiel, marimba, harp, kalimba, vibraphone, xylophone (one loudness of each recorded note, cut to a few seconds) | about 140 MB downloaded, 12 MB kept | Each show's tune and the made-here music played on real instruments (Music page → Show tunes) | https://github.com/sgossner/VCSL | CC0 (no credit needed) | `data/assets/instruments/` |
+| `walks` | 100STYLE: 18 walking styles of real people (plain, old, proud, sad, happy, angry, creeping, hurried, heavy, robot, zombie, march, monk, hands in pockets, skipping, tiptoe, penguin, chicken); only the forward walks are read out of the 1.5 GB zip | about 45 MB downloaded, 50 KB kept | Each character's walk fits who they are and how they feel | https://doi.org/10.5281/zenodo.8127870 | **CC BY 4.0: needs a credit line** in the video description or an About page (the line is in `data/assets/motions/WALKS_CREDIT.txt`) | `data/assets/motions/walks.json` |
 | *(optional)* | Arabic speech model | 107 MB | Clipping videos in Arabic | In the app: **Settings → Speech models** | CC-BY-4.0 (NVIDIA) | `data/models/` |
 
 - Fetch one group again on its own: `.\.venv\Scripts\python -m studio.fetch_assets 3d` (or `speech`, `voices`,
-  `motions`, `sounds`, `cmu`, `lipsync`).
+  `motions`, `sounds`, `cmu`, `lipsync`, `photoreal`, `animals`, `fonts`, `instruments`, `walks`).
 - The CMU collection is part of the full download (the episodes use its acted movements); on its own: `.\.venv\Scripts\python -m studio.fetch_assets cmu`.
 - Already inside the code, nothing to download: caption fonts (`studio/fonts/`), the facecam finder
   (`studio/models/`, OpenCV YuNet), the 3D engine (`web/studio3d/vendor/`, three.js).
@@ -354,11 +364,12 @@ and approved (or queued) while one is being made. A slim banner on the other tab
   suggestion, or from the same one again, or **Re-write Script**, adds a new one and never replaces one. The bar at the
   top of Script Review lists them ("Set 1 · Option 3 · title · time"): pick the one to review and make, delete the ones
   you don't want. Approving one (made now or queued) takes only that one out of the list.
-- **On the ideas tab**, a suggestion with a script shows **📝 Script written · Open it**, its button says **Write
+- **On the ideas tab**, pitches are kept in numbered sets (`Set 1`, `Set 2`, ...) and the **AI Pitches** tab header counts ideas across all sets (e.g. `6 ideas for Ep 3`). A suggestion with a script shows **📝 Script written · Open it**, its button says **Write
   another** (a new AI request), and its set chip turns **brown with 📝**. ⏳ is being made, ✅ (green) is finished.
 - **Every AI answer is saved the moment it arrives**, by the server, into the script it was asked for: each scene's
   acting (tried up to 3 times by itself), AI Write Scene, adding a scene, and the visual-prompt suggestions. A
   reload, a closed tab or a restart loses nothing; acting still being written when the page closed is asked again.
+- **Deleting acting or scenes (`+ Add acting` & Health Gate)**: You can delete individual acting chips or delete a whole scene in Script Review. Any scene missing acting shows **⚠️ Not written** and disables **Approve & Start Full Production** until you click **`+ Add acting`** (or **`↻ Retry`**) or delete that scene.
 - **Which episode a script becomes** is decided when you approve it: the next free number (after the finished
   episodes, the ones being made or stopped part-way, and the ones in the overnight queue). With six kept scripts,
   the first one approved is Episode 1, the next one approved Episode 2, and so on. Each tag says which episode it was
@@ -393,8 +404,8 @@ On the stopped episode (the orange banner, the 🎬 Production tab, or its card)
   The queue list holds only what waits (and what was made or failed). An episode moves on its own: added → the queue;
   being made (by the queue, or started by hand with Approve or Resume, which takes it out of the queue) → **Being
   made now**; finished by the queue → **Made** in the queue's list. An episode already made is never made again by
-  the queue, and one being made cannot be queued. Below the queue, **🎬 Being made now** lists every episode being made, from any
-  series, with its progress and time left: **Open** goes straight to its series' production panel, **⏹ Stop** stops it.
+  the queue, and one being made cannot be queued. Below the queue, **🎬 Being made now** lists both actively running (`●`) and stopped/interrupted (`⏸`) episodes from any
+  series, with progress, time left, **Open**, **⏹ Stop**, **▶ Resume production**, **📝 Open the saved script**, and bulk **⏹ Stop all** / **▶ Resume all** controls.
 - **Faster encoding** needs nothing from you: the graphics chip's video encoder is used when it works (Intel Quick
   Sync on this laptop), else the processor's. To force one, set `PEAKCUT_FFMPEG_ENCODER` in `.env` (`qsv`, `nvenc`,
   `amf` or `libx264`).
@@ -425,6 +436,30 @@ What episodes do now, by themselves:
 - **Smoother pictures (2 December):** the camera eases after people instead of jerking with each step; feelings,
   faces, walks and turns come on smoothly; blinks and glances are natural; things that move fast get a little
   motion blur, like a film camera. With `fetch_assets lipsync`, mouths follow the real sounds of the voice.
+- **Real skies and ground (2 December):** with `fetch_assets photoreal`, outdoor scenes in the film look get a real
+  photo sky (real clouds, sunsets, night skies, grey rain skies, matched to the time of day and weather, the sun where
+  the scene's light comes from) and real ground; rooms get real floors (tiles, terrazzo, planks, parquet). Each place
+  keeps its own colours: the photo adds the real detail. The same place keeps the same sky. The toon look, space,
+  the plain studio and horror's dark scenes stay as they were.
+- **Real animals (2 December):** with `fetch_assets animals`, a dog, cat, horse, cow, pig, sheep or zebra the story
+  names is a real animal that breathes, looks about, and runs when it comes in or runs off, life-size, side on like a
+  picture book. Two things named one after the other are never put in the same spot. Talking animal characters keep
+  their cartoon bodies.
+- **Hindi caption font (2 December):** Show settings → **Hindi caption font**: Noto Sans (clear, as before), Yatra One
+  (storybook), Modak (bubbly, for little children), Rozha One (bold drama) or Kalam (handwritten). Needs
+  `fetch_assets fonts`; without it the captions stay in Noto Sans.
+- **Music page (2 December):** Series Studio → **🎵 Music**. *Show tunes*: hear each show's own tune (it opens and
+  closes every episode) and pick the instrument it is played on (piano, glockenspiel, marimba, harp, kalimba,
+  vibraphone, xylophone, or the old synth); "Chosen for the show" picks one that fits its music. *Tracks by mood*:
+  play every track, **turn off** one you do not want (it stays in its folder but is never picked; turn it on again
+  any time), **move** one to the mood it fits better, and **add** your own files. Nothing is deleted from there. The
+  real instrument sounds need `fetch_assets instruments`; without it the tunes stay on the synth.
+- **Walking styles (2 December):** with `fetch_assets walks`, characters walk like real people, and the walk fits who
+  they are and how they feel: a king walks proudly, a soldier or a guard marches, an old person walks slowly and
+  bent, a thief tiptoes, a robot walks like a robot, a sad character walks with the head down, a happy child skips,
+  someone in a hurry rushes. Animals keep their own walk; a run told by the narrator keeps its run. The walks come
+  from 100STYLE (CC BY 4.0): when posting, add the credit line from `data/assets/motions/WALKS_CREDIT.txt` to the
+  video description (to be added automatically with the posting step).
 - **Checks you will see:** each scene's numbers in "What's on screen" (shots, wide-to-close jumps, how much moves),
   and a warning when the picture shakes or stops and jumps. A kept script shows **🔁 Original** or which earlier
   episode it is too like (YouTube can treat repeated stories as reused content); it never blocks Approve.

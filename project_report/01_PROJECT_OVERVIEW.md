@@ -97,3 +97,29 @@ flowchart TD
 7. **Two-Command Setup**:
    `setup.bat` installs everything (Python packages and every model and library, about 6 GB) and `start.bat`
    starts it; see [07_SETUP_AND_ASSETS.md](07_SETUP_AND_ASSETS.md).
+
+---
+
+## 5. What Happens When You Run Clipper? (For First-Time Readers)
+
+If you are opening Clipper for the first time, think of it as **two studio workspaces inside one local web app** (`http://127.0.0.1:8765`):
+
+### Mode A: Clipping & Vertical Shorts (`YouTube / Twitch / Kick / Local Video -> 9:16 Clips`)
+- **What it is for**: Turning a long video or live stream into short, high-retention vertical clips ready for YouTube Shorts, Instagram Reels, or TikTok.
+- **How generation works**:
+  1. You give Clipper a video file or stream link.
+  2. `sherpa-onnx` transcribes every spoken word locally on your CPU (`$0` cost).
+  3. The AI reads the transcript (plus audio loudness & chat spikes) and picks the strongest viral moments.
+  4. OpenCV locates any gaming facecam so the streamer's face and gameplay are both framed cleanly in 9:16.
+  5. FFmpeg renders each clip with word-by-word animated captions and an opening hook, saving `.mp4` files ready to download or auto-publish.
+
+### Mode B: AI Series Studio (`Story Idea -> Full 3D Animated Episode`)
+- **What it is for**: Creating an entire 3D animated episode (Hindi, Hinglish, or English) with recurring characters, consistent locations, voices, lip-sync, music, and sound effects—all rendered locally on your computer.
+- **How generation works**:
+  1. You create a **Show** (picking a Show Recipe, Format, language, and Characters).
+  2. You pick an **AI Pitch** (saved in Pitch Sets) or type a **Custom Seed Idea**, select **Cast**, **Places**, **Scene Count (3–25)**, and **Pacing (10s–120s)**.
+  3. The AI writes the scene-by-scene script (`drafts.json`), and a background queue (`acting_jobs.py`) writes stage acting for every scene.
+  4. You review or edit any line, visual prompt, or acting chip until the draft passes the **Health Gate** (`Ready to make`), then click **Approve & Start Full Production**.
+  5. Clipper generates character voices (Edge Neural / Piper / Kokoro), computes mouth lip-sync timings (Rhubarb), stages each 3D scene (`director.py`), renders frames via headless Chrome/Edge (`web/studio3d/`), mixes music/ambience/SFX, burns captions, and joins every scene into a finished `.mp4` episode.
+
+For step-by-step setup from a blank machine, start with [08_STARTING_FROM_SCRATCH.md](08_STARTING_FROM_SCRATCH.md).

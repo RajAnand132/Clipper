@@ -4,18 +4,16 @@
 > says **what is done, what is left, and in which step each left-over piece is built.**
 > When a step is finished, mark it here and in its plan.
 >
-> **Where we are (2 December 2026): Steps 1–5 are complete and tested; Step 6 is built, and on 2 December most of
-> its open parts too (plan 20 section 6 lists what is left)** — all ten parts of plan 20
-> have their code and checks (`tests/test_realism.py`); the parts still open (the downloads, the Music page, richer
-> faces and a few more) are listed in plan 20 section 6. Step 5 brought the Show
-> Recipe (6 choices the whole show follows), ideas from 13 worlds with their places, pitches that travel, the story so
-> far kept between episodes (or standalone episodes), things in or on containers, absent characters in thought
-> bubbles and the 📦 Things page. The New 3D Series form asks the AI only when Get ideas, Suggest or Build series is
-> pressed, and every idea carries its whole recipe. Pitches are full story plans (the whole story, who does what, a
-> scene-by-scene outline with places), kept as sets in `pitches.json` (switch, edit, delete; the set an episode was
-> made from turns green), and every show setting can be changed after the show is made (✏️ Edit / Show settings).
-> Tests: story 194, anim3d 45, sets 43, production 77, characters 45, sound 67, progress 37, queue 28, speed 15,
-> recipes 70 — all pass.
+> **Where we are (2 December 2026): Steps 1–6 are built and verified; Step 7 (Publishing) is next.** Plan 20 (Step 6)
+> and its 2 December extensions are implemented (`tests/test_realism.py` + `tests/test_sound.py` + `tests/test_anim3d.py`
+> + `tests/test_story.py`), including: Rhubarb lip-sync (`lipsync.py`), light motion blur, smooth head turns &
+> independent talking arms, skirt/leg clipping fix, kitchen window/cabinet fix, `"on table"` container placement,
+> vanish-prop cues, clean `studio_plain` movement previews, expanded audio (`39` SFX wavs with Kenney `CC0` variations,
+> `247` FreePD `CC0` music tracks, `349` BigSoundBank ambient beds, Piper offline voices), and Series Studio UX upgrades
+> (responsive hub, unified parallel Production Queue with `Stop all` / `Resume all` and interrupted episodes in
+> `Being made now`, multi-set pitch `making_ep` tracking, total idea counts across sets, and dynamic draft health /
+> `+ Add acting` sync). Remaining Step 6 polish items (Poly Haven HDRIs/PBR, VCSL instruments & Music page, extra
+> fonts/OpenMoji, depth rules) are tracked in [20_REALISTIC_EPISODES.md](20_REALISTIC_EPISODES.md#still-open).
 
 The plans grew one by one, so the same work appeared in several of them (the GPU encoder in 02, 08 and 18; voice
 effects in 18 and 19; the live preview in 09, 18 and 19; the shorts flywheel in 06, 08 and 18; wind, eyes and tails
@@ -40,6 +38,7 @@ in 14 and 19). Here each piece has exactly one place.
 | **Step 4: Faster making and better control** (= 18 Phases 1, 2, 5; the pending parts of 02, 08, 10) | One video encoder for every step (Quick Sync on this laptop), voices made while the scene before is drawn, frames handed to ffmpeg while the next is drawn, ⏹ Stop that keeps everything finished, time left from speeds remembered per format, look and drawing height, and the 🌙 overnight queue |
 | **Step 1: Living scenes** (= 14 Stage 6, parts of 19) | Grass in the wind, sun rays, lanterns that light as night falls, people strolling, hens, birds, fish, eyelids, eyes that follow the speaker, swaying tails, ears, capes and ponytails, dropped balls that roll (`web/studio3d/life.js`); flowing water and waterfalls, town traffic with headlights and a traffic signal, and characters riding a car, auto, bus, tractor, cart, scooter or bicycle |
 | **Step 5: Ideas and show recipes** (= plans 15, 16; 14 Stage 4 leftovers; 18 Phase 3.1; 08 format switcher) | The Show Recipe (6 choices) that the whole show follows, ideas from 13 worlds with their places, pitches that travel, the story so far between episodes, 3 new formats, all 57 places in the picker, things in or on containers, absent characters in thought bubbles, the 📦 Things page |
+| **Step 6: Realistic episodes** (plan 20 + 2 Dec polish) | Film-like camera, smooth head/arm/walk motion & light motion blur, Rhubarb lip-sync, `smoothness.py` & `originality.py`, scene-to-scene continuity, face-avoiding captions & acted pauses, phone/megaphone/monster voice FX, Hinglish toggle, UK dressing, consistent show tune, `39` SFX wavs (`CC0` Kenney variations), `247` FreePD tracks, `349` ambient beds, Piper offline voices, `studio_plain` movement previews, Production Queue parallel hub (`Stop all` / `Resume all`), multi-set `making_ep` badges, and dynamic draft health |
 | Setup | `setup.bat` / `start.bat`, `fetch_assets` (every download in one command) |
 
 Partly built (the rest is placed in the steps below): 02 long videos, 03 speaker tracking, 04 publishing, 08

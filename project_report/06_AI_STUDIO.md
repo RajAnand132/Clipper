@@ -17,21 +17,33 @@ how it works, what it can show today, and where each part lives in the code.
 Runs on modest hardware (developed on a laptop with a 2 GB MX110 graphics card and 16 GB memory). The AI (Gemini,
 OpenAI, etc.) only writes text: the script, the acting and designs. Everything visual and every sound is made locally.
 
+### How Generation Works in Plain Language (Start to Finish)
+1. **You define the world once**: Create a show with a **Show Recipe** (genre, visual look, story tone, language) and a **Character Vault** (looks + assigned voices). Any new location or prop is saved to the show's **Locations** and **Things** vaults so Episode 5 looks consistent with Episode 1.
+2. **You pick what happens next**: Choose an idea from **AI Pitches** (`pitches.json`, organized in sets) or write a **Custom Seed Idea**, pick the **Cast**, **Places**, **Scene Count (3–25)**, and **Pacing (10s–120s)**.
+3. **The AI writes the script & acting**: `storyteller.py` writes the scenes into `drafts.json`, and `acting_jobs.py` fills in per-scene acting chips (where characters stand, what they hold, how they move, where the camera looks).
+4. **You review & approve**: Edit any line, scene, or acting chip. Once every scene has acting (`Ready to make`), click **Approve & Start Full Production** (or **🌙 Start in Queue**).
+5. **The local render pipeline builds the `.mp4`**:
+   - **Voices & Lip-Sync**: `tts.py` / `piper.py` / `kokoro.py` synthesize speech (skipping `[stage cues]` via `directions.py`), and `lipsync.py` generates mouth visemes.
+   - **3D Staging & Frame Render**: `director.py` builds the 3D scene plan, and `worker.py` drives headless Chrome/Edge (`web/studio3d/*.js`) to render frames directly into FFmpeg in 150-frame chunks (so a stopped job can resume without losing work).
+   - **Sound, Captions & Final Cut**: `music.py`, `soundtrack.py`, and `sfx.py` layer music, ambience, and sound effects; `production.py` burns face-avoiding captions and joins all scenes into `ep_NNN/final.mp4` inside `data/series/<show>/episodes/`.
+
 ---
 
 ## 2. From Idea to Episode
 
 ```mermaid
 flowchart TD
-    A["Series & Episode Idea<br/>(concepts.py, formats.py)"] --> B["Script, scene by scene<br/>(storyteller.py)"]
-    B --> C["Acting per scene<br/>(storyteller.write_acting → anim3d/acting.py)"]
-    C --> D["Things prepared<br/>(anim3d/props.py: Prop Vault)"]
-    D --> E["Voices + word timings<br/>(tts.py: Edge voices · kokoro.py)"]
-    E --> F["Director: 3D scene spec<br/>(anim3d/director.py + blocking.py + sets.py + story.py)"]
-    F --> G["3D render in headless Chrome/Edge<br/>(anim3d/worker.py → web/studio3d/*.js)"]
-    G --> H["Music, ambience, effects, mix<br/>(music.py, soundtrack.py, sfx.py)"]
-    H --> I["Captions, grade, join scenes<br/>(production.py, concat.py)"]
-    I --> J["Finished Episode"]
+    A["1. Show Setup and Recipe\n(formats.py · concepts.py · Character Vault)"] --> B["2. AI Pitch Sets or Custom Seed\n(pitch_store.py -> pitches.json)"]
+    B --> C["3. Multi-Draft Script Writer\n(storyteller.py -> drafts.py)"]
+    C --> D["4. Background Acting Queue and Stage Directions\n(acting_jobs.py · directions.py · anim3d/acting.py)"]
+    D --> E{"5. Dynamic Health Gate\n(All scenes have acting?)"}
+    E -- "Missing or cleared" --> F["Edit lines, delete scene, or click + Add acting"]
+    F --> D
+    E -- "Ready to make" --> G["6. Approve -> Parallel Production Queue\n(series.py · episode_queue.py)"]
+    G --> H["7. Voices, Word Timings and Lip-Sync\n(tts.py · piper.py · lipsync.py)"]
+    H --> I["8. Director and 3D Frame Render\n(director.py · blocking.py · worker.py -> studio3d)"]
+    I --> J["9. Audio Mix, Captions and Continuity\n(music.py · sfx.py · smoothness.py · originality.py)"]
+    J --> K["Finished Episode"]
 ```
 
 1. **Recipe, ideas and cast** (`studio/recipes.py`, `studio/concepts.py`, `studio/formats.py`): the show's recipe
@@ -100,6 +112,42 @@ A show is described by **6 choices** (`studio/recipes.py`); the 25 formats are p
 - **Time left** (`studio/progress.py`, `render_speed.json`): speeds kept per format, look and drawing height.
 - **🌙 Overnight queue** (`studio/episode_queue.py`, `production_queue.json`): approved episodes made one after the
   other; failures noted, Stop pauses it, a disk-space check before each, survives a restart.
+
+### Prompting, Pitch Sets, Script Editing & Production Queue Mechanism
+
+#### How prompts and ideas are generated and listed
+1. **Show Hub & New Show**: The main hub (`Your Animated Shows`) displays 4 summary cards, search/filter pills, and a floating **New Show** dialog. Each show stores its **Show Recipe** (visual look, story tone, audience age, voice language/Hinglish toggle), **Format** (25 presets), **Character Vault** (looks + assigned voices), **Locations**, and **Things**.
+2. **What to select before writing a script**:
+   - **Pitch Set vs. Custom Seed**: Pick an AI-generated pitch card or type a custom **Seed Idea**.
+   - **Cast & Places**: Toggle which Vault characters and locations appear in the episode.
+   - **Scene Count & Pacing**: Choose **3–25 scenes** and **10s–120s per scene** (controls total runtime and word-count budget in `storyteller.py`).
+3. **Pitch Sets (`studio/pitch_store.py` -> `pitches.json`)**:
+   - Generating new pitches creates numbered sets (`Set 1`, `Set 2`, ...) without deleting earlier ideas. The **AI Pitches** tab header sums ideas across all sets (e.g., `6 ideas for Ep 3`).
+   - Each pitch card automatically tracks episode status by scanning `ep_*/script.json` (`_source` pitch ID + title fallback): **✅ Made as Episode X**, **⏳ In production as Episode X**, or **📝 Script written**.
+
+#### How to edit a script on a series & the Dynamic Health Gate
+```mermaid
+flowchart LR
+    P["Select Pitch or Custom Seed\n+ Cast + Scenes (3-25) + Pacing"] --> W["Write Script\nSaved to drafts.json"]
+    W --> Q["acting_jobs.py\n2 scenes in parallel, up to 3 retries"]
+    Q --> R["Poll /draft/state\nLive acting chips appear"]
+    R --> E["User Edits:\n- Switch drafts\n- Edit lines or visual prompt\n- Delete acting chip or scene\n- Click + Add acting / Retry"]
+    E --> H{"drafts.health()\nEvery scene has acting?"}
+    H -- "No (warning badge)" --> E
+    H -- "Yes (Ready to make)" --> A["Approve and Start Full Production"]
+```
+
+- **Multi-Draft History (`studio/drafts.py` -> `drafts.json`)**: Every generated script is saved as a selectable draft card at the top of **Script Review & Approval** (`Ready to make` vs. `Not ready`) so earlier drafts are never overwritten.
+- **Inline Stage Directions (`studio/directions.py`)**: Bracketed cues in dialogue are stripped before TTS speech synthesis so characters do not read stage notes aloud, while `acting.py` converts them into physical actions.
+- **Editing Dialogue, Scenes & Acting Chips**:
+  - Edit any scene's title, dialogue lines, speaker assignment, or visual prompt directly in the editor; changes save via `PUT /draft` (`serDraftSaveNow`) and return refreshed draft health.
+  - Delete individual acting chips (`ser-act-del`, recorded as `"cleared"` so server polling does not silently restore stale chips) or delete whole scenes (`ser-del-scene`).
+  - Click **`+ Add acting`** (or **`↻ Retry`** on failed scenes) to re-queue missing scenes in `acting_jobs.py` (runs 2 scenes concurrently, up to 3 attempts, synced to the UI via `/draft/state`).
+  - **Dynamic Health Gate (`health()`)**: If any scene lacks acting, it is flagged (`⚠️ Not written`) and **Approve & Start Full Production** stays disabled until acting is generated or the incomplete scene is removed.
+
+#### Unified Parallel Production Queue
+- **Concurrent & Resumable Episodes**: Approving an episode creates `ep_N/` (`_source` links back to the chosen pitch) and can run immediately alongside other episodes or wait in the queue.
+- **🌙 Production Queue -> 🎬 Being made now** (`/api/studio/productions`): Lists both actively running (`●`, `Open`, `⏹ Stop`) and stopped/interrupted (`⏸`, `▶ Resume production`, `📝 Open the saved script`) episodes across all shows, with bulk **`⏹ Stop all`** and **`▶ Resume all`** controls (`studio/episode_queue.py`).
 
 ---
 
@@ -307,6 +355,18 @@ mentioned action is learned, and an action nobody was given is acted by the char
 The engine is a plain web page driven by `anim3d/worker.py` through Chrome/Edge's DevTools protocol, frame by frame,
 so a slow computer only renders slower; it never drops frames.
 
+### Key Backend Studio Modules (`studio/`)
+
+| Module | What it does |
+| :--- | :--- |
+| `pitch_store.py` | Stores numbered Pitch Sets (`pitches.json`) and tracks `Made` / `In production` / `Script written` status across `ep_*/script.json` |
+| `drafts.py` | Multi-draft script storage (`drafts.json`), scene edits, `"cleared"` acting handling, and `health()` approval gating |
+| `acting_jobs.py` | Background acting queue (2 scenes concurrently, up to 3 retries) synced to the UI via `/draft/state` |
+| `directions.py` | Separates inline bracketed stage directions from spoken TTS lines so acting runs without narrating cues |
+| `lipsync.py` & `piper.py` | Rhubarb viseme lip-sync timings and offline Piper TTS fallback alongside Edge neural voices |
+| `smoothness.py` & `originality.py` | Eased motion/camera continuity across scenes and originality checks before final render |
+| `episode_queue.py` | Parallel & overnight production queue (`production_queue.json`), `interrupted_episodes()`, `stop_all()`, and `resume_all()` |
+
 ---
 
 ## 7. Tests
@@ -322,6 +382,7 @@ so a slow computer only renders slower; it never drops frames.
 | `tests/test_queue.py` | The overnight queue: numbers, one at a time, failures, Stop, disk space, restart |
 | `tests/test_speed.py` | The video encoder choice and fallback, voices made ahead |
 | `tests/test_recipes.py` | Show Recipes, ideas from many worlds with their recipe, pitches as story plans kept in sets, show settings, the story so far, containers, thought bubbles, the Things page |
+| `tests/test_realism.py` | Step 6 realistic episodes: smooth motion, camera moves, lip-sync, sound, continuity, YouTube safety, and UI checks |
 
 Run one with `.\.venv\Scripts\python tests\test_story.py` (each prints `ALL PASS`).
 
@@ -338,4 +399,4 @@ Run one with `.\.venv\Scripts\python tests\test_story.py` (each prints `ALL PASS
 | Roadmap Step 4 ([18](../planning/18_LOCAL_PERFORMANCE_UX_AND_PIPELINE_OPTIMIZATION.md) Phases 1, 2, 5; [10](../planning/10_PRODUCTION_PROGRESS.md)) | One encoder, voices ahead, frame pipe, Stop, time left per kind, overnight queue | **Built** |
 | [15 — Ideas of every kind](../planning/15_IDEAS_OF_EVERY_KIND.md) (roadmap Step 5) | Ideas from many worlds with places, pitches that travel, the story so far, three new formats | **Built** |
 | [16 — Show Recipes](../planning/16_SHOW_RECIPES.md) (roadmap Step 5) | One clear way to make a show: a recipe of 6 choices, in New Show and a Recipe dialog | **Built** (the 5 tabs kept, by choice) |
-| [20 — Realistic episodes](../planning/20_REALISTIC_EPISODES.md) (roadmap Step 6) | Camera, acting, openings, narration acted, sound, joins by movement, title card, YouTube safety, checks after making | **Built** (open items in its section 6) |
+| [20 — Realistic episodes](../planning/20_REALISTIC_EPISODES.md) (roadmap Step 6) | Camera, acting, openings, narration acted, sound (`39` SFX, `247` music, `349` ambient), Rhubarb lip-sync, motion blur, smoothness, originality, continuity, Hinglish, UK dressing, YouTube safety, Production Queue hub, `studio_plain` movement previews | **Built** (open items in its section 6) |
