@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import { buildStory, updateStory, storyLook, storyCamera, fromRecipe, rideYaw } from "./story.js";
 import { applyParts, animateParts } from "./parts.js";
-import { KITS, buildSky, TIMES, weatherize } from "./sets.js";
+import { KITS, buildSky, TIMES, weatherize, dressBritish } from "./sets.js";
 import { makePost, skyLight, contactShadow, weave } from "./post.js";
 import { loadModels, model, modelFit, fromGroup, paint, hasModel } from "./models.js";
 import { playMotion } from "./motion.js";
@@ -530,6 +530,9 @@ function buildWorld(scene, w, seed) {
     if (!o && it.parts) { const r = fromRecipe(it.parts, it.size); r.g.position.set(it.x, 0, it.z); r.g.rotation.y = it.rot; scene.add(r.g); }
   }
   if (!indoor && preset !== "space") buildSky(K, mood);   // clouds, sun or moon, stars (sets.js)
+  if (!kit && w.culture === "british") {   // the older built-in worlds (the village, the woods) in Britain too
+    try { dressBritish({ scene, w, R, mat: (c, r) => mat(c, r) }, preset); } catch (e) { console.warn("british dressing", e); }
+  }
   return { particles, trees, sea, foam, sun, preset, exp: mood.exp, sky: mood.sky, ground: indoor ? 0x8a7a6a : groundColor, indoor };
 }
 
@@ -600,7 +603,20 @@ function updateWorld(world, t) {
 }
 
 // ====================================================================== performance (actions, faces, camera)
-function blinkAmt(t, seed) { const period = 2.7 + seed * 0.9, ph = (t + seed * 1.3) % period; return ph < 0.14 ? 0.05 + 0.95 * Math.abs(ph - 0.07) / 0.07 : 1; }
+// blinking like a person (plan 20 part N): not on a clock but every 1.5 to 7 s, now and then twice in a row; the lids
+// close fast and open a little slower. (It was one blink every 2.7 s exactly: it looked mechanical.) 1 = eyes open
+const cellRand = (n, seed, k) => { const x = Math.sin(n * 12.9898 + seed * 78.233 + k * 37.719) * 43758.5453; return x - Math.floor(x); };
+function oneBlink(ph) { return ph < 0 || ph > 0.17 ? 1 : ph < 0.05 ? 1 - 0.95 * ph / 0.05 : 0.05 + 0.95 * (ph - 0.05) / 0.12; }
+function blinkAmt(t, seed) {
+  const CELL = 4.5, n = Math.floor(t / CELL);
+  let v = 1;
+  for (const m of [n - 1, n]) {   // (a blink late in the cell before can still be closing)
+    const at = m * CELL + cellRand(m, seed, 1) * 3.2;
+    v = Math.min(v, oneBlink(t - at));
+    if (cellRand(m, seed, 2) < 0.2) v = Math.min(v, oneBlink(t - at - 0.3));   // a double blink
+  }
+  return v;
+}
 
 let S = null;   // the live scene
 
@@ -670,7 +686,25 @@ function footpath(scene, pts, preset) {
   }
 }
 
+// the mouth's shape from the voice itself (studio/lipsync.py, Rhubarb): how open and how wide each of its shapes is;
+// each shape is eased into from the one before over 60 ms (a mouth never snaps)
+const MOUTH = { A: [0, 0.95], B: [0.22, 1.1], C: [0.5, 1.2], D: [0.9, 1.1], E: [0.6, 0.8], F: [0.3, 0.62], G: [0.15, 1.0],
+                H: [0.45, 1.0], X: [0, 1.0] };
+function mouthAt(t, who) {
+  const cues = S.spec.mouth;
+  if (!cues || !cues.length) return null;
+  const l = (S.spec.lines || []).find(l => t >= l.s - 0.02 && t <= l.e + 0.05);
+  if (!l || l.who !== who) return null;   // (the voice track is everyone's: the shape goes to whoever is speaking)
+  let lo = 0, hi = cues.length - 1;
+  while (lo < hi) { const m = (lo + hi + 1) >> 1; if (cues[m][0] <= t) lo = m; else hi = m - 1; }
+  const cur = cues[lo], prev = cues[lo - 1];
+  const a = MOUTH[cur[2]] || MOUTH.X, b = prev ? (MOUTH[prev[2]] || MOUTH.X) : MOUTH.X;
+  const k = ease(clamp01((t - cur[0]) / 0.06));
+  return { open: lerp(b[0], a[0], k), wide: lerp(b[1], a[1], k) };
+}
 function speaking(t, who) {
+  const m = mouthAt(t, who);
+  if (m) return m.open;
   for (const w of S.spec.words || []) if (w.who === who && t >= w.s && t <= w.e) {
     const u = (t - w.s) / Math.max(0.05, w.e - w.s), syl = Math.max(1, Math.round([...w.w].length / 2.4));
     return 0.3 + 0.7 * Math.abs(Math.sin(Math.PI * syl * u));
@@ -680,6 +714,22 @@ function speaking(t, who) {
 const active = (t, who, type) => (S.spec.actions || []).find(a => a.who === who && a.type === type && t >= a.t0 && t <= a.t1);
 const emotionSpan = (t, who) => (S.spec.emotions || []).find(a => a.who === who && t >= a.t0 && t <= a.t1);
 const emotionAt = (t, who) => { const e = emotionSpan(t, who); return e ? e.emo : ""; };
+// how far into a feeling's pose they are (0..1): it comes on and goes off over about half a second, never in one frame;
+// the same feeling over several lines in a row is one stretch (it does not dip between them)
+function feelK(t, who) {
+  const e = emotionSpan(t, who);
+  if (!e) return 0;
+  const same = (S.spec.emotions || []).filter(a => a.who === who && a.emo === e.emo);
+  let t0 = e.t0, t1 = e.t1, grew = true;
+  while (grew) {
+    grew = false;
+    for (const a of same) {
+      if (a.t0 < t0 && a.t1 >= t0 - 0.3) { t0 = a.t0; grew = true; }
+      if (a.t1 > t1 && a.t0 <= t1 + 0.3) { t1 = a.t1; grew = true; }
+    }
+  }
+  return ease(clamp01(Math.min((t - t0) / 0.5, (t1 - t) / 0.5)));
+}
 const speakerAt = t => { const l = (S.spec.lines || []).find(l => t >= l.s - 0.05 && t <= l.e + 0.2); return l ? l.who : null; };
 
 function resetPose(c) {
@@ -799,18 +849,21 @@ function walkPose(c, ph, amt) {
 function faceFor(c, t, emo) {
   const open = speaking(t, c.id);
   const sur = emo === "surprised" || emo === "scared", happy = emo === "happy" || emo === "excited", sad = emo === "sad", angry = emo === "angry";
-  const s = sur ? 1.22 : sad ? 0.9 : 1, b = blinkAmt(t, c.seed);
+  // the face goes into a feeling and out of it over about half a second, with the body (feelK), never in one frame
+  const k = emo ? feelK(t, c.id) : 0;
+  const s = 1 + ((sur ? 1.22 : sad ? 0.9 : 1) - 1) * k, b = blinkAmt(t, c.seed);
   const lids = (c.lids || []).length > 0;   // with eyelids, a blink is the lids closing, not the eye squashing
-  c.eyes.forEach(e => e.scale.set(s, s * (angry && !lids ? 0.75 : 1) * (lids ? 1 : b), s));
+  c.eyes.forEach(e => e.scale.set(s, s * (angry && !lids ? 1 - 0.25 * k : 1) * (lids ? 1 : b), s));
+  c._feelK = k;
   if (lids || (c.eyes[0] && c.eyes[0].userData.iris)) eyesLife(c, t, emo, b, !!(active(t, c.id, "sleep") || active(t, c.id, "pray")), gazeOf(c, t));
   c.brows.forEach(br => {
     const side = br.userData.side || 1;
-    br.position.y = c.browY + (sur ? 0.07 : happy ? 0.03 : sad ? 0.01 : angry ? -0.03 : 0);
-    if (!c.robot) br.rotation.z = Math.PI / 2 + side * (sur ? 0.2 : sad ? -0.3 : angry ? 0.35 : 0.08);
+    br.position.y = c.browY + (sur ? 0.07 : happy ? 0.03 : sad ? 0.01 : angry ? -0.03 : 0) * k;
+    if (!c.robot) br.rotation.z = Math.PI / 2 + side * lerp(0.08, sur ? 0.2 : sad ? -0.3 : angry ? 0.35 : 0.08, k);
   });
-  const o = sur ? Math.max(open, 0.5) : open;
-  if (c.robot) c.mouth.scale.set(happy ? 1.2 : 1, c.mouthBase + o * 1.6, 1);
-  else c.mouth.scale.set(sur ? 0.9 : happy && !open ? 1.8 : 1.5 - o * 0.4, c.mouthBase + o * 0.95, 0.6);
+  const o = sur ? Math.max(open, 0.5 * k) : open;
+  if (c.robot) c.mouth.scale.set(1 + (happy ? 0.2 : 0) * k, c.mouthBase + o * 1.6, 1);
+  else c.mouth.scale.set(lerp(1.5 - o * 0.4, sur ? 0.9 : happy && !open ? 1.8 : 1.5 - o * 0.4, k) * ((mouthAt(t, c.id) || {}).wide ?? 1), c.mouthBase + o * 0.95, 0.6);
   return open;
 }
 // where a character's eyes look: whoever is talking (when it is not them), else at whoever they talk to
@@ -829,17 +882,41 @@ function gazeOf(c, t) {
 function yawTo(c, x, z) { return Math.atan2(x - c.root.position.x, z - c.root.position.z); }
 
 // ---------------------------------------------------------------- walking: along a path of floor points
+// a path's corners rounded (a person curves round a corner, they do not stop and pivot on the spot): each corner
+// becomes a short curve that starts and ends at most 0.35 m from it, so a way through a door still goes through it
+function roundCorners(pts) {
+  if (!pts || pts.length < 3) return pts;
+  const out = [pts[0]];
+  for (let i = 1; i + 1 < pts.length; i++) {
+    const a = pts[i - 1], p = pts[i], b = pts[i + 1];
+    const la = Math.hypot(p[0] - a[0], p[1] - a[1]), lb = Math.hypot(b[0] - p[0], b[1] - p[1]);
+    const r = Math.min(0.35, la / 2.5, lb / 2.5);
+    if (r < 0.05) { out.push(p); continue; }
+    const s = [p[0] + (a[0] - p[0]) * r / la, p[1] + (a[1] - p[1]) * r / la], e = [p[0] + (b[0] - p[0]) * r / lb, p[1] + (b[1] - p[1]) * r / lb];
+    for (let k = 0; k <= 6; k++) {   // a quadratic curve from s to e, bent towards the corner
+      const u = k / 6, m = 1 - u;
+      out.push([m * m * s[0] + 2 * m * u * p[0] + u * u * e[0], m * m * s[1] + 2 * m * u * p[1] + u * u * e[1]]);
+    }
+  }
+  out.push(pts[pts.length - 1]);
+  return out;
+}
 function routeOf(w) {
+  w = { ...w, pts: roundCorners(w.pts) };
   const pts = w.pts || [], lens = [];
   let L = 0;
   for (let i = 0; i + 1 < pts.length; i++) { const d = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]); lens.push(d); L += d; }
   return { ...w, lens, len: L };
 }
-// how far along the path at u (0..1): an even walking pace that slows into the last step; short steps ease in and out
+// how far along the path at u (0..1): picking up speed over the first step, an even walking pace, slowing into the
+// last step; short steps ease in and out. (It started at full speed from standing: a jolt at every walk's start)
 function pace(u, len) {
   if (len < 2) return ease(u);
-  const v = 1 / 0.925;
-  return u < 0.85 ? v * u : v * (0.85 + (u - 0.85) - (u - 0.85) * (u - 0.85) / 0.3);
+  const a = 0.1, d = 0.15, V = 1 / (1 - (a + d) / 2);
+  if (u < a) return V * u * u / (2 * a);
+  if (u <= 1 - d) return V * (a / 2 + (u - a));
+  const w = u - (1 - d);
+  return V * (a / 2 + (1 - d - a) + w - w * w / (2 * d));
 }
 function pointOn(w, f) {
   let d = f * w.len;
@@ -910,15 +987,20 @@ function animateCharacter(c, t) {
     c.frameX = c.root.position.x;
   } else c.riding = null;
   const turns = w => w && w.len >= 1.2;
+  let walkK = 0;   // how much they are walking (0..1): the tail, ears and hair swing with it, never switching in one frame
   if (c.riding) {   // in (or getting into) a boat: their walks on land do not count now
     yaw = c.riding.yaw;
     if (c.riding.walk != null) walkPose(c, c.riding.walk * 10, 1);
   } else if (P.moving) {
-    const amt = Math.min(1, P.last.len / 1.4) * (P.u < 0.88 ? 1 : (1 - P.u) / 0.12);
+    const amt = Math.min(1, P.last.len / 1.4) * (P.u < 0.88 ? 1 : (1 - P.u) / 0.12) * ease(clamp01((t - P.last.t0) / 0.3));   // (strides grow from standing)
+    walkK = clamp01(amt);
     // a run the narrator tells of (director.py _narrated_walk): quicker, bigger strides, leaning into it
     walkPose(c, (t - P.last.t0) * (P.last.run ? 17 : P.last.len < 2 ? 9 : 11), P.last.run ? Math.min(1.35, amt * 1.35) : amt);
     if (P.last.run) c.body.rotation.x += 0.16 * amt;
-    if (turns(P.last)) yaw = P.dir;
+    if (turns(P.last)) {   // turning into the walk over a third of a second (it spun round in one frame)
+      let d = P.dir - c.restYaw; d = Math.atan2(Math.sin(d), Math.cos(d));
+      yaw = c.restYaw + d * ease(clamp01((t - P.last.t0) / 0.35));
+    }
   } else if (P.last && turns(P.last) && P.since < 0.5) {
     let d = c.restYaw - P.dir; d = Math.atan2(Math.sin(d), Math.cos(d));   // the short way round
     yaw = P.dir + d * ease(P.since / 0.5);
@@ -947,7 +1029,7 @@ function animateCharacter(c, t) {
   c.root.rotation.y = yaw;
   c.body.scale.y = 1 + Math.sin(t * 2.2 + c.seed) * 0.012;   // breathing
   if (c.riding) { c.root.position.y = c.riding.y; if (c.riding.seated) sitPose(c, 1); else if (c.riding.sitK) sitPose(c, c.riding.sitK); }
-  swayLife(c, t, !!(P.moving || (c.riding && c.riding.walk != null)));
+  swayLife(c, t, c.riding && c.riding.walk != null ? 1 : P.moving ? walkK : 0);
   const open = faceFor(c, t, emo);
   // listening: turn head smoothly toward whoever is speaking (never snap between speakers)
   const saidLines = (S.spec.lines || []).filter(l => l.who && S.cast[l.who] && l.s - 0.05 <= t);
@@ -1117,20 +1199,22 @@ function animateCharacter(c, t) {
       playMotion(c, S.spec.motions[m.name], m.t0, m.t1, t, m.only);
   }
   if ((a = active(t, c.id, "shrug"))) eased(c, a, t, (t) => { c.arms[0].rotation.z = -0.9; c.arms[1].rotation.z = 0.9; c.body.position.y += 0.03; });
-  if (emo === "sad") { c.head.rotation.x = 0.28; c.body.rotation.x = 0.08; }
+  const fk = emo ? feelK(t, c.id) : 0;   // (each feeling's pose comes on and goes off smoothly)
+  if (emo === "sad") { c.head.rotation.x += 0.28 * fk; c.body.rotation.x += 0.08 * fk; }
   // feelings move the body, never where the character stands: the camera aims at where they stand, and a shake there
   // shook the whole picture (2 December: "scared" shook everyone 6 times a second for as long as it lasted, which at
   // 24 frames a second came out as jerky jumps of the whole frame, for most of a spooky scene)
-  if (emo === "angry") { c.arms[0].rotation.z = -0.55; c.arms[1].rotation.z = 0.55; c.body.rotation.x = 0.1; c.body.position.y += Math.abs(Math.sin(t * 9)) * 0.02; }
+  if (emo === "angry") { c.arms[0].rotation.z = lerp(c.arms[0].rotation.z, -0.55, fk); c.arms[1].rotation.z = lerp(c.arms[1].rotation.z, 0.55, fk);
+    c.body.rotation.x += 0.1 * fk; c.body.position.y += Math.abs(Math.sin(t * 9)) * 0.02 * fk; }
   if (emo === "scared") {   // a shiver as the fright comes (about a second, fading), then a tense, held pose
     const e = emotionSpan(t, c.id), since = e ? t - e.t0 : 9, left = e ? e.t1 - t : 9;
-    const k = ease(clamp01(Math.min(since / 0.45, left / 0.45)));   // the arms come up and go down, never snap
+    const k = fk;   // the arms come up and go down, never snap
     const shiver = Math.max(0, 1 - since / 1.3) * clamp01(since / 0.15);
     c.body.position.x += Math.sin(since * Math.PI * 2 * 4) * 0.012 * shiver;
     c.body.rotation.x += -0.08 * k;
     c.arms[0].rotation.x = lerp(c.arms[0].rotation.x, -1.2, k); c.arms[1].rotation.x = lerp(c.arms[1].rotation.x, -1.2, k);
   }
-  if (emo === "surprised" && spk !== c.id) c.body.rotation.x = -0.08;
+  if (emo === "surprised" && spk !== c.id) c.body.rotation.x += -0.08 * fk;
   animateParts(c, t, (S.spec.actions || []).some(x => x.who === c.id && t >= x.t0 && t <= x.t1));
   const L = storyLook(S.story, t, c);   // looking at what the story shows: a thing, or up at the sky
   if (L) {
@@ -1141,7 +1225,20 @@ function animateCharacter(c, t) {
   }
 }
 
-function headPos(c) { return new THREE.Vector3(c.root.position.x, (c.headY * c.scale) + c.root.position.y, c.root.position.z); }
+function headPos(c) { return new THREE.Vector3(c.camX ?? c.root.position.x, (c.headY * c.scale) + c.root.position.y, c.camZ ?? c.root.position.z); }
+// where the camera thinks each character is: their walk averaged over a moment either side (a camera operator eases
+// after someone, never jerks with every step or turn); anything else that moves them (a jump, a ride) is kept as it is.
+// Every frame is still worked out from its own time alone (the frames are drawn in pieces by several browsers)
+const STEADY = [-0.3, -0.2, -0.1, 0, 0.1, 0.2, 0.3], STEADY_W = STEADY.map(d => Math.cos(d / 0.3 * Math.PI / 2) + 0.05);
+function frameAtPath(c, P) { return P.moving && P.last.kind === "in" ? P.last.pts[P.last.pts.length - 1][0] : P.x; }
+function steadyCamera(c, t) {
+  if (c.riding) { c.camX = c.root.position.x; c.camZ = c.root.position.z; c.camFrameX = c.frameX; return; }
+  let x = 0, z = 0, f = 0, w = 0;
+  STEADY.forEach((d, i) => { const P = whereAt(c, t + d), k = STEADY_W[i]; x += P.x * k; z += P.z * k; f += frameAtPath(c, P) * k; w += k; });
+  const P0 = whereAt(c, t);
+  c.camX = c.root.position.x + (x / w - P0.x); c.camZ = c.root.position.z + (z / w - P0.z);
+  c.camFrameX = (c.frameX ?? c.root.position.x) + (f / w - frameAtPath(c, P0));
+}
 
 // a smooth, never-repeating wobble from a few slow waves: the hand of a camera operator
 function wobble(t, k) { return Math.sin(t * 0.71 + k * 1.3) * 0.5 + Math.sin(t * 1.37 + k * 2.1) * 0.3 + Math.sin(t * 2.63 + k * 0.7) * 0.2; }
@@ -1198,7 +1295,7 @@ function placeCamera(t) {
   else if (tgt && oth && sh.kind === "two") fp = headPos(tgt).add(headPos(oth)).multiplyScalar(0.5);
   else {
     const vis = Object.values(S.cast).filter(c => c.root.visible && !c.leaving);
-    if (vis.length) fp = new THREE.Vector3(vis.reduce((a, c) => a + c.root.position.x, 0) / vis.length, 1.2, vis.reduce((a, c) => a + c.root.position.z, 0) / vis.length);
+    if (vis.length) fp = new THREE.Vector3(vis.reduce((a, c) => a + (c.camX ?? c.root.position.x), 0) / vis.length, 1.2, vis.reduce((a, c) => a + (c.camZ ?? c.root.position.z), 0) / vis.length);
   }
   const story = sh && !(sh.kind in APERTURE);   // a story shot (the sky, a thing, a place): keep it all sharp
   S.look.focus = fp ? cam.position.distanceTo(fp) : 10;
@@ -1245,7 +1342,7 @@ function placeShot(t) {
   const fitV = halfH => halfH / Math.tan(vfov / 2);
   const fitBoth = (halfW, halfH) => Math.max(fitDist(halfW), fitV(halfH));
   if (!chars.length) { cam.position.set(0, 2.5, 9); cam.lookAt(0, 1.5, 0); return sh; }
-  const xs = chars.map(c => c.frameX ?? c.root.position.x), minX = Math.min(...xs), maxX = Math.max(...xs);
+  const xs = chars.map(c => c.camFrameX ?? c.frameX ?? c.root.position.x), minX = Math.min(...xs), maxX = Math.max(...xs);
   const cx = (minX + maxX) / 2, topY = Math.max(...chars.map(c => c.top * c.scale));
   if (sh.kind && sh.kind.startsWith("track_")) {   // a journey (roadmap Step 2)
     const gx = chars.reduce((s, c) => s + c.root.position.x, 0) / chars.length, gz = chars.reduce((s, c) => s + c.root.position.z, 0) / chars.length;
@@ -1378,20 +1475,80 @@ function fogForCamera() {
 // for checking smoothness: where the camera and everyone are after the last renderAt (nothing changes)
 window.peekFrame = () => S && ({ cam: S.camera.position.toArray().map(v => +v.toFixed(4)),
   cast: Object.fromEntries(Object.entries(S.cast).map(([id, c]) => [id, c.root.position.toArray().map(v => +v.toFixed(4))])) });
-window.renderAt = (t) => {
+// everything put where it is at time t (the world, things, characters, light, camera, fog)
+function poseAt(t) {
   updateWorld(S.world, t);
   updateStory(S.story, t);   // things first (characters look at them), then again so thought bubbles follow heads
-  for (const id in S.cast) { animateCharacter(S.cast[id], t); drapeSkirts(S.cast[id]); restOnGround(S.cast[id]); }
+  for (const id in S.cast) { animateCharacter(S.cast[id], t); drapeSkirts(S.cast[id]); restOnGround(S.cast[id]); steadyCamera(S.cast[id], t); }
   updateStory(S.story, t);
   timeLight(t);
   updateLife(S.life, t, S.nightK || 0);
   placeCamera(t);
   fogForCamera();
-  const hidden = clearView();
-  if (S.spec.finish === false) S.renderer.render(S.scene, S.camera);   // turned off: the plain render
-  else S.post.render(S.scene, S.camera, t, S.look);   // the camera finish (post.js)
-  for (const [o, was] of hidden) o.visible = was;   // (back as they were: the next frame decides again)
+}
+// what moves, for deciding whether a frame needs motion blur: the camera, and each character's place and limbs
+function motionSnap() {
+  const out = [...S.camera.position.toArray(), ...S.camera.quaternion.toArray().map(q => q * 4)];
+  for (const id in S.cast) {
+    const c = S.cast[id];
+    if (!c.root.visible) continue;
+    out.push(...c.root.position.toArray(), c.root.rotation.y * 0.5);
+    for (const l of [...c.arms, ...c.legs]) if (l) out.push(l.rotation.x * 0.25, l.rotation.z * 0.25);
+  }
+  return out;
+}
+const SHUTTER = 1 / 48;   // a half-open shutter at 24 frames a second, as films are shot
+const BLUR_MIN = 0.02;    // less movement than this inside one frame: no blur needed (and no extra drawing)
+window.renderAt = (t) => {
+  let moments = null;
+  if (S.spec.finish !== false && S.spec.motion_blur !== false) {
+    const t0 = t - SHUTTER / 3, t1 = t + SHUTTER / 3;
+    const shotOf = u => (S.spec.shots || []).findIndex(s => u >= s.t0 && u < s.t1);
+    if (shotOf(t0) !== shotOf(t) || shotOf(t1) !== shotOf(t)) { /* across a cut: never blend two shots */ }
+    else {
+    poseAt(t0); const a = motionSnap();
+    poseAt(t1); const b = motionSnap();
+    const moved = a.length === b.length ? Math.max(0, ...a.map((v, i) => Math.abs(v - b[i]))) : 1;
+    S.moveMax = moved;
+    if (moved > BLUR_MIN) {   // three moments of the frame, its own last
+      let hid = [];
+      const at = u => ({ prep: () => { poseAt(u); hid = clearView(); }, done: () => { for (const [o, was] of hid) o.visible = was; } });
+      moments = [at(t0), at(t1), at(t)];
+      S.blurred = (S.blurred || 0) + 1;   // (how many frames needed it: the tests read it)
+    }
+    }
+  }
+  if (moments) S.post.render(S.scene, S.camera, t, S.look, moments);
+  else {
+    poseAt(t);
+    const hidden = clearView();
+    if (S.spec.finish === false) S.renderer.render(S.scene, S.camera);   // turned off: the plain render
+    else S.post.render(S.scene, S.camera, t, S.look);   // the camera finish (post.js)
+    for (const [o, was] of hidden) o.visible = was;   // (back as they were: the next frame decides again)
+  }
+  (S.faceLog ||= {})[t.toFixed(3)] = faceSpans();   // (for the captions: never over a face)
   return S.renderer.domElement.toDataURL("image/jpeg", 0.96);
 };
+// where the faces are in the picture after a frame: [top, bottom] as parts of the picture's height (0 = top), for the
+// faces in the middle of the picture (captions are centred). The worker collects them with peakcutFaces() and the
+// captions move up for the phrases a face would be under (studio/production.py _caption_places; plan 20 part M)
+const _fv = new THREE.Vector3();
+function faceSpans() {
+  const out = [];
+  for (const id in S.cast) {
+    const c = S.cast[id];
+    if (!c.root.visible) continue;
+    const r = (c.headR || 0.4) * (c.scale || 1), y = c.headY * (c.scale || 1) + c.root.position.y;
+    _fv.set(c.root.position.x, y + r, c.root.position.z).project(S.camera);
+    if (_fv.z > 1 || _fv.z < -1) continue;   // behind the camera
+    const top = (1 - _fv.y) / 2, xf = (_fv.x + 1) / 2;
+    _fv.set(c.root.position.x, y - r, c.root.position.z).project(S.camera);
+    const bottom = (1 - _fv.y) / 2;
+    if (xf < 0.1 || xf > 0.9 || bottom < 0 || top > 1) continue;
+    out.push([+top.toFixed(3), +bottom.toFixed(3)]);
+  }
+  return out;
+}
+window.peakcutFaces = () => { const f = (S && S.faceLog) || {}; if (S) S.faceLog = {}; return f; };
 window.peakcutScene = () => S;   // the live scene, for the tests to look inside (read only)
 window.peakcut3dReady = true;

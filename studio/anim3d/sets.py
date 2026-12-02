@@ -53,11 +53,11 @@ INDOOR = {"school", "hospital", "kitchen", "bedroom", "cave", "room", "train_int
 PLACE_RULES = [
     # the places built from the model library, before the general places they would otherwise fall into
     (r"future city|futuristic|city of the future|high-?tech city|neon city|cyber ?city|smart city|भविष्य (?:का|के) शहर|हाई-?टेक शहर", "future_city"),
-    (r"airport|runway|aeroplane|airplane|flight|boarding gate|हवाई अड्डा|हवाई अड्डे|एयरपोर्ट|हवाई जहाज़|हवाई जहाज", "airport"),
+    (r"airport|runway|aeroplane|airplane|\bflight\b|boarding gate|हवाई अड्डा|हवाई अड्डे|एयरपोर्ट|हवाई जहाज़|हवाई जहाज", "airport"),
     (r"on (?:the|a) ship|ship'?s deck|deck of (?:the|a) ship|aboard|sailing ship|जहाज़ (?:पर|के डेक)|जहाज (?:पर|के डेक)", "ship_deck"),
     (r"pirate|cove|treasure island|समुद्री डाकू|लुटेरों का (?:टापू|द्वीप)", "pirate_cove"),
     (r"(?:above|on|in) the clouds|cloud (?:world|kingdom|land|castle)|sky (?:world|kingdom|island)|floating island|बादलों (?:के ऊपर|पर|का|में)|आसमान (?:का|के) (?:राज्य|महल)", "sky_world"),
-    (r"shopping mall|mall|shopping cent(?:re|er)|मॉल", "mall"),
+    (r"shopping mall|\bmall\b|shopping cent(?:re|er)|मॉल", "mall"),
     (r"supermarket|street market|farmers'? market|vegetable market|fruit market|सब्ज़ी मंडी|सब्जी मंडी|फल (?:मंडी|बाज़ार|बाजार)", "market"),
     (r"downtown|business district|office tower|skyscraper|high-?rise|corporate|financial district|गगनचुंबी|ऊँची इमारत|बिज़नेस", "downtown"),
     (r"castle town|medieval town|kingdom town|town below the castle|क़िले (?:के नीचे|वाला) शहर", "castle_town"),
@@ -133,7 +133,10 @@ ERA_RULES = [
 CULTURE_RULES = [
     (r"india|indian|bharat|desi|भारत|हिंदुस्तान", "indian"),
     (r"japan|tokyo|kyoto|जापान", "japanese"),
-    (r"england|london|britain|british|america|usa|new york|western", "western"),
+    # Britain has its own look (red phone and post boxes, brick terraces, hedges and stone walls; plan 12 / 20 part I)
+    (r"england|english village|london|britain|british|\buk\b|scotland|scottish|wales|welsh|manchester|liverpool|"
+     r"birmingham|oxford|cambridge|yorkshire|cotswold|इंग्लैंड|लंदन|ब्रिटेन", "british"),
+    (r"america|usa|new york|western", "western"),
 ]
 TIMES = ["dawn", "morning", "noon", "golden", "dusk", "night", "midnight"]
 WEATHERS = ["clear", "overcast", "rain", "storm", "fog", "snow"]
@@ -174,10 +177,20 @@ def scene_set(sc: dict, fmt: dict, series: dict, seed: int) -> dict:
             kit = named
     if kit not in KITS:
         kit = _first(PLACE_RULES, text) or series.get("world_preset") or ("forest_autumn" if seed % 2 else "forest_green")
+    # the scene before, in the same place (plan 20 part L): its time of day and weather go on, unless this scene's
+    # set or words say otherwise ("the next morning", "it starts to rain")
+    carry = sc.get("_after") if isinstance(sc.get("_after"), dict) else {}
+    here = str(st.get("location_name") or st.get("place") or sc.get("setting") or kit)[:80].strip().lower()
+    same_place = bool(carry) and (here == str(carry.get("place") or "").strip().lower()
+                                  or (bool(saved) and saved.get("id") == carry.get("location_id")))
     time = str(st.get("time") or "").lower()
-    time = time if time in TIMES else _first(TIME_RULES, text, "morning" if kit not in INDOOR else "noon")
+    if time not in TIMES:
+        said_time = _first(TIME_RULES, text)
+        time = said_time or (carry.get("time") if same_place and carry.get("time") in TIMES else None) or             ("morning" if kit not in INDOOR else "noon")
     weather = str(st.get("weather") or "").lower()
-    weather = weather if weather in WEATHERS else _first(WEATHER_RULES, text, "clear")
+    if weather not in WEATHERS:
+        said_weather = _first(WEATHER_RULES, text)
+        weather = said_weather or (carry.get("weather") if same_place and carry.get("weather") in WEATHERS else None) or "clear"
     era = str(st.get("era") or "").lower() or _first(ERA_RULES, text + " " + str(series.get("genre", "")).lower(),
                                                        "ancient" if fmt.get("id") in ("history_doc", "mythology") else "modern")
     lang = (series.get("default_language") or "").lower()
@@ -194,7 +207,7 @@ def scene_set(sc: dict, fmt: dict, series: dict, seed: int) -> dict:
         else:
             mood = "night"
             time = time if time in ("night", "midnight") else "night"
-        if weather == "clear" and seed % 2 == 0:
+        if weather == "clear" and seed % 2 == 0 and not same_place:   # (the same place keeps its weather)
             weather = "fog"
     if kit in ("space", "space_station", "planet"):
         mood, time, weather = "space", "", "clear"

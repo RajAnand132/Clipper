@@ -303,21 +303,35 @@ Sources (YouTube rules, checked 1 December 2026):
 [Best practices for kids & family content](https://support.google.com/youtube/answer/10774223?hl=en) ·
 [TechCrunch on mass-produced videos (2025)](https://techcrunch.com/2025/07/09/youtube-prepares-crackdown-on-mass-produced-and-repetitive-videos-as-concern-over-ai-slop-grows)
 
-## 6. Still open after 1 December (not built yet)
+## 6. Still open (updated 2 December)
 
-These parts of section 2 have no code yet. Each is listed so nothing shows as done when it is not:
+### Built on 2 December
+- **Smoothness:** the camera eases after a walking character (their walk averaged ±0.3 s); feelings (face and body)
+  come on and go off over half a second; walks pick up speed, curve round corners and turn into the walk; tails, ears
+  and hair never switch speed in one frame; "scared" gives one short shiver instead of shaking the whole picture;
+  **light motion blur** (I): three moments of a moving frame blended, never across a cut, only when something moves.
+- **N (faces):** brows, eyelids and mouth go into a feeling together and smoothly; uneven blinks (now and then two);
+  glances aside. **Mouth shapes from the voice** (Rhubarb, `fetch_assets lipsync`, studio/lipsync.py).
+- **K (checks):** each scene's numbers in "What's on screen" (shots, their lengths, wide-to-close jumps, moves a
+  minute, with warnings); every finished episode checked for a shaking or stop-go picture (studio/smoothness.py).
+- **J:** each kept script shows whether it is too like an episode already made (title and story,
+  studio/originality.py); a warning above Approve, never blocking.
+- **L:** the next scene in the same place goes on from the last one's end: time of day, weather, who stands where,
+  nobody walking in again.
+- **M:** captions move to the top while a face would be under them; acted pauses between lines (a beat after a
+  question, a long one after "…", quick when scared).
+- **I:** phone, megaphone and monster voices; a show's captions in Roman letters (Hinglish) as a Show setting;
+  Britain's own look (phone and post boxes, lamps, brick terraces, stone walls and hedges).
+- **H:** the show's tune is now the same in every episode (it changed with each one) and closes the episode too.
+- Fixed on the way: "mall" and "flight" never matched in the place finder (a hidden character), the motion blur
+  washing day scenes white (found while checking).
 
-- **Downloads of section 3:** music is in (`fetch_assets.py music`: 136 FreePD CC0 tracks from the archive's GitHub
-  mirror, credit-free; CC BY music is kept for later, decision 2). Poly Haven skies and surfaces, Kenney / Sonniss sounds, VCSL instruments,
-  extra fonts, OpenMoji, Quaternius animals, 100STYLE / CMU movements and Rhubarb are still to add (each to
-  `fetch_assets.py` and the setup tables when it is).
-- **H:** the Music page, a theme tune per show, richer made-here music with real instrument sounds.
-- **I:** HDRI skies and PBR surfaces, light motion blur, voice effects other than the robot (phone, megaphone,
-  monster), a Devanagari / Hinglish caption choice, UK-style dressing.
-- **J:** a check against near-copies of earlier episodes (story, title, thumbnail); the upload settings go with Step 7.
-  The older 2D drawing in `studio/visuals.py` still draws a character close to an existing show's hero when a
-  character is named "Bheem" (the owner decides whether to remove it).
-- **K:** the per-scene measures in "What's on screen" (shot lengths, size jumps, movements per minute).
-- **L:** light, weather and positions carried into the next scene in the same place; pace and depth rules.
-- **M:** acted voice delivery (pauses, emphasis per line); captions moved when a face is under them.
-- **N:** richer faces (brows, eyelids and mouth corners together, uneven blinks, glances).
+### Still open
+- **Downloads of section 3:** Poly Haven skies (HDRI) and surfaces (PBR), Kenney / Sonniss sounds beyond the ones
+  in, VCSL instruments, extra fonts, OpenMoji, 100STYLE walks, Quaternius animals.
+- **H:** a Music page; richer made-here music with real instrument sounds (needs VCSL).
+- **I:** real photo skies and surfaces (need the Poly Haven downloads).
+- **J:** a check of thumbnails against earlier ones (with Step 7's thumbnails). The older 2D drawing in
+  `studio/visuals.py` still draws a character close to an existing show's hero when a character is named "Bheem"
+  (the owner decides whether to remove it).
+- **L:** depth rules (people at different distances from the camera) beyond today's staging.

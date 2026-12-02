@@ -155,7 +155,7 @@ def update_series(series_id: str, updates: dict) -> dict | None:
     if not series:
         return None
     allowed = ["title", "genre", "visual_style", "default_language", "aspect_ratio", "format", "format_overrides", "brief",
-               "look", "recipe", "continuity"]   # continuity: "arc" (episodes follow each other) or "standalone"   # look: "real" (the film finish) or "toon"; recipe: the 6 choices (studio/recipes.py)
+               "look", "recipe", "continuity", "caption_script"]   # caption_script: "native" (Hindi letters) or "roman" (Hinglish)   # continuity: "arc" (episodes follow each other) or "standalone"   # look: "real" (the film finish) or "toon"; recipe: the 6 choices (studio/recipes.py)
     for k in allowed:
         if k in updates:
             series[k] = updates[k]

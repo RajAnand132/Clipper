@@ -405,12 +405,24 @@ export function characterLife(c) {
 // how closed the eyelids are for a feeling (0 open, 1 shut); a blink closes them for a moment
 const LID = { happy: 0.4, excited: 0.26, sad: 0.36, angry: 0.38, calm: 0.08, surprised: 0, scared: 0 };
 export function eyesLife(c, t, emo, blink, sleeping, gazeWorld) {
-  const close = sleeping ? 1 : Math.max(LID[emo] ?? 0.04, 1 - blink);
+  const close = sleeping ? 1 : Math.max(0.04 + ((LID[emo] ?? 0.04) - 0.04) * (c._feelK ?? 1), 1 - blink);   // (eased with the feeling)
   for (const lid of c.lids || []) lid.rotation.x = -1.75 + 3.32 * close;   // -1.75 tucked away .. +1.57 over the whole eye
   if (!gazeWorld) return;
   const v = c.head.worldToLocal(gazeWorld.clone());   // where to look, from the head
   const len = Math.max(0.3, Math.hypot(v.x, v.y, v.z));
-  const gx = Math.max(-1, Math.min(1, v.x / len * 1.6)), gy = Math.max(-1, Math.min(1, (v.y / len) * 1.6));
+  let gx = Math.max(-1, Math.min(1, v.x / len * 1.6)), gy = Math.max(-1, Math.min(1, (v.y / len) * 1.6));
+  // a glance now and then (plan 20 part N): every few seconds the eyes flick aside or down for a moment, then back;
+  // never while sleeping, each character on their own rhythm
+  const CELL = 5.5, n = Math.floor(t / CELL), s = c.seed || 0;
+  const rnd = k => { const x = Math.sin(n * 12.9898 + s * 78.233 + k * 37.719) * 43758.5453; return x - Math.floor(x); };
+  if (rnd(1) < 0.6) {
+    const at = n * CELL + 0.5 + rnd(2) * 3.5, len2 = 0.45 + rnd(3) * 0.5, ph = t - at;
+    if (ph > 0 && ph < len2) {
+      const g = Math.min(1, ph / 0.08, (len2 - ph) / 0.08);   // the eyes move fast, as eyes do
+      gx += ((rnd(4) < 0.5 ? -1 : 1) * 0.7 - gx) * g * (rnd(5) < 0.7 ? 1 : 0.3);
+      gy += (rnd(5) < 0.7 ? 0 : -0.6 - gy) * g;
+    }
+  }
   for (const e of c.eyes || []) {
     const r = e.children[0] && e.children[0].geometry && e.children[0].geometry.parameters ? e.children[0].geometry.parameters.radius : 0.1;
     if (e.userData.iris) e.userData.iris.position.set(e.userData.iris0.x + gx * r * 0.3, e.userData.iris0.y + gy * r * 0.22, e.userData.iris0.z);
@@ -419,20 +431,23 @@ export function eyesLife(c, t, emo, blink, sleeping, gazeWorld) {
 }
 
 // tails wag, ears twitch, capes and ponytails swing: a little when standing, more when walking
+// moving: how much they walk, 0..1 (the slow standing sway and the quick walking swing are mixed by it: switching
+// from one to the other in one frame made tails and hair jump at every walk's start and end)
 export function swayLife(c, t, moving) {
-  const k = moving ? 1 : 0.35, s = c.seed || 0;
+  const m = typeof moving === "number" ? moving : moving ? 1 : 0, s = c.seed || 0;
+  const mix = (a, b) => a + (b - a) * m;
   for (const o of c.swayers || []) {
     const { p0, r0, sway } = o.userData;
     if (sway === "tail") {
-      o.position.x = p0.x + Math.sin(t * (moving ? 9 : 2.6) + s) * 0.07 * k * 1.6;
-      o.rotation.y = r0.y + Math.sin(t * (moving ? 9 : 2.6) + s) * 0.35 * k;
+      const w = mix(Math.sin(t * 2.6 + s) * 0.35, Math.sin(t * 9 + s));
+      o.position.x = p0.x + w * 0.07 * 1.6; o.rotation.y = r0.y + w * 0.35;
     } else if (sway === "ear") {
-      o.rotation.z = r0.z + Math.sin(t * 2.2 + s * 3) * 0.05 + (moving ? Math.sin(t * 9 + s) * 0.08 : 0);
+      o.rotation.z = r0.z + Math.sin(t * 2.2 + s * 3) * 0.05 + Math.sin(t * 9 + s) * 0.08 * m;
     } else if (sway === "cape") {
-      o.rotation.x = r0.x - (0.04 + 0.22 * (moving ? 1 : 0)) * (0.75 + 0.25 * Math.sin(t * 6 + s));
+      o.rotation.x = r0.x - (0.04 + 0.22 * m) * (0.75 + 0.25 * Math.sin(t * 6 + s));
     } else if (sway === "hair") {
-      o.rotation.x = r0.x + Math.sin(t * (moving ? 8 : 2) + s) * (moving ? 0.12 : 0.04);
-      o.rotation.z = r0.z + Math.sin(t * (moving ? 7 : 1.7) + s) * (moving ? 0.08 : 0.03);
+      o.rotation.x = r0.x + mix(Math.sin(t * 2 + s) * 0.04, Math.sin(t * 8 + s) * 0.12);
+      o.rotation.z = r0.z + mix(Math.sin(t * 1.7 + s) * 0.03, Math.sin(t * 7 + s) * 0.08);
     }
   }
 }

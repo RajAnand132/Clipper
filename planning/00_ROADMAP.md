@@ -4,7 +4,8 @@
 > says **what is done, what is left, and in which step each left-over piece is built.**
 > When a step is finished, mark it here and in its plan.
 >
-> **Where we are (1 December 2026): Steps 1–5 are complete and tested; Step 6 is built** — all ten parts of plan 20
+> **Where we are (2 December 2026): Steps 1–5 are complete and tested; Step 6 is built, and on 2 December most of
+> its open parts too (plan 20 section 6 lists what is left)** — all ten parts of plan 20
 > have their code and checks (`tests/test_realism.py`); the parts still open (the downloads, the Music page, richer
 > faces and a few more) are listed in plan 20 section 6. Step 5 brought the Show
 > Recipe (6 choices the whole show follows), ideas from 13 worlds with their places, pitches that travel, the story so
@@ -176,7 +177,7 @@ The plan as it was agreed:
   thought bubble, things inside containers ("in the basket", "on the table"); switching an existing series to
   another format or recipe *(plan 08)*.
 
-### Step 6 — Realistic episodes: look, acting, sound, YouTube-safe (plan 20) · about 19–21 days · **built, 1 December** (all 10 parts; still open: plan 20 section 6)
+### Step 6 — Realistic episodes: look, acting, sound, YouTube-safe (plan 20) · about 19–21 days · **built, 1 December; most of the rest built 2 December** (smoothness, motion blur, faces, mouth shapes, checks, near-copies, continuity, captions off faces, voices, Hinglish captions, Britain's look; still open: the Poly Haven / VCSL / fonts / OpenMoji / 100STYLE / animal downloads, the Music page, photo skies — plan 20 section 6)
 Everything the owner asked for on 1 December after watching the first episodes, with the earlier look-and-sound items,
 in one plan: **[20_REALISTIC_EPISODES.md](20_REALISTIC_EPISODES.md)** (what was measured, what is built, the free
 downloads and their licences, the order).

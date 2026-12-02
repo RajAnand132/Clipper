@@ -201,4 +201,28 @@ else:
     with patch.dict(os.environ, {"PEAKCUT_3D": "0"}):
         check("PEAKCUT_3D=0 turns 3D off", not anim3d.enabled_for(fmt))
 
+if anim3d.available():   # mouths from the voice's own shapes (studio/lipsync.py): closed, wide open, rounded
+    import asyncio as _aio
+    from studio.anim3d import director as _dir, worker as _wk
+    _sc = production.normalize_scene({"setting": "village", "characters": ["Chintu"], "lines": [
+        {"speaker": "Chintu", "text": "Hello Bhalu"}]}, series, fmt, "en")
+    _sc["_mouth"] = [[0.0, 0.5, "A"], [0.5, 1.0, "D"], [1.0, 1.6, "E"]]
+    _sp = _dir.build_spec(_sc, series, fmt, "en", [(0.0, 1.6)], [{"w": "Hello", "s": 0.0, "e": 0.8}, {"w": "Bhalu", "s": 0.8, "e": 1.6}],
+                          3.0, 1, "16:9", "m", size=(320, 180), fps=12)
+
+    async def _mouths(b):
+        ws_, ev = await b._session()
+        await ev("window.setup(" + json.dumps(_sp, ensure_ascii=False) + ")", timeout=180)
+        out = []
+        for t in (0.3, 0.8, 1.3):
+            await ev(f"window.renderAt({t})", timeout=90)
+            out.append(json.loads(await ev("JSON.stringify(Object.values(window.peakcutScene().cast)[0].mouth.scale.toArray())", timeout=30)))
+        await ws_.close()
+        return out
+    with _wk.Browser() as _b:
+        _m = _aio.run(_mouths(_b))
+    check("the mouth follows the voice's shapes: closed, then wide open, then rounded (narrower)",
+          _sp["mouth"] and _m[1][1] > _m[0][1] + 0.3 and _m[2][0] < _m[1][0])
+
 print("ALL PASS")
+

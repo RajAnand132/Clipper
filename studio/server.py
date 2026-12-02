@@ -3030,10 +3030,10 @@ def _studio_motion_preview(name: str):
     if not rec and not hand:
         raise HTTPException(404, "Movement not found")
     if hand:   # made again when the 3D engine or the Director changes
-        parts = [config.ROOT / "web" / "studio3d" / f for f in ("runtime.js", "story.js", "life.js")] +                 [config.ROOT / "studio" / "anim3d" / f for f in ("director.py", "acting.py")]
-        tag = "hand_" + hashlib.sha1("".join(str(p.stat().st_mtime_ns) for p in parts if p.is_file()).encode()).hexdigest()[:10]
+        parts = [config.ROOT / "web" / "studio3d" / f for f in ("runtime.js", "story.js", "life.js")] + [config.ROOT / "studio" / "anim3d" / f for f in ("director.py", "acting.py")]
+        tag = "hand2_" + hashlib.sha1("".join(str(p.stat().st_mtime_ns) for p in parts if p.is_file()).encode()).hexdigest()[:10]
     else:
-        tag = hashlib.sha1(json.dumps(rec.get("keys"), sort_keys=True).encode()).hexdigest()[:10]
+        tag = "st_" + hashlib.sha1(json.dumps(rec.get("keys"), sort_keys=True).encode()).hexdigest()[:10]
     out = config.DATA_DIR / "assets" / "motions" / "previews" / f"{n}_{tag}.gif"
     if not out.is_file():
         if not worker.available():
@@ -3822,8 +3822,8 @@ def _queue_action(action: str, body: dict = Body(default={})):
         res = episode_queue.start()
     elif action == "pause":
         res = episode_queue.pause()
-    elif action == "clear":
-        res = episode_queue.clear_finished()
+    elif action == "clear":   # {"which": "done" | "failed"}: one list, or both
+        res = episode_queue.clear_finished(str(body.get("which") or ""))
     elif action == "remove":
         res = episode_queue.remove(str(body.get("id") or ""))
     elif action == "move":

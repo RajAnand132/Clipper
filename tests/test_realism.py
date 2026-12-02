@@ -3,6 +3,7 @@
     python tests/test_realism.py
 
 Part 1: words spoken, actions acted (F); the sky follows the words (E). Offline, no browser."""
+import json
 import os
 import re
 import sys
@@ -501,4 +502,177 @@ check("a feeling never shakes where a character stands (the camera aims there: '
 _pg = Path("web/index.html").read_text(encoding="utf-8")
 check("Resume and Stop stop looking busy once accepted (a stopped episode never shows 'Resuming…' after a restart)",
       re.search(r"/resume`, \{\}\);\s*done\(\);", _pg) is not None and re.search(r"/stop`, \{\}\);\s*done\(\);", _pg) is not None)
+_rt3 = Path("web/studio3d/runtime.js").read_text(encoding="utf-8")
+_life3 = Path("web/studio3d/life.js").read_text(encoding="utf-8")
+_post3 = Path("web/studio3d/post.js").read_text(encoding="utf-8")
+check("the camera eases after a walking character (their walk averaged a moment either side), never jerking",
+      "function steadyCamera(c, t)" in _rt3 and "steadyCamera(S.cast[id], t)" in _rt3 and "c.camX ?? c.root.position.x" in _rt3)
+check("feelings (face and body) come on and go off over about half a second, one stretch across lines",
+      "function feelK(t, who)" in _rt3 and "const k = emo ? feelK(t, c.id) : 0;" in _rt3 and "c._feelK ?? 1" in _life3)
+check("walks pick up speed, curve round corners and turn into the walk; tails and hair never switch in one frame",
+      "function roundCorners(pts)" in _rt3 and "V * u * u / (2 * a)" in _rt3 and "(t - P.last.t0) / 0.35" in _rt3
+      and "const mix = (a, b) => a + (b - a) * m;" in _life3 and "walkK = clamp01(amt);" in _rt3)
+check("blinks are uneven (now and then twice) and the eyes glance away now and then",
+      "function oneBlink(ph)" in _rt3 and "a double blink" in _rt3 and "a glance now and then" in _life3)
+check("motion blur: three moments of a moving frame blended, never across a cut, and only when something moves",
+      "const SHUTTER = 1 / 48;" in _rt3 and "never blend two shots" in _rt3 and "moments.forEach(m =>" in _post3
+      and "BLUR_MIN" in _rt3)
+from studio import smoothness as _sm  # noqa: E402
+import inspect as _i2  # noqa: E402
+check("every finished episode is checked for a shaking or stop-go picture (in What's on screen)",
+      "smoothness.problems(master)" in Path("studio/production.py").read_text(encoding="utf-8")
+      and "irfft2" in _i2.getsource(_sm._shift) and "SUSTAIN" in _i2.getsource(_sm.measure))
+import subprocess as _sp  # noqa: E402
+with tempfile.TemporaryDirectory() as _td:
+    _shake, _pan = Path(_td) / "shake.mp4", Path(_td) / "pan.mp4"
+    for _out, _x in ((_shake, r"100+if(mod(n\,2)\,10\,0)"), (_pan, "40+n*1.5")):
+        _sp.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=24:duration=3",
+                 "-vf", f"crop=320:180:{_x}:90,scale=640:360", "-pix_fmt", "yuv420p", str(_out)], check=True)
+    _m1, _m2 = _sm.measure(_shake), _sm.measure(_pan)
+    check("the smoothness check finds a picture shaking back and forth, and leaves a smooth pan alone",
+          len(_m1["shakes"]) == 1 and not _m2["shakes"] and len(_m2["hitches"]) == 0)
+from studio import originality as _orig  # noqa: E402
+_sa = {"title": "मीरा का खोया तोता", "synopsis": "मीरा और राजू बगीचे में खोया तोता ढूँढते हैं",
+       "cast": ["Meera", "Raju"], "scenes": [{"setting": "garden", "lines": [
+           {"speaker": "Meera", "text": "राजू देखो पेड़ के ऊपर कुछ चमक रहा है शायद वही तोता है"},
+           {"speaker": "Raju", "text": "चलो सीढ़ी लेकर आते हैं और धीरे से उसे नीचे बुलाते हैं"}]}]}
+_sb = {"title": "टीना का खोया तोता", "synopsis": "टीना और मोनू बगीचे में खोया तोता ढूँढते हैं", "cast": ["Tina", "Monu"],
+       "scenes": [{"setting": "garden", "lines": [
+           {"speaker": "Tina", "text": "मोनू देखो पेड़ के ऊपर कुछ चमक रहा है शायद वही तोता है"},
+           {"speaker": "Monu", "text": "चलो सीढ़ी लेकर आते हैं और धीरे से उसे नीचे बुलाते हैं"}]}]}
+_sc = {"title": "समुद्र किनारे रेत का किला", "synopsis": "दोस्त समुद्र किनारे सबसे ऊँचा रेत का किला बनाते हैं",
+       "cast": ["Meera"], "scenes": [{"setting": "beach", "lines": [
+           {"speaker": "Meera", "text": "लहरें आने से पहले हमें दीवार ऊँची करनी होगी जल्दी करो"}]}]}
+_cab, _cac = _orig.compare(_sa, _sb), _orig.compare(_sa, _sc)
+check("a story told again with other names is found as a near-copy; a different story is not",
+      _cab["story"] >= _orig.STORY_SAME and _cac["story"] < 0.1 and _cac["title"] < _orig.TITLE_SAME)
+check("every kept script shows whether it is like an episode already made, before approving (a warning only)",
+      '"copies": copies' in Path("studio/drafts.py").read_text(encoding="utf-8") and "function serCopiesText(copies)" in page_
+      and 'row("🔁", "Original"' in page_ and "Very like ${esc(serCopiesText(copies))}" in page_)
+from studio import production as _prod, tts as _tts  # noqa: E402
+_fxs = {"name": "t", "characters": [{"name": "Raka", "species": "monster", "visual_anchor": "big green monster"},
+                                     {"name": "Meera"}], "default_language": "hi"}
+_fxn = _prod.normalize_scene({"setting": "village", "lines": [
+    {"speaker": "Meera", "text": "(फ़ोन पर बात करते हुए) हाँ माँ, मैं आ रही हूँ"}, {"speaker": "Raka", "text": "मैं बहुत भूखा हूँ"},
+    {"speaker": "Meera", "text": "(लाउडस्पीकर पर) सब लोग सुनो!"}, {"speaker": "Meera", "text": "(comic face) चलो चलें"}]},
+    _fxs, formats.get("kids_3d"), "hi")
+check("voices fit the moment: on the phone, through a loudspeaker, a monster's deep voice (the same length)",
+      [ln.get("voice_fx") for ln in _fxn["lines"]] == ["phone", "monster", "megaphone", None]
+      and {"phone", "megaphone", "monster", "robot"} <= set(_tts.VOICE_FX) and "atempo=1.25" in _tts.VOICE_FX["monster"])
+_ctl = {i for i in range(32)} - {9, 10, 13}   # a hidden control character in code ("\b" written as a backspace)
+_ctl_in = [str(f) for f in list(Path("studio").rglob("*.py")) + list(Path("web/studio3d").glob("*.js")) + [Path("web/index.html")]
+           if "__pycache__" not in f.parts and any(ord(ch) in _ctl for ch in f.read_text(encoding="utf-8", errors="ignore"))]
+check("no hidden control characters in the code (they broke the words 'mall' and 'flight' in the place finder)",
+      not _ctl_in)
+from studio.anim3d import sets as _sets3  # noqa: E402
+check("a scene in a mall gets the mall, a flight the airport", _sets3._first(_sets3.__dict__[next(
+    k for k, v in vars(_sets3).items() if isinstance(v, list) and v and isinstance(v[0], tuple) and len(v[0]) == 2
+    and isinstance(v[0][0], str))], "we walk around a mall") == "mall")
+with tempfile.TemporaryDirectory() as _td2:
+    _ff = Path(_td2) / "x_3d.faces.json"
+    _fd = {f"{i / 24:.3f}": ([[0.70, 0.92]] if 48 <= i < 120 else [[0.3, 0.5]]) for i in range(0, 192)}
+    _fd.update({f"{i / 24:.3f}": [[0.75, 0.9]] for i in range(150, 154)})   # a face passing for a moment: ignored
+    _ff.write_text(json.dumps(_fd), encoding="utf-8")
+    _pl = _prod._caption_places(_ff, int(1080 * 0.89), 1080, 8.0)
+    check("captions go up to the top while a face is under them, and come back after (a moment's pass is ignored)",
+          _pl is not None and len(_pl) == 3 and _pl[0][2] == int(1080 * 0.89) and _pl[1][2] == int(1080 * 0.13)
+          and abs(_pl[1][0] - 2.0) < 0.05 and abs(_pl[1][1] - 5.0) < 0.1 and _pl[2][2] == int(1080 * 0.89))
+check("the faces in every frame are noted while drawing, kept with each piece and used for the captions",
+      "function faceSpans()" in _rt3 or "function faceSpans()" in Path("web/studio3d/runtime.js").read_text(encoding="utf-8"))
+_pl2 = [{"speaker": "Narrator", "text": "रात गहरी थी…"}, {"speaker": "Meera", "text": "कौन है वहाँ?"},
+        {"speaker": "Raju", "text": "(डरते हुए) मुझे नहीं पता!", "emotion": "scared"},
+        {"speaker": "Meera", "text": "भागो!", "emotion": "scared"}, {"speaker": "Meera", "text": "जल्दी चलो"},
+        {"speaker": "Narrator", "text": "और वे भाग गए"}]
+check("pauses are acted: long after '…', a beat after a question, quick when scared, short when the same one goes on",
+      [_tts.pause_after(_pl2, i) for i in range(len(_pl2))] == [0.75, 0.5, 0.2, 0.25, 0.45, 0.35])
+_cs = {"name": "t", "characters": [{"name": n, "species": "human"} for n in ("Meera", "Raju", "Tara")], "default_language": "en"}
+def _cmk(setting, set_=None, vp=""):
+    sc = {"setting": setting, "characters": ["Meera", "Raju", "Tara"], "visual_prompt": vp, "lines": [
+        {"speaker": "Meera", "text": "Look at the old well near the big tree"}, {"speaker": "Raju", "text": "Yes let us go there now"},
+        {"speaker": "Tara", "text": "I am coming too"}]}
+    if set_:
+        sc["set"] = set_
+    return _prod.normalize_scene(sc, _cs, formats.get("kids_3d"), "en")
+_cw = [{"w": w, "s": i * 0.4, "e": i * 0.4 + 0.3} for i, w in enumerate("Look at the old well near the big tree Yes let us go there now I am coming too".split())]
+_csp = [(0, 3.6), (3.8, 6.4), (6.6, 8.0)]
+_ca = director.build_spec(_cmk("village square", {"kit": "village", "time": "dusk", "weather": "rain"}), _cs, formats.get("kids_3d"),
+                          "en", _csp, _cw, 9.0, 1, "16:9", "c:1", size=(320, 180), fps=12)
+_carry = _prod._carry_from(_ca)
+def _cnext(setting, vp, idx):
+    sc = _cmk(setting, vp=vp)
+    sc["_after"] = _carry
+    return director.build_spec(sc, _cs, formats.get("kids_3d"), "en", _csp, _cw, 9.0, idx, "16:9", "c:1", size=(320, 180), fps=12)
+_cb, _cc, _cd = _cnext("village square", "", 2), _cnext("village square", "the next morning at the square", 3), _cnext("forest clearing", "", 4)
+_order = lambda sp: [c["id"] for c in sorted(sp["cast"], key=lambda c: c["x"])]  # noqa: E731
+check("the next scene in the same place goes on from where the last ended: time, weather, who stands where",
+      (_cb["world"]["time"], _cb["world"]["weather"]) == ("dusk", "rain") and _order(_cb) == sorted(_carry["spots"], key=lambda k: _carry["spots"][k][0])
+      and _cc["world"]["time"] == "morning" and (_cd["world"]["time"], _cd["world"]["weather"]) == ("morning", "clear"))
+from studio.anim3d import onscreen as _ons  # noqa: E402
+_ms = _ons.measures({"duration": 60, "shots": [{"kind": "wide", "t0": 0, "t1": 10, "target": "a"},
+                                                 {"kind": "close", "t0": 10, "t1": 10.5, "target": "a"},
+                                                 {"kind": "medium", "t0": 10.5, "t1": 60, "target": "a"}],
+                     "cast": [{"walk": [{"kind": "in"}]}], "actions": []})
+check("each scene's numbers: shots and their lengths, wide-to-close jumps, moves a minute, with warnings",
+      _ms["shots"] == 3 and _ms["shortest"] == 0.5 and _ms["size_jumps"] == 1 and _ms["moves_per_min"] == 1.0
+      and len(_ms["warnings"]) == 3 and "sc.measures.moves_per_min" in Path("web/index.html").read_text(encoding="utf-8"))
+_pp = Path("studio/production.py").read_text(encoding="utf-8")
+check("a show can have its captions in Roman letters (Hinglish) instead of its own script, chosen in Show settings",
+      "cap_words = roman.words(words)" in _pp and "all_words = roman.words(all_words)" in _pp
+      and '"caption_script"' in Path("studio/memory.py").read_text(encoding="utf-8") and 'id="ss_capscript"' not in page_
+      and '"ss_capscript"' in Path("web/index.html").read_text(encoding="utf-8"))
+from studio import soundtrack as _st  # noqa: E402
+from unittest.mock import patch as _patch  # noqa: E402
+_seen = []
+_real_motif = _st._motif
+with _patch.object(_st, "_motif", side_effect=lambda th, sd: (_seen.append(sd), _real_motif(th, sd))[1]):
+    _th = _st.theme_for(formats.get("kids_3d"))
+    _st.build_score([(0, 40, "calm", 2)], 40, 111, _th, show_seed=7)
+    _st.build_score([(0, 40, "calm", 2)], 40, 222, _th, show_seed=7)
+check("the show's own tune is the same in every episode (from the show, not the episode) and closes it too",
+      _seen == [7, 7] and "show_seed=providers.stable_seed(series.get(\"id\", \"\"), 0)" in _pp)
+_setsjs = Path("web/studio3d/sets.js").read_text(encoding="utf-8")
+check("Britain looks British: phone and post boxes, lamps, brick terraces in town; stone walls and hedges in the country",
+      _sets3._first(_sets3.CULTURE_RULES, "a pub in the uk") == "british" and _sets3._first(_sets3.CULTURE_RULES, "duke street") is None
+      and _sets3._first(_sets3.CULTURE_RULES, "a street in London") == "british"
+      and "export function dressBritish(K, name)" in _setsjs and "function terraces(K" in _setsjs
+      and 'if (cult === "british") dressBritish(K, name);' in _setsjs and "dressBritish({ scene, w, R" in _rt3)
+check("motion blur starts from black (the sky colour added in washed day scenes white)",
+      "renderer.setClearColor(0x000000, 1); renderer.setRenderTarget(accum)" in _post3 or
+      "renderer.setClearColor(0x000000, 1); renderer.setRenderTarget(accum)" in Path("web/studio3d/post.js").read_text(encoding="utf-8"))
+from studio import lipsync as _ls, fetch_assets as _fa  # noqa: E402
+check("Rhubarb mouth shapes: in the full download, read once per scene voice, into the 3D mouths",
+      "lipsync" in _fa.EVERYTHING and "lipsync" in _fa.status() and _ls.download_url().endswith(".zip")
+      and "sc[\"_mouth\"] = _mouth_shapes(audio" in _pp and "function mouthAt(t, who)" in Path("web/studio3d/runtime.js").read_text(encoding="utf-8"))
+with tempfile.TemporaryDirectory() as _td3:
+    _ed = Path(_td3)
+    (_ed / "episode_001_master.mp4").write_bytes(b"x" * 20000)
+    _gone = ["scene_01_final.mp4", "scene_01_3d.mp4", "scene_01_3d.faces.json", "scene_01_shot00.mp4", "scene_01_l03.mp3",
+             "scene_01.lipsync.wav"]
+    _kept = ["scene_01.json", "scene_01.scene.json", "scene_01.voice.json", "scene_01.mp3", "scene_01.ass",
+             "scene_01.mouth.json", "scene_01_shot00.jpg", "scene_01_shot00.prompt", "scene_01_shot00.provider",
+             "scene_01_shot00_ai.mp4", "scene_01_shot00_ai.made", "scene_01_raw.mp4"]
+    for _n in _gone + _kept:
+        (_ed / _n).write_bytes(b"x")
+    _prod.cleanup_episode_intermediates(_ed, 1)
+    check("a finished episode keeps its AI pictures and clips, voices, captions and scene descriptions; only rebuildable videos go",
+          all((_ed / n).is_file() for n in _kept) and not any((_ed / n).exists() for n in _gone))
+check("an AI video clip already made for the same picture, words and length is used again, not paid for again",
+      'made = raw.with_suffix(".made")' in Path("studio/production.py").read_text(encoding="utf-8"))
+from studio import episode_queue as _eq  # noqa: E402
+_pg2 = Path("web/index.html").read_text(encoding="utf-8")
+_qf = Path(tempfile.mkdtemp()) / "q.json"
+with _patch.object(_eq, "_file", return_value=_qf), _patch.object(_eq.memory, "get_series", return_value={"title": "Show"}):
+    _eq.note_finished("s1", 1, {"status": "completed", "render_seconds": 60}, {"title": "A", "scenes": [{}]})
+    _eq.note_finished("s1", 2, {"status": "failed", "error": "boom"}, {"title": "B"})
+    _eq.note_finished("s1", 3, {"status": "interrupted"}, {"title": "C"})
+    _eq.note_finished("s1", 1, {"status": "completed"}, {"title": "A again"})
+    _f1 = _eq.finished()
+    _eq.clear_finished("done")
+    _f2 = _eq.finished()
+check("Completed and Failed hold only the episodes that finished while being made (a stop is neither), each cleared on its own",
+      [x["title"] for x in _f1["done"]] == ["A again"] and [x["title"] for x in _f1["failed"]] == ["B"]
+      and not _f2["done"] and len(_f2["failed"]) == 1
+      and "episode_queue.note_finished(series_id, ep_num" in Path("studio/series.py").read_text(encoding="utf-8")
+      and 'data-do="clear" data-which="${curTab}"' in Path("web/index.html").read_text(encoding="utf-8")
+      and 'data-act="q-open-ep"' in _pg2)
 print("ALL PASS")

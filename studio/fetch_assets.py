@@ -5,7 +5,8 @@ The data folder is never published, so a new computer starts without any of it. 
 
     python -m studio.fetch_assets            everything that is missing (about 5 GB downloaded, 6 GB kept, the first time)
     python -m studio.fetch_assets status     what is there, what is missing, and the programs
-    python -m studio.fetch_assets 3d         only one group (speech, 3d, voices, motions, sounds, music, ambient, piper)
+    python -m studio.fetch_assets 3d         only one group (speech, 3d, voices, motions, sounds, music, ambient, piper,
+                                             lipsync)
     python -m studio.fetch_assets cmu        only the big CMU motion-capture collection (about 1 GB, 3 GB unpacked)
 
 Groups:
@@ -35,6 +36,10 @@ Groups:
 - cmu: the CMU motion-capture collection in BVH form (free for any use): 2,548 recordings, of which about 80 acted
   ones (animal impressions, crying, laughing, music, everyday actions) join the Motion Vault's library. Large (1 GB
   download, about 3 GB unpacked). Part of the full download: the episodes use its movements.
+
+- lipsync: Rhubarb Lip Sync 1.14.0 (MIT, github.com/DanielSWolf/rhubarb-lip-sync; about 87 MB, for this computer's
+  system): reads each scene's voice and gives the mouth shapes moment by moment, so the 3D mouths move with the real
+  sounds, in any language (studio/lipsync.py; plan 20 part N). Part of the full download.
 
 Programs that cannot come from pip are checked and, if missing, how to get them is shown: ffmpeg (video and sound)
 and Chrome or Edge (draws the 3D videos).
@@ -506,6 +511,11 @@ def have_kaykit() -> list[str]:
     return [k for k in KAYKIT_PACKS if not (MODELS_ZIPS / f"{k}.zip").is_file()]
 
 
+def have_lipsync() -> bool:
+    from studio import lipsync
+    return lipsync.program() is not None
+
+
 def have_piper() -> bool:
     from studio import piper   # the voices, and the package that turns their text into speech sounds
     return all(piper.downloaded(n) for n in piper.VOICES) and piper.phonemizer()
@@ -559,7 +569,8 @@ def status() -> dict:
     """Each group: True when it is all there."""
     return {"speech": have_speech(), "3d": not have_3d() and not have_kaykit(), "voices": have_voices(),
             "motions": not have_motions(), "sounds": not have_sounds(), "music": not have_music(),
-            "ambient": not have_ambient() and not have_ambient_places(), "cmu": have_cmu(), "piper": have_piper()}
+            "ambient": not have_ambient() and not have_ambient_places(), "cmu": have_cmu(), "piper": have_piper(),
+            "lipsync": have_lipsync()}
 
 
 # ---------------------------------------------------------------- getting them
@@ -808,12 +819,24 @@ def fetch_cmu() -> None:
     print(f"  {len(motion_library.build(force=True))} movements ready", flush=True)
 
 
+def fetch_lipsync() -> None:
+    if have_lipsync():
+        return
+    from studio import lipsync
+    print("  Rhubarb Lip Sync (about 87 MB)", flush=True)
+    z = config.MODELS_DIR / "rhubarb.zip"
+    _download(lipsync.download_url(), z)
+    lipsync.unpack(z)
+    z.unlink(missing_ok=True)
+    print("  ready" if lipsync.program() else "  unpacked, but the program was not found inside", flush=True)
+
+
 GROUPS = {"speech": fetch_speech, "3d": fetch_3d, "voices": fetch_voices, "motions": fetch_motions,
           "sounds": fetch_sounds, "music": fetch_music, "ambient": fetch_ambient, "cmu": fetch_cmu,
-          "piper": fetch_piper}
+          "piper": fetch_piper, "lipsync": fetch_lipsync}
 # cmu is part of it too (owner's decision, 1 December): its acted movements are used by the episodes, so a computer
 # set up without it would act them more plainly than this one
-EVERYTHING = ["speech", "3d", "voices", "motions", "sounds", "music", "ambient", "piper", "cmu"]
+EVERYTHING = ["speech", "3d", "voices", "motions", "sounds", "music", "ambient", "piper", "cmu", "lipsync"]
 OPTIONAL: tuple = ()
 
 

@@ -83,8 +83,39 @@ def get() -> dict:
         if _sync_by_hand(q):
             _write(q)
         waiting = [it for it in q["items"] if it.get("state") == "waiting"]
-        return {**q, "waiting": len(waiting), "eta_sec": _guess_left(waiting)}
+        return {**q, "waiting": len(waiting), "eta_sec": _guess_left(waiting), "finished": finished()}
 
+
+def note_finished(sid: str, ep_num: int, st: dict, script: dict | None = None) -> None:
+    """An episode that was being made has finished: made (st status "completed") or failed. It goes on the Production
+    Queue's Completed or Failed list until that list is cleared. Stopped part-way is neither (it stays in "Being made
+    now" as stopped). The same episode made again replaces its earlier line."""
+    state = {"completed": "done", "failed": "failed"}.get(str(st.get("status") or ""))
+    if not state:
+        return
+    s = memory.get_series(sid) or {}
+    row = {"id": uuid.uuid4().hex[:10], "sid": sid, "ep_num": int(ep_num), "series_title": s.get("title", ""),
+           "title": str((script or {}).get("title") or st.get("title") or ""),
+           "scenes": len((script or {}).get("scenes") or []) or st.get("scene_count") or 0,
+           "took": st.get("render_seconds") or st.get("elapsed"), "state": state,
+           "error": "" if state == "done" else str(st.get("error") or st.get("message") or "")[:300],
+           "when": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+    with _lock:
+        q = _read()
+        fin = [x for x in q.setdefault("finished", []) if not (x.get("sid") == sid and int(x.get("ep_num") or 0) == int(ep_num))]
+        q["finished"] = [row] + fin[:199]
+        _write(q)
+
+
+def finished() -> dict:
+    """The episodes that finished since the lists were last cleared, newest first: {"done": [...], "failed": [...]}
+    (not every episode ever made: those are in each show's Episodes). One being made again is left out meanwhile."""
+    from studio import series as series_engine
+    with _lock:
+        fin = list(_read().get("finished") or [])
+    live = {k for k, st in series_engine._active_tasks.items() if st.get("status") in ("rendering", "interrupted")}
+    fin = [x for x in fin if f"{x['sid']}:{x['ep_num']}" not in live]
+    return {"done": [x for x in fin if x.get("state") == "done"], "failed": [x for x in fin if x.get("state") == "failed"]}
 
 def take_out(sid: str, ep_num: int) -> bool:
     """An episode started by hand leaves the queue (its waiting entry is removed). True when one was removed."""
@@ -332,10 +363,13 @@ def move(item_id: str, step: int) -> dict:
     return {"ok": True}
 
 
-def clear_finished() -> dict:
+def clear_finished(which: str = "") -> dict:
+    """Clear the Completed list ("done"), the Failed list ("failed"), or both (""). The episodes themselves stay."""
+    states = {"done": ("done",), "failed": ("failed",)}.get(which, ("done", "failed"))
     with _lock:
         q = _read()
-        q["items"] = [x for x in q["items"] if x.get("state") in ("waiting", "making")]
+        q["items"] = [x for x in q["items"] if x.get("state") not in states]
+        q["finished"] = [x for x in q.get("finished") or [] if x.get("state") not in states]
         _write(q)
     return {"ok": True}
 

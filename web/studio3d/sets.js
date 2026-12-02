@@ -387,6 +387,56 @@ function farHills(K, color = 0x8fae6a) {
 function groundPatches(K, n, colors) {   // the ground is never one flat colour
   for (let i = 0; i < n; i++) { const p = new THREE.Mesh(new THREE.CircleGeometry(1.5 + K.R() * 4, 20), K.mat(colors[i % colors.length], 1)); p.rotation.x = -Math.PI / 2; p.position.set((K.R() - 0.5) * 50, 0.006 + i * 0.0003, -2 - K.R() * 30); p.receiveShadow = true; K.scene.add(p); }
 }
+// Britain (plan 12, UK-style dressing): a red phone box, a red pillar post box, a black lamp post, brick terraces
+// behind a street, and hedges with dry-stone walls in the country
+function phoneBox(K, x, z, rotY = 0) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rotY; K.scene.add(g);
+  const red = K.mat(0xc8102e, 0.6), glass = K.mat(0xdfe8ee, 0.2);
+  const add = (geo, m, px, py, pz) => { const o = new THREE.Mesh(geo, m); o.position.set(px, py, pz); o.castShadow = o.receiveShadow = true; g.add(o); return o; };
+  add(new THREE.BoxGeometry(0.9, 2.5, 0.9), red, 0, 1.25, 0);
+  for (const [px, pz, w, d] of [[0, 0.452, 0.6, 0.01], [0, -0.452, 0.6, 0.01], [0.452, 0, 0.01, 0.6], [-0.452, 0, 0.01, 0.6]]) add(new THREE.BoxGeometry(w, 1.5, d), glass, px, 1.3, pz);
+  add(new THREE.CylinderGeometry(0.5, 0.5, 0.18, 4, 1), red, 0, 2.6, 0).rotation.y = Math.PI / 4;
+  const sign = add(new THREE.BoxGeometry(0.62, 0.16, 0.92), K.mat(0xf6f1e4, 0.5), 0, 2.38, 0); sign.material = glow(0xf6f1e4);
+}
+function postBox(K, x, z) {
+  cyl(K, 0.26, 0.28, 1.25, 0xc8102e, x, 0.62, z, 18, 0.55);
+  cyl(K, 0.3, 0.3, 0.1, 0x1a1a1a, x, 1.3, z, 18, 0.5);
+  const top = new THREE.Mesh(new THREE.SphereGeometry(0.28, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2), K.mat(0xc8102e, 0.55)); top.position.set(x, 1.35, z); K.scene.add(top);
+  box(K, 0.3, 0.05, 0.05, 0x1a1a1a, x, 1.0, z + 0.27);
+}
+function lampPost(K, x, z) {
+  cyl(K, 0.07, 0.1, 3.6, 0x1c1c1c, x, 1.8, z, 10, 0.5);
+  box(K, 0.36, 0.42, 0.36, 0x1c1c1c, x, 3.75, z, 0.5);
+  const l = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.32, 0.28), isNight(K) ? glow(0xffd58a) : K.mat(0xf3ead2, 0.3)); l.position.set(x, 3.75, z); K.scene.add(l);
+  if (isNight(K)) halo(K, x, 3.75, z, 0.9, 0xffc870, 0.7);
+}
+function terraces(K, z = -16) {   // a row of brick houses: each its own shade, white window frames, a chimney
+  for (let k = -5; k <= 5; k++) {
+    const x = k * 4.2, h = 6 + (k % 2) * 0.6, c = [0x9c4a32, 0x8a3f2b, 0xa65a3c, 0x7f4a36][(k + 8) % 4];
+    box(K, 4.1, h, 3, c, x, h / 2, z);
+    box(K, 0.9, 1.6, 0.4, 0x5a3a2a, x + 1.2, h + 0.5, z - 0.6);
+    for (const [wx, wy] of [[-1, h * 0.35], [1, h * 0.35], [-1, h * 0.72], [1, h * 0.72]]) {
+      box(K, 1.0, 1.2, 0.1, 0xf3f1ea, x + wx, wy, z + 1.52, 0.5);
+      const pane = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.0, 0.05), isNight(K) ? glow(0xffcf7a) : K.mat(0x7c93a6, 0.2)); pane.position.set(x + wx, wy, z + 1.58); K.scene.add(pane);
+    }
+    box(K, 0.9, 2.0, 0.12, [0x1f3d6b, 0x2c5a2e, 0x7a1f1f, 0x1a1a1a][(k + 8) % 4], x, 1.0, z + 1.55, 0.5);   // the front door
+  }
+}
+function hedgeWall(K, z, from = -14, to = 14) {   // a dry-stone wall with a hedge behind it, across the back
+  for (let x = from; x < to; x += 1.4) box(K, 1.38, 0.7 + K.R() * 0.15, 0.55, [0x8d8a80, 0x9a968a, 0x7f7c73][Math.floor(K.R() * 3)], x + 0.7, 0.37, z, 0.95);
+  for (let x = from; x < to; x += 2.2) bush(K, x + 1.1, z - 0.9, 1.1 + K.R() * 0.3, 0x3f7a2c);
+}
+// Britain's look for a place: street furniture and brick terraces in town, a stone wall, a hedge and a post box in
+// the country. Used by the set kits above and by the older built-in worlds (the village, the woods: runtime.js)
+export function dressBritish(K, name) {
+  if (URBAN.has(name)) {
+    phoneBox(K, 8.6, 2.4, -0.3); postBox(K, -8.4, 2.2);
+    for (const s of [-1, 1]) lampPost(K, s * 8.2, -2.5);
+    if (!["rooftop", "bus_stop", "airport"].includes(name)) terraces(K);
+  } else if (["village", "field", "farm", "garden", "playground", "river", "lake", "forest_green", "forest_autumn", "night"].includes(name)) {
+    hedgeWall(K, -6.5); postBox(K, 8.4, 1.8);
+  }
+}
 function lantern(K, x, y, z, c = 0xd8343c) {   // a paper lantern (Japanese streets, festivals)
   const l = new THREE.Mesh(new THREE.SphereGeometry(0.28, 14, 10), new THREE.MeshBasicMaterial({ color: c })); l.scale.y = 1.25; l.position.set(x, y, z); K.scene.add(l); halo(K, x, y, z, 1.4, c, 0.6);
 }
@@ -811,6 +861,7 @@ for (const [name, kit] of Object.entries(KITS)) {
     if (URBAN.has(name) && !["rooftop", "bus_stop"].includes(name)) skyline(K, isNight(K) ? 0x2a3048 : 0x8a93a6);
     // culture: what a street there looks like
     if (URBAN.has(name) && cult === "japanese") for (let k = 0; k < 8; k++) lantern(K, (k % 2 ? -1 : 1) * 7.8, 3.2, -3 - Math.floor(k / 2) * 4);
+    if (cult === "british") dressBritish(K, name);
     if (URBAN.has(name) && cult === "western") { for (const s of [-1, 1]) { box(K, 0.5, 0.5, 0.7, 0x2f5fa0, s * 7.6, 1.15, 1.5); cyl(K, 0.05, 0.05, 0.9, 0x4a4a4a, s * 7.6, 0.45, 1.5, 6); } cyl(K, 0.22, 0.25, 0.8, 0xd8343c, 7.2, 0.4, 4, 10); }
     if (URBAN.has(name) && cult === "indian" && name !== "highway") for (let k = 0; k < 4; k++) { cyl(K, 0.08, 0.1, 6.5, 0x4a4a4a, (k % 2 ? -1 : 1) * 16, 3.25, -6 - k * 9, 6); }
     // era: torches instead of electric lights in the old times, neon in the future

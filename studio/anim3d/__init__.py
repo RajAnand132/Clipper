@@ -90,7 +90,7 @@ def motion_preview(name: str, fmt: dict, out_gif: Path, browser=None) -> bool:
     secs = float(rec.get("seconds") or 2.0)
     d = characters.design_for({"name": "Meera", "species": "Kid", "visual_anchor": "a cheerful girl"}, fmt)
     spec = {"w": 240, "h": 240, "fps": 12, "duration": secs + 0.8, "seed": 5, "fov": 40, "finish": False,
-            "render_style": fmt.get("render_style", "cinematic"), "world": {"preset": "forest_green", "mood": "day"},
+            "render_style": fmt.get("render_style", "cinematic"), "world": {"preset": "studio_plain", "mood": "day"},
             "cast": [{"id": "c", "name": "Meera", "design": d, "x": 0, "z": 0, "yaw": 0}],
             "lines": [], "words": [], "emotions": [], "motions": {n: rec},
             "actions": [{"who": "c", "type": "motion", "name": n, "t0": 0.2, "t1": round(0.2 + secs, 2)}],
@@ -131,7 +131,7 @@ _HAND_DO = {
     "board": [("board", "car")], "drive": [("board", "car"), ("drive", "car")], "row": [("board", "boat"), ("row", "boat")],
     "travel": [("travel", "mountain")],
 }
-_HAND_PLACE = {"row": "river", "travel": "village"}
+_HAND_PLACE = {"row": "river", "travel": "village", "climb": "garden", "board": "city_street", "drive": "city_street"}
 
 
 def handmade_preview(act: str, fmt: dict, out_gif: Path, browser=None) -> bool:
@@ -162,7 +162,7 @@ def handmade_preview(act: str, fmt: dict, out_gif: Path, browser=None) -> bool:
     who = [{"name": "Meera", "species": "Kid", "visual_anchor": "a cheerful girl"}]
     if any(t == "Raju" for _a, t in steps):
         who.append({"name": "Raju", "species": "Kid", "visual_anchor": "a boy in a green shirt"})
-    place = _HAND_PLACE.get(act, "garden")
+    place = _HAND_PLACE.get(act, "studio_plain")
     sc = {"setting": place, "set": {"kit": place}, "characters": [w["name"] for w in who],
           "lines": [{"speaker": "Narrator", "text": text, "do": dos}]}
     try:

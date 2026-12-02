@@ -64,6 +64,7 @@ Check what is there at any time:
   motions   ready
   sounds    ready
   cmu       missing
+  lipsync   missing
   ffmpeg    found
   ffprobe   found
   Chrome or Edge found
@@ -84,10 +85,11 @@ All free. Everything goes into the `data` folder, which is never published to Gi
 | `ambient` | 349 background recordings in 18 kinds (birds, rain, wind, water, sea, night insects and frogs, farm, crowd, traffic, station, train, children playing, room, cave, hospital, factory, fire, church), made small on the way (one channel, at most 3 minutes each) | about 300 MB | The quiet sound of the place under each scene | https://bigsoundbank.com (list in `studio/ambient_sounds.json`) | BigSoundBank licence (CC0-like: free, commercial use, no credit needed, not in Content ID) | `data/music/ambient/<kind>/`, and copies of the ones that fit a place in `ambient/places/<place>/` (+ `README.txt`) |
 | `piper` | Two offline Spanish voices (Piper davefx, ald); they need `piper-phonemize-fix` 1.2.2 (in `requirements.txt`; this command installs it too if it is missing), which turns their text into speech sounds (MIT, includes espeak-ng, GPL-3.0) | 135 MB | Spanish voices without the internet; the voice picker's offline list | https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models (from https://huggingface.co/rhasspy/piper-voices) | Recordings CC0 / Unlicense; Piper MIT | `data/assets/voices/piper/` |
 | `cmu` | CMU motion capture in BVH form (2,548 recordings; 82 acted ones become movements) | 1 GB download, about 3 GB unpacked | More character movements: acting like animals, crying, laughing, drums, brushing teeth, peek-a-boo... | https://github.com/sfd158/cmu-mocap (data from https://mocap.cs.cmu.edu) | Free for any use | `data/assets/motions/` |
+| `lipsync` | Rhubarb Lip Sync 1.14.0, the version for this computer's system (Windows, Mac or Linux) | about 87 MB | Mouths that move with the real sounds of the voice, in any language (nine mouth shapes, moment by moment) | https://github.com/DanielSWolf/rhubarb-lip-sync/releases/tag/v1.14.0 | MIT (includes PocketSphinx, BSD) | `data/models/rhubarb/` |
 | *(optional)* | Arabic speech model | 107 MB | Clipping videos in Arabic | In the app: **Settings → Speech models** | CC-BY-4.0 (NVIDIA) | `data/models/` |
 
 - Fetch one group again on its own: `.\.venv\Scripts\python -m studio.fetch_assets 3d` (or `speech`, `voices`,
-  `motions`, `sounds`, `cmu`).
+  `motions`, `sounds`, `cmu`, `lipsync`).
 - The CMU collection is part of the full download (the episodes use its acted movements); on its own: `.\.venv\Scripts\python -m studio.fetch_assets cmu`.
 - Already inside the code, nothing to download: caption fonts (`studio/fonts/`), the facecam finder
   (`studio/models/`, OpenCV YuNet), the 3D engine (`web/studio3d/vendor/`, three.js).
@@ -420,6 +422,25 @@ What episodes do now, by themselves:
 - **Characters only say their words:** a line written as "…बैठते हुए कहती हैं कि बेटा…" becomes "(…बैठते हुए) बेटा…":
   the telling is acted, only the words are spoken. The word being said lights up **yellow** in the captions.
 - **No shaking picture:** a scared character gives one short shiver as the fright comes, then holds a tense pose; feelings move the body, never where the character stands, so the camera never shakes with them.
+- **Smoother pictures (2 December):** the camera eases after people instead of jerking with each step; feelings,
+  faces, walks and turns come on smoothly; blinks and glances are natural; things that move fast get a little
+  motion blur, like a film camera. With `fetch_assets lipsync`, mouths follow the real sounds of the voice.
+- **Checks you will see:** each scene's numbers in "What's on screen" (shots, wide-to-close jumps, how much moves),
+  and a warning when the picture shakes or stops and jumps. A kept script shows **🔁 Original** or which earlier
+  episode it is too like (YouTube can treat repeated stories as reused content); it never blocks Approve.
+- **Scenes that follow on:** the next scene in the same place keeps the time of day, the weather and where everyone
+  stood. Captions move to the top while a face would be under them. Pauses between lines fit the moment.
+- **Voices and captions:** a line marked "(on the phone)" or "(on the loudspeaker)" sounds like it; a monster
+  sounds deep. Show settings → **Caption letters**: Hindi in देवनागरी or in Roman letters (Hinglish).
+- **Britain:** a show set in London or an English village gets red phone and post boxes, lamps, brick terraces,
+  stone walls and hedges. Every episode opens and closes with the show's own tune.
+- **What an episode keeps when it is finished (2 December):** the episode and its short, its script, "What's on
+  screen", every scene's voices and narration, captions, mouth shapes and 3D description, and any AI pictures and AI
+  video clips (with what they were made from; a remake uses them again instead of paying again). Only the big
+  per-scene videos are deleted, because they can be made again for free. The show's suggestions (pitches) and kept
+  scripts live in the show's own folder and are never touched by this.
+- **Production Queue → Completed / Failed:** every episode made (or that failed) in every show, newest first, with
+  🎬 Watch and 📝 its script, whether it was started from Approve or from the queue.
 - **Nobody stands inside things:** walking to a thing stops clear of it, measured by its real size (a cart is about 5 m with its bullock); sitting on a cart, car or bench puts them on its seat; a long gown or saree folds over the lap when sitting.
 - **No two episodes alike:** every episode is built on a different story shape (a chase, a race against time, a
   mystery trail, a plan that goes wrong, a journey, a competition, a mix-up, a rescue, building something, a newcomer,

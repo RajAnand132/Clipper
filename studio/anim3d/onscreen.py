@@ -142,7 +142,43 @@ def report(spec: dict, series: dict | None = None, idx: int | None = None, texts
             elif w not in listed and not any(w in x for x in listed):
                 not_shown.append({"kind": "weather" if kind == "weather" else kind, "what": what, "why": why})
                 listed.add(w)
-    out = {"place": place, "shown": shown, "not_shown": not_shown, "mentioned": m_total, "mentioned_shown": m_shown}
+    out = {"place": place, "shown": shown, "not_shown": not_shown, "mentioned": m_total, "mentioned_shown": m_shown,
+           "measures": measures(spec)}
+    for what, why in out["measures"].pop("warnings", []):
+        not_shown.append({"kind": "check", "what": what, "why": why})
     if idx is not None:
         out["scene"] = idx
     return out
+
+
+# how the scene is cut and how much moves in it (plan 20 part K): the numbers a film editor would look at
+SHOT_SIZE = {"wide": 0, "establish": 0, "two": 1, "medium": 2, "ots": 2, "close": 3}
+
+
+def measures(spec: dict) -> dict:
+    """{shots, avg_shot, shortest, longest, size_jumps, moves_per_min, warnings: [(what, why)]} from the scene
+    description: its shots (lengths, and jumps of two sizes or more on the same character: wide straight to close)
+    and its movement (walks and acted actions per minute; a scene of talking heads has almost none)."""
+    shots = [s for s in spec.get("shots") or [] if s.get("t1") is not None]
+    total = float(spec.get("duration") or 0) or 1.0
+    lens = [float(s["t1"]) - float(s["t0"]) for s in shots]
+    jumps = 0
+    for a, b in zip(shots, shots[1:]):
+        sa, sb = SHOT_SIZE.get(a.get("kind")), SHOT_SIZE.get(b.get("kind"))
+        if sa is not None and sb is not None and a.get("target") and a.get("target") == b.get("target") and abs(sa - sb) >= 3:
+            jumps += 1
+    walks = sum(1 for c in spec.get("cast") or [] for w in c.get("walk") or [] if w.get("kind") in ("move", "in", "out"))
+    acts = sum(1 for a in spec.get("actions") or [] if not a.get("narrated"))
+    per_min = round((walks + acts) / (total / 60.0), 1)
+    out = {"shots": len(shots), "avg_shot": round(sum(lens) / len(lens), 1) if lens else 0.0,
+           "shortest": round(min(lens), 1) if lens else 0.0, "longest": round(max(lens), 1) if lens else 0.0,
+           "size_jumps": jumps, "moves_per_min": per_min, "warnings": []}
+    if lens and min(lens) < 0.8:
+        out["warnings"].append((f"a shot of {min(lens):.1f} s", "too short to see: it flashes past"))
+    if jumps:
+        out["warnings"].append((f"{jumps} jump{'s' if jumps > 1 else ''} from a wide shot straight to a close-up",
+                                "on the same character, the picture jumps; a medium shot between them reads better"))
+    if total >= 20 and per_min < 2:
+        out["warnings"].append((f"little movement ({per_min} moves a minute)", "mostly talking heads: nobody walks or acts"))
+    return out
+

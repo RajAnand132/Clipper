@@ -404,6 +404,12 @@ def start_episode_production(series_id: str, ep_num: int, script: dict, keep_fin
                                       "error": f"Stopped by an error ({type(e).__name__}: {e}). The script is saved: press Resume to "
                                                "carry on (finished scenes are kept), or open the script to change it.",
                                       "can_resume": (_ep_dir(series_id, ep_num) / "script.json").is_file()}
+            finally:   # made, or failed: into the Production Queue's Completed / Failed list (a stop is neither)
+                try:
+                    from studio import episode_queue
+                    episode_queue.note_finished(series_id, ep_num, _active_tasks.get(key) or {}, script)
+                except Exception as e:  # noqa: BLE001
+                    log.warning("could not list episode %s as finished: %s", ep_num, e)
     # shown as being made from this moment (the checks above run first, in the thread; until now the episode would
     # have looked "stopped before it got going" for those seconds)
     _active_tasks[key] = {"status": "rendering", "progress": 0, "percent": 0, "ep_num": ep_num,

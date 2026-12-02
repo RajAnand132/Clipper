@@ -234,6 +234,11 @@ class Browser:
                             el = max(0.01, time.time() - drawn["t0"])
                             left = el / max(1, drawn["n"]) * (frames - done)
                             progress(min(done, frames), frames, left)
+                    try:   # where the faces were in these frames (the captions keep off them); kept beside the piece
+                        faces = await evx("window.peakcutFaces ? window.peakcutFaces() : {}", timeout=60)
+                        target.with_suffix(".faces.json").write_text(json.dumps(faces or {}), encoding="utf-8")
+                    except Exception:  # noqa: BLE001  (captions then stay where they always are)
+                        pass
                 finally:
                     if pending is not None:
                         try:
@@ -296,6 +301,8 @@ class Browser:
                         failed["any"] = True
                         return
                     tmp.replace(parts[ci])
+                    if tmp.with_suffix(".faces.json").is_file():   # (its faces go with it)
+                        tmp.with_suffix(".faces.json").replace(parts[ci].with_suffix(".faces.json"))
                     (cdir / f"c_{ci:04d}.enc").write_text(enc, encoding="utf-8")   # which encoder made it
             try:
                 await asyncio.gather(draw_pieces(ev), *(draw_pieces(h[2]) for h in helpers))
@@ -321,6 +328,13 @@ class Browser:
                                capture_output=True, text=True, creationflags=NO_WINDOW, timeout=600)
             ok = p.returncode == 0 and out_mp4.is_file() and out_mp4.stat().st_size > 1000
             if ok:
+                faces: dict = {}   # every piece's faces, for the whole scene
+                for part in parts:
+                    try:
+                        faces.update(json.loads(part.with_suffix(".faces.json").read_text(encoding="utf-8")))
+                    except Exception:  # noqa: BLE001  (a piece drawn before faces were noted: none for it)
+                        pass
+                out_mp4.with_suffix(".faces.json").write_text(json.dumps(faces), encoding="utf-8")
                 shutil.rmtree(cdir, ignore_errors=True)
             return ok
         finally:

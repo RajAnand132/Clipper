@@ -301,6 +301,17 @@ def build_spec(sc: dict, series: dict, fmt: dict, lang: str, spans: list, words:
     # the script's own acting (studio/anim3d/acting.py): where everyone starts, and the moves it asks for
     act = _acting.plan(sc, cast, lines, words, total)
     _acting.place_start(cast, act["setup"]["start"])
+    # the scene before was in this same place (plan 20 part L): whoever was there stands in the same order, left to
+    # right, as they were at its end (unless this scene's acting says where they start), and they are already there
+    carry = sc.get("_after") if isinstance(sc.get("_after"), dict) else {}
+    same_place = bool(carry) and (str(world.get("place") or "").strip().lower() == str(carry.get("place") or "").strip().lower()
+                                  or (bool(world.get("location_id")) and world.get("location_id") == carry.get("location_id")))
+    spots = carry.get("spots") or {} if same_place else {}
+    known = [c for c in cast if c["id"] in spots]
+    if len(known) >= 2 and not act["setup"].get("start"):
+        slots = sorted(((c["x"], c["z"], c.get("yaw", 0)) for c in known), key=lambda q: q[0])
+        for c, (x, z, yaw) in zip(sorted(known, key=lambda c: float(spots[c["id"]][0])), slots):
+            c["x"], c["z"], c["yaw"] = x, z, yaw
     for i, mv in act["moves"].items():
         lines[i]["moves"] = mv
     # the things in the place, before anyone walks: so "walks to the tree", "picks the banana", "opens the door"
@@ -316,6 +327,8 @@ def build_spec(sc: dict, series: dict, fmt: dict, lang: str, spans: list, words:
     ep_turn = (int(hashlib.md5((show_key or ep_no).encode("utf-8")).hexdigest(), 16) % 97
                + (int(ep_no) * 2 if ep_no.isdigit() else 0))
     staging = blocking.STAGINGS[(ep_turn + idx) % len(blocking.STAGINGS)] if len(cast) else None
+    if known and len(known) >= max(1, round(len(cast) * 0.6)):   # most of them were just here: nobody walks in again
+        staging = "busy"
     trails = blocking.plan(cast, lines, total, world, seed, idx, staging,
                            things=[(float(p["x"]), float(p["z"]), *_footprint(p)) for p in placed[0]
                                    if p.get("how") == "set" and "x" in p and "z" in p])
@@ -584,6 +597,8 @@ def build_spec(sc: dict, series: dict, fmt: dict, lang: str, spans: list, words:
                  for c in cast],
         "lines": [{"who": l["who"], "s": l["s"], "e": l["e"]} for l in lines],
         "words": spoken, "actions": actions, "emotions": emotions, "shots": shots, "story": story,
+        # the mouth's shapes from the voice itself (studio/lipsync.py), when Rhubarb is downloaded: [[start, end, shape]]
+        "mouth": [list(m) for m in sc.get("_mouth") or [] if isinstance(m, (list, tuple)) and len(m) == 3],
         "staging": staging,   # how the scene opens (plan 20 part C), for the checks
         "fov": 36 if aspect == "16:9" else 50,
         # the series' own look ("real" film finish, or "toon"), else the format's (real for every format)

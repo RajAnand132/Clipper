@@ -23186,6 +23186,11 @@
       const made = next - x.ep;
       return `written before Episode ${x.ep}${made > 1 ? `–${next - 1}` : ""} ${made > 1 ? "were" : "was"} made: approved now it becomes Episode ${next}, but its story does not know what happened in ${made > 1 ? "them" : "it"}. Check its opening and ending, or write a fresh script.`;
     }
+    // too like episodes already made (studio/originality.py): "Episode 2 of Jungle Jadoo: 99% of the story is told the
+    // same way". YouTube can take money away from channels whose videos look repeated: a warning, the owner decides
+    function serCopiesText(copies) {
+      return (copies || []).map(c => `Episode ${c.ep} of ${c.name}${c.title ? ` ("${c.title}")` : ""}: ${c.why}`).join(" · ");
+    }
     function serKeptHealth(x) {   // one card's counts (worked out on the server from its file): {right, bottom}
       const h = x.health;
       if (!h || !h.scenes) return { right: "", bottom: "" };
@@ -23202,6 +23207,8 @@
           ${row("🎨", "Visual prompts", `${h.prompts_ok}/${h.scenes}`, h.prompts_ok === h.scenes ? "ok" : "bad", "scenes with a visual prompt")}
           ${row("👥", "Cast", (h.cast_missing || []).length ? `${h.cast_missing.length} missing` : "✓", (h.cast_missing || []).length ? "bad" : "ok",
                 (h.cast_missing || []).length ? "chosen but without lines: " + h.cast_missing.join(", ") : "everyone chosen has lines")}
+          ${row("🔁", "Original", (h.copies || []).length ? `like ${(h.copies || []).length} made` : "✓", (h.copies || []).length ? "bad" : "ok",
+                (h.copies || []).length ? serCopiesText(h.copies) : "not like any episode already made (title and story)")}
         </div>`;
       const state = h.ready ? `<span class="ser-kept-tag ok">✓ Ready to make</span>`
         : wr ? `<span class="ser-kept-tag wr">⏳ Writing the acting…</span>` : `<span class="ser-kept-tag bad">Not ready</span>`;
@@ -23344,6 +23351,9 @@
           <div class="f">Story continuity${modalPick("ss_cont", "Story continuity", [
             { v: "arc", label: "Episodes follow each other", sub: "Each picks up the last one's ending and open threads", badge: "🔗" },
             { v: "standalone", label: "Standalone episodes", sub: "Each is a complete new adventure", badge: "🎲" }], s.continuity === "standalone" ? "standalone" : "arc", "Search...")}</div>
+          <div class="f">Caption letters${modalPick("ss_capscript", "Caption letters", [
+            { v: "native", label: "The language's own letters", sub: "Hindi in देवनागरी, Urdu in its script", badge: "अ" },
+            { v: "roman", label: "Roman letters (Hinglish)", sub: "chhotu aur dadi ji: the same words, spelled in English letters", badge: "A" }], s.caption_script === "roman" ? "roman" : "native", "Search...")}</div>
         </div>
         <div class="f" style="margin-bottom:14px">Format (a preset that fills the recipe below)
           ${modalPick("rcp_fmt", "Format preset", fmts.map(f => ({ v: f.id, label: f.name, sub: f.recipe ? rcpLabel("genre", f.recipe.genre) + " · " + rcpLabel("audience", f.recipe.audience) : f.category, badge: f.emoji })), s.format || "kids_3d", "Search formats...")}
@@ -23805,8 +23815,10 @@
       if (!q) return head + `<div class="card" style="padding:0;background:var(--muted)"><div class="ldr">Loading the queue…</div></div>`;
       const items = q.items || [], prod = S.prodAll || [];
       const waitingList = items.filter(x => x.state === "waiting");
-      const doneList = items.filter(x => x.state === "done");
-      const failedList = items.filter(x => x.state === "failed");
+      // made and failed episodes from every show (not only the ones that went through the waiting queue)
+      const mergeEps = (fromQueue, fromEps) => [...fromEps, ...fromQueue.filter(x => !fromEps.some(e => e.sid === x.sid && +e.ep_num === +x.ep_num))];
+      const doneList = mergeEps(items.filter(x => x.state === "done"), q.finished?.done || []);
+      const failedList = mergeEps(items.filter(x => x.state === "failed"), q.finished?.failed || []);
       const renderingCount = prod.filter(p => p.status !== "interrupted").length;
       const stoppedCount = prod.filter(p => p.status === "interrupted").length;
       const summaryParts = [];
@@ -23821,7 +23833,7 @@
           ${stoppedCount ? `<button type="button" class="btn sm primary" data-act="q-resume-all" title="Resume all stopped episodes at once">${ic("play")} Resume all (${stoppedCount})</button>` : ""}
           ${renderingCount ? `<button type="button" class="btn sm" data-act="q-stop-all" title="Cleanly stop all currently rendering episodes, keeping finished scenes">⏹ Stop all (${renderingCount})</button>` : ""}
           ${waitingList.length || q.state === "running" ? (q.state === "running" ? `<button type="button" class="btn sm" data-act="q-do" data-do="pause" title="Pause starting any remaining waiting items">⏸ Pause waiting</button>` : `<button type="button" class="btn sm" data-act="q-do" data-do="start">${ic("play")} Start waiting (${waitingList.length})</button>`) : ""}
-          ${doneList.length || failedList.length ? `<button type="button" class="btn sm ghost" data-act="q-do" data-do="clear">Clear finished</button>` : ""}
+
         </div></div>`;
       const curTab = (S.qTab === "waiting" && !waitingList.length) ? "now" : (S.qTab || "now");
       const qTabs = [
@@ -23846,8 +23858,9 @@
           <span class="pill sm">${pill[x.state] || esc(x.state)}</span>
           <span style="display:flex;gap:4px">
             ${x.state === "waiting" ? `<button type="button" class="btn sm icon ghost" data-act="q-do" data-do="move" data-id="${x.id}" data-step="-1" title="Earlier" aria-label="Earlier">↑</button><button type="button" class="btn sm icon ghost" data-act="q-do" data-do="move" data-id="${x.id}" data-step="1" title="Later" aria-label="Later">↓</button>` : ""}
+            ${x.state === "done" ? `<button type="button" class="btn sm" data-act="q-open-ep" data-sid="${esc(x.sid)}" title="Watch it in its show's Episodes">🎬 Watch</button>` : ""}
             <button type="button" class="btn sm ghost" data-act="ser-prod-script" data-sid="${esc(x.sid)}" data-ep="${x.ep_num}" title="Open its saved script in Script Review (no AI calls)">📝</button>
-            <button type="button" class="btn sm icon ghost" data-act="q-do" data-do="remove" data-id="${x.id}" title="Take it out of the queue (its saved script stays)" aria-label="Take it out of the queue">✕</button></span>
+            ${x.id ? `<button type="button" class="btn sm icon ghost" data-act="q-do" data-do="remove" data-id="${x.id}" title="Take it out of the queue (its saved script stays)" aria-label="Take it out of the queue">✕</button>` : ""}</span>
         </div>`;
       }).join("");
       const now = prod.map(p => {
@@ -23876,12 +23889,15 @@
       if (curTab === "now") {
         body = now ? `<div class="pp-list" style="max-height:56vh;overflow-y:auto">${now}</div>`
           : `<div class="card" style="padding:28px;text-align:center;background:var(--muted)"><p class="sub">Nothing is being made right now.</p></div>`;
-      } else if (curTab === "done") {
-        body = doneList.length ? `<div class="pp-list" style="max-height:56vh;overflow-y:auto">${renderRows(doneList)}</div>`
-          : `<div class="card" style="padding:28px;text-align:center;background:var(--muted)"><p class="sub">No completed episodes in the queue yet.</p></div>`;
-      } else if (curTab === "failed") {
-        body = failedList.length ? `<div class="pp-list" style="max-height:56vh;overflow-y:auto">${renderRows(failedList)}</div>`
-          : `<div class="card" style="padding:28px;text-align:center;background:var(--muted)"><p class="sub">No failed episodes.</p></div>`;
+      } else if (curTab === "done" || curTab === "failed") {
+        // the episodes that finished (or failed) while being made, until this list is cleared: every episode ever
+        // made is in its show's Episodes
+        const list = curTab === "done" ? doneList : failedList;
+        const clear = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
+            <small class="sub" style="font-size:12px">${curTab === "done" ? "Made since this list was last cleared. Every episode stays in its show's 🎞️ Episodes." : "Failed since this list was last cleared. Open the script, or Resume it from its show."}</small>
+            <button type="button" class="btn sm ghost" data-act="q-do" data-do="clear" data-which="${curTab}" title="Empty this list (the episodes and their scripts stay)">🧹 Clear list</button></div>`;
+        body = list.length ? `${clear}<div class="pp-list" style="max-height:56vh;overflow-y:auto">${renderRows(list)}</div>`
+          : `<div class="card" style="padding:28px;text-align:center;background:var(--muted)"><p class="sub">${curTab === "done" ? "Nothing finished since the list was last cleared. Episodes appear here when they finish being made." : "No failed episodes."}</p></div>`;
       } else {
         body = waitingList.length ? `<div class="pp-list" style="max-height:56vh;overflow-y:auto">${renderRows(waitingList)}</div>`
           : `<div class="card" style="padding:28px;text-align:center;background:var(--muted)"><p class="sub">No episodes waiting. In Script Review & Approval, approve a ready script with <b>🌙 Start in Queue</b>.</p></div>`;
@@ -24001,6 +24017,7 @@
         <div style="font-size:13px;font-weight:700;margin-bottom:8px">🔎 What's on screen <span style="font-weight:500;color:var(--dim)">· ${nShown} shown · ${nNot} not shown</span></div>
         ${r.scenes.map(sc => `<details ${sc.not_shown.length ? "open" : ""} style="margin-bottom:8px"><summary style="cursor:pointer;font-size:12.5px;font-weight:600">Scene ${sc.scene} · ${esc(sc.place.name || sc.place.kit)}${sc.not_shown.length ? ` <span style="color:var(--bad)">· ${sc.not_shown.length} not shown</span>` : " ✓"}</summary>
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">${sc.shown.map(x => `<span class="pill sm" style="background:#fff;border:1px solid var(--line);font-weight:500">${SER_OS_ICON[x.kind] || "•"} ${esc(x.what)}</span>`).join("")}</div>
+          ${sc.measures ? `<div style="font-size:11.5px;color:var(--dim);margin:2px 0 4px">🎬 ${sc.measures.shots} shots · ${sc.measures.avg_shot} s on average (${sc.measures.shortest}–${sc.measures.longest} s) · ${sc.measures.size_jumps} size jump${sc.measures.size_jumps === 1 ? "" : "s"} · ${sc.measures.moves_per_min} moves a minute</div>` : ""}
           ${sc.not_shown.length ? `<div style="display:flex;flex-direction:column;gap:3px;margin-top:4px">${sc.not_shown.map(x => `<div style="font-size:12px"><b style="color:var(--bad)">✗ ${esc(x.what)}</b> <span style="color:var(--dim)">— ${esc(x.why)}</span></div>`).join("")}</div>` : ""}
         </details>`).join("")}
       </div>`;
@@ -24158,6 +24175,10 @@
                 ${ic("play")} 🚀 Approve & Start Full Production${S.draftNextEp ? ` · Episode ${S.draftNextEp}` : ""}
               </button>
             </div>
+            ${(() => {   // too like an episode already made: said before approving (it does not block)
+              const copies = (S.draftList || []).find(x => x.id === sc._draft_id)?.health?.copies || [];
+              return copies.length ? `<small style="font-size:12px;color:var(--brand-deep);text-align:right;max-width:560px">🔁 Very like ${esc(serCopiesText(copies))}. YouTube may treat repeated stories as reused content: consider rewriting it.</small>` : "";
+            })()}
             ${h.ready ? `<small style="font-size:12px;color:var(--good);font-weight:600">✓ Ready to make: every scene has its lines, acting and visual prompt</small>`
               : `<small style="font-size:12px;color:var(--brand-deep);text-align:right;max-width:560px">⏳ Not ready yet: ${esc(h.why.join("; "))}${retry ? ` <button type="button" class="btn sm" data-act="ser-draft-complete" data-id="${esc(sc._draft_id)}" style="height:24px;font-size:11px;padding:0 8px;margin-left:4px">↻ Write the missing acting</button>` : ""}</small>`}
           </div>`;
@@ -27017,7 +27038,8 @@
               ...(title ? { title } : {}), ...($("#ss_genre") ? { genre: $("#ss_genre").value.trim() } : {}),
               ...($("#ss_lang")?.value ? { default_language: $("#ss_lang").value } : {}),
               ...($("#ss_ratio")?.value ? { aspect_ratio: $("#ss_ratio").value } : {}),
-              ...($("#ss_cont")?.value ? { continuity: $("#ss_cont").value } : {})
+              ...($("#ss_cont")?.value ? { continuity: $("#ss_cont").value } : {}),
+              ...($("#ss_capscript")?.value ? { caption_script: $("#ss_capscript").value } : {})
             }, "PUT");
             $("#formdlg").close();
             toast("Show settings saved: the next episodes follow them", "ok");
@@ -27244,6 +27266,17 @@
           } catch (err) { toast(err.message, "bad"); done(); }
           return;
         }
+        if (a === "q-open-ep") {   // a made episode: its show, at the Episodes tab
+          S.queueOpen = false; S.movesOpen = false; clearTimeout(_queueTimer);
+          if (d.sid !== S.activeSeriesId) {
+            S.activeSeriesId = d.sid; S.activeSeries = null; S.draftScript = null; S.serPitches = null; S.epCast = null;
+            await loadSeriesData(true);
+          }
+          S.serHub = false; S.serTab = "episodes";
+          remember("series", "clips");
+          window.scrollTo({ top: 0, behavior: "smooth" });
+          return drawSeriesStudio();
+        }
         if (a === "q-open-prod") {   // an episode being made: its series, at the production panel
           S.queueOpen = false; S.movesOpen = false; clearTimeout(_queueTimer);
           if (d.sid !== S.activeSeriesId) {
@@ -27292,7 +27325,7 @@
           if (d.do === "remove" && !await ask("Take it out of the queue?", "Its saved script stays: you can open it again, or queue it again later.", "Take out")) return;
           b.disabled = true;
           try {
-            const r = await send(`/api/studio/queue/${d.do}`, { id: d.id, step: +d.step || 1 });
+            const r = await send(`/api/studio/queue/${d.do}`, { id: d.id, step: +d.step || 1, which: d.which || "" });
             S.queue = r.queue; S.queueCount = r.queue.waiting || 0;
             if (d.do === "start") toast("The queue is running. Episodes are made one after the other.", "ok");
           } catch (err) { toast(err.message, "bad"); }

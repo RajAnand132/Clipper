@@ -332,7 +332,40 @@ EMOTION_PROSODY = {  # small, believable nudges on top of the voice's own settin
 # of the line never changes (the mouth and the captions keep their times)
 VOICE_FX = {
     "robot": "flanger=delay=1.5:depth=1.2:speed=9:regen=40,aecho=0.8:0.7:9:0.35,",
+    # on the phone: only the middle of the voice comes through, a little squeezed
+    "phone": "highpass=f=320,lowpass=f=3300,acompressor=threshold=-20dB:ratio=4:attack=5:release=60,volume=1.5,",
+    # through a megaphone or loudspeaker: thin, a little crunchy, with the place answering back
+    "megaphone": "highpass=f=550,lowpass=f=4200,acrusher=bits=9:mix=0.22,aecho=0.8:0.45:45:0.22,volume=1.4,",
+    # a monster (a demon, a giant): the voice a lot deeper, the same length (asetrate x0.8 then atempo x1.25)
+    "monster": "asetrate=48000*0.8,aresample=48000,atempo=1.25,bass=g=5,aecho=0.8:0.55:22:0.25,",
 }
+
+
+# how long the pause after a line is (plan 20 part M, acted delivery): not the same 0.35 s after every line, but what
+# a storyteller would leave — a beat after a question, a long one after "…" (a reveal is coming), quick back-and-forth
+# when they are excited, scared or angry, a short breath when the same one goes on talking, a little more when the
+# narrator hands over to a character or back
+_QUICK = {"excited", "scared", "angry", "surprised"}
+
+
+def pause_after(lines: list[dict], i: int, gap: float = 0.35) -> float:
+    ln = lines[i]
+    nxt = next((x for x in lines[i + 1:] if str(x.get("text") or "").strip()), None)
+    if nxt is None:
+        return gap
+    text = re.sub(r"\([^)]*\)|\[[^\]]*\]", "", str(ln.get("text") or "")).strip()
+    who, then = str(ln.get("speaker") or "").lower(), str(nxt.get("speaker") or "").lower()
+    if text.endswith(("...", "…")):
+        return 0.75
+    if text.endswith(("?", "？")):
+        return 0.5
+    if str(nxt.get("emotion") or "").lower() in _QUICK and str(ln.get("emotion") or "").lower() in _QUICK:
+        return 0.2
+    if who == then:
+        return 0.25
+    if "narrator" in (who, then):
+        return 0.45
+    return gap
 
 
 def synthesize_lines(lines: list[dict], out_audio: Path, gap: float = 0.35) -> tuple[list[dict], list[tuple[float, float]]]:
@@ -354,6 +387,7 @@ def synthesize_lines(lines: list[dict], out_audio: Path, gap: float = 0.35) -> t
             continue
         start = t
         said = text
+        g = pause_after(lines, i, gap)   # this line's own pause after it (acted delivery)
         # an animal's noises ("भौं-भौं!", "म्याऊँ") are its real sound, then whatever it says in words
         if ln.get("animal"):
             noises, said = animals.split_line(text, ln["animal"])
@@ -365,8 +399,8 @@ def synthesize_lines(lines: list[dict], out_audio: Path, gap: float = 0.35) -> t
                 dur = len(clip) / animals.sfx.SR
                 # the noise shows as a word (captions, the mouth moves with each bark) but is not a sound cue again
                 words += [{"w": w, "s": round(s + t, 3), "e": round(e + t, 3), "fx": True} for w, s, e in marks]
-                parts.append((part, dur, 0.18 if said else gap))
-                t += dur + (0.18 if said else gap)
+                parts.append((part, dur, 0.18 if said else g))
+                t += dur + (0.18 if said else g)
         if said:
             rate, pitch = ln.get("rate", "+0%"), ln.get("pitch", "+0Hz")
             emo = EMOTION_PROSODY.get(str(ln.get("emotion", "")).lower())
@@ -377,12 +411,12 @@ def synthesize_lines(lines: list[dict], out_audio: Path, gap: float = 0.35) -> t
             if part.is_file() and part.stat().st_size >= 500:
                 dur = _get_duration(part) or (max((x["e"] for x in w), default=0.0) + 0.3)
                 words += [{"w": x["w"], "s": round(x["s"] + t, 3), "e": round(x["e"] + t, 3)} for x in w]
-                if ln.get("voice_fx") in VOICE_FX:
-                    fx_of[len(parts)] = VOICE_FX[ln["voice_fx"]]
-                parts.append((part, dur, gap))
-                t += dur + gap
+                if ln.get("voice_fx") in VOICE_FX:   # (cut back to the line's own length: an echo's tail would push
+                    fx_of[len(parts)] = VOICE_FX[ln["voice_fx"]] + f"atrim=0:{dur:.3f},"   # every later word late)
+                parts.append((part, dur, g))
+                t += dur + g
         if t > start:
-            spans.append((round(start, 3), round(t - gap, 3)))
+            spans.append((round(start, 3), round(t - g, 3)))
     if not parts:
         return [], []
     cmd = ["ffmpeg", "-y", "-v", "error"]

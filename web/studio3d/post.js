@@ -10,6 +10,9 @@ import * as THREE from "three";
 
 const QUAD_VS = `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
+// a picture copied, times a weight (motion blur adds several moments of one frame together)
+const COPY_FS = `uniform sampler2D tIn; uniform float uW; varying vec2 vUv; void main() { gl_FragColor = vec4(texture2D(tIn, vUv).rgb * uW, 1.0); }`;
+
 const BRIGHT_FS = `
 uniform sampler2D tColor; uniform float uThreshold; uniform float uExposure; varying vec2 vUv;
 void main() {
@@ -106,12 +109,36 @@ export function makePost(renderer, W, H, style = "cinematic") {
     uBloom: { value: toon ? 0.04 : 0.28 }, uTime: { value: 0 }, uGrain: { value: toon ? 0.0 : 0.035 }, uVignette: { value: toon ? 0.08 : 0.32 },
     uShadowTint: { value: new THREE.Vector3(0.95, 0.99, 1.06) }, uLightTint: { value: new THREE.Vector3(1.04, 1.0, 0.95) },
   });
+  // motion blur (plan 20 part I): a real camera's shutter is open for part of each frame, so what moves is a little
+  // smeared along its way; without it, fast movement at 24 frames a second jumps from place to place
+  const accum = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType });
+  const add = quadPass(COPY_FS, { tIn: { value: null }, uW: { value: 1 } });
+  Object.assign(add.mat, { transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation,
+    blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor });
+  const put = quadPass(COPY_FS, { tIn: { value: accum.texture }, uW: { value: 1 } });
   return {
     // look: { focus: metres to keep sharp, aperture: 0 (all sharp) .. 1 (very soft background) }
-    render(scene, camera, t, look) {
+    // moments: for motion blur, [{prep, done}, ...] — prep() puts the scene at one moment of the frame, done() tidies
+    // after it is drawn; the last one is the frame's own moment (its depth is what the focus uses)
+    render(scene, camera, t, look, moments) {
       const exposure = renderer.toneMappingExposure || 1;
       renderer.toneMapping = THREE.NoToneMapping;   // the final pass does the tone curve itself
-      renderer.setRenderTarget(main); renderer.render(scene, camera);
+      if (moments && moments.length > 1) {
+        // the blend starts from black (the renderer's own clear colour is the sky: added in, it washed a day scene white)
+        const was = renderer.getClearColor(new THREE.Color()), wasA = renderer.getClearAlpha();
+        renderer.setClearColor(0x000000, 1); renderer.setRenderTarget(accum); renderer.clear(); renderer.setClearColor(was, wasA);
+        const auto = renderer.autoClear;
+        moments.forEach(m => {
+          m.prep();
+          renderer.setRenderTarget(main); renderer.render(scene, camera);
+          if (m.done) m.done();
+          add.mat.uniforms.tIn.value = main.texture; add.mat.uniforms.uW.value = 1 / moments.length;
+          renderer.autoClear = false; renderer.setRenderTarget(accum); renderer.render(add.scene, cam); renderer.autoClear = auto;
+        });
+        renderer.autoClear = false; renderer.setRenderTarget(main); renderer.render(put.scene, cam); renderer.autoClear = auto;   // the blend, over the last moment's depth
+      } else {
+        renderer.setRenderTarget(main); renderer.render(scene, camera);
+      }
       bright.mat.uniforms.uExposure.value = exposure;
       renderer.setRenderTarget(a); renderer.render(bright.scene, cam);
       for (let k = 0; k < 2; k++) {

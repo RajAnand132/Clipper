@@ -98,9 +98,16 @@ def normalize_scene(sc: dict, series: dict, fmt: dict, lang: str = "en") -> dict
         if kind:
             ln["animal"] = kind          # its "भौं-भौं!" becomes a real bark (tts.synthesize_lines)
         who = chars.get(ln["speaker"].lower()) or {}
-        if not kind and re.search(r"robot|android|cyborg|रोबोट|बॉट",   # a robot sounds like one (plan 20 part I)
-                                  " ".join(str(who.get(f) or "") for f in ("species", "visual_anchor", "role")), re.I):
+        what = " ".join(str(who.get(f) or "") for f in ("species", "visual_anchor", "role"))
+        how = " ".join(a or b for a, b in re.findall(r"\(([^)]*)\)|\[([^\]]*)\]", ln.get("text") or ""))   # its directions
+        if not kind and re.search(r"robot|android|cyborg|रोबोट|बॉट", what, re.I):   # a robot sounds like one (plan 20 part I)
             ln["voice_fx"] = "robot"
+        elif not kind and re.search(r"monster|demon|ogre|troll|राक्षस|दैत्य|दानव", what, re.I):   # a monster: deep
+            ln["voice_fx"] = "monster"
+        if re.search(r"phone|\bcall|फ़ोन|फोन|कॉल|मोबाइल", how, re.I):   # said on the phone (the line's direction says so)
+            ln["voice_fx"] = "phone"
+        elif re.search(r"megaphone|loudspeaker|loud ?hailer|\bmic\b|microphone|announc|लाउडस्पीकर|माइक|भोंपू|घोषणा", how, re.I):
+            ln["voice_fx"] = "megaphone"
         v = _voice_for(ln["speaker"], chars, fmt, lang)
         if not ln.get("voice_id"):
             ln["voice_id"] = v["voice_id"]
@@ -421,6 +428,81 @@ def _room_sound(spec3d: dict) -> str:
     return ""
 
 
+def _mouth_shapes(audio, keep: Path) -> list:
+    """The mouth shapes of a scene's voice track (studio/lipsync.py), read once and kept beside it (read again when
+    the voices change). [] without Rhubarb or without voices: the mouths then move from the words' timings."""
+    try:
+        if not audio or not Path(audio).is_file():
+            return []
+        from studio import lipsync
+        st = Path(audio).stat()
+        key = f"{st.st_size}:{int(st.st_mtime)}"
+        if keep.is_file():
+            old = json.loads(keep.read_text(encoding="utf-8"))
+            if old.get("voice") == key:
+                return old.get("cues") or []
+        if not lipsync.program():
+            return []
+        cues = lipsync.cues(Path(audio))
+        if cues:
+            keep.write_text(json.dumps({"voice": key, "cues": cues}), encoding="utf-8")
+        return cues
+    except Exception as e:  # noqa: BLE001
+        log.info("no mouth shapes: %s", e)
+        return []
+
+
+def _carry_from(prev: dict) -> dict:
+    """What the next scene needs from how this one ended (plan 20 part L): its place, time of day and weather, and
+    where each character still there stood at the end (the last spot of their walks)."""
+    w = prev.get("world") or {}
+    spots = {}
+    for c in prev.get("cast") or []:
+        if c.get("hide") is not None:   # walked off: not there any more
+            continue
+        walk = c.get("walk") or []
+        end = walk[-1]["pts"][-1] if walk and walk[-1].get("pts") else [c.get("x", 0), c.get("z", 0)]
+        spots[c["id"]] = [round(float(end[0]), 2), round(float(end[1]), 2)]
+    return {"place": w.get("place"), "location_id": w.get("location_id"), "kit": w.get("preset"),
+            "time": w.get("time"), "weather": w.get("weather"), "spots": spots}
+
+
+def _caption_places(faces_file, cap_y: int, h: int, total: float) -> list | None:
+    """Captions never over a face (plan 20 part M): where the 3D scene had a face behind the captions' place for half a
+    second or more, the captions go up to the top of the picture for that while. From the faces noted while drawing
+    (studio/anim3d/worker.py: [top, bottom] per frame). Returns render.build_ass places [(from, to, height)], or None
+    (no faces noted: the captions stay where they always are)."""
+    try:
+        faces = json.loads(Path(faces_file).read_text(encoding="utf-8")) if faces_file else None
+    except Exception:  # noqa: BLE001
+        faces = None
+    if not faces:
+        return None
+    band = (cap_y / h - 0.065, cap_y / h + 0.04)   # the captions' line, as parts of the height
+    times = sorted((float(t), any(b > band[0] and a < band[1] for a, b in spans)) for t, spans in faces.items())
+    runs: list[list] = []   # [from, to, under a face]
+    for t, under in times:
+        if runs and runs[-1][2] == under:
+            runs[-1][1] = t
+        else:
+            runs.append([t, t, under])
+    runs = [r for r in runs if not r[2] or r[1] - r[0] >= 0.5]   # a face passing for a moment: the captions stay
+    if not any(r[2] for r in runs):
+        return None
+    top = int(h * 0.13)
+    out: list = []
+    for a, b, under in runs:
+        y = top if under else cap_y
+        if out and out[-1][2] == y:
+            out[-1] = (out[-1][0], b, y)
+        else:
+            out.append((a if out else 0.0, b, y))
+    for i in range(len(out) - 1):   # one after the other, no gaps
+        out[i] = (out[i][0], out[i + 1][0], out[i][2])
+    out[-1] = (out[-1][0], total + 1, out[-1][2])
+    return out
+
+
 def _cards_ass(sc: dict, lang: str, w: int, h: int, total: float):
     """The title card (first scene) and the ending line (last scene) as subtitle lines: (the file's head with its
     styles, [event lines]), or None. They pop up and shrink away; never a fade (plan 20 decision 5). High in the
@@ -557,6 +639,12 @@ def render_scene(sc: dict, idx: int, ep_dir: Path, series: dict, fmt: dict, lang
     if anim3d.enabled_for(fmt):
         clip3d = ep_dir / f"{tag}_3d.mp4"
         scene_meta = ep_dir / f"{tag}.scene.json"
+        prev_meta = ep_dir / f"scene_{idx - 1:02d}.scene.json"
+        if idx > 1 and prev_meta.is_file():   # how the scene before ended: the same place goes on from there (part L)
+            try:
+                sc["_after"] = _carry_from(json.loads(prev_meta.read_text(encoding="utf-8")))
+            except Exception:  # noqa: BLE001
+                pass
         if clip3d.is_file() and clip3d.stat().st_size > 1000 and scene_meta.is_file():
             try:
                 cached_spec = json.loads(scene_meta.read_text(encoding="utf-8"))
@@ -567,6 +655,7 @@ def render_scene(sc: dict, idx: int, ep_dir: Path, series: dict, fmt: dict, lang
         if not clips:
             if progress:
                 progress(f"Scene {idx}: setting up the 3D scene")
+            sc["_mouth"] = _mouth_shapes(audio, ep_dir / f"{tag}.mouth.json")   # mouths from the voice (Rhubarb)
             at("animate", length=total)
             def drawn(i, n):
                 _halt_if_asked(ep_dir)   # Stop pressed: the scene ends here (the finished pieces stay)
@@ -639,8 +728,15 @@ def render_scene(sc: dict, idx: int, ep_dir: Path, series: dict, fmt: dict, lang
             prompt, seed = prompts[si], seeds[si]
             clip = ep_dir / f"{tag}_shot{si:02d}.mp4"
             raw = ep_dir / f"{tag}_shot{si:02d}_ai.mp4"
-            ok = img.is_file() and providers.animate_image(img, prompt, raw, sh["dur"], aspect, negative=neg, seed=seed) \
-                and _fit_clip(raw, clip, sh["dur"], aspect)
+            # an AI video clip already made for this very picture, words and length is used again, not paid for again
+            made = raw.with_suffix(".made")
+            key = json.dumps({"prompt": prompt, "img": img.stat().st_size if img.is_file() else 0,
+                              "dur": round(float(sh["dur"]), 2), "seed": seed, "aspect": aspect}, ensure_ascii=False)
+            again = raw.is_file() and raw.stat().st_size > 1000 and made.is_file() and made.read_text(encoding="utf-8") == key
+            animated = again or (img.is_file() and providers.animate_image(img, prompt, raw, sh["dur"], aspect, negative=neg, seed=seed))
+            if animated and not again:
+                made.write_text(key, encoding="utf-8")
+            ok = img.is_file() and animated and _fit_clip(raw, clip, sh["dur"], aspect)
             if not ok and not anim3d.enabled_for(fmt):
                 fmt_id = fmt.get("id", "")
                 is_cartoon = fmt_id in ("chhota_bheem", "cartoon_2d", "kids_3d") or any(k in fmt.get("visual", {}).get("style", "").lower() for k in ["bheem", "cartoon", "cocomelon", "2d", "dholakpur"])
@@ -679,11 +775,16 @@ def render_scene(sc: dict, idx: int, ep_dir: Path, series: dict, fmt: dict, lang
         (ep_dir / ass_name).write_text(cards[0] + "\n" + "\n".join(cards[1]) + "\n", encoding="utf-8")
     if captions and words:
         cap, hook_look = _caption_look(fmt, aspect)
-        script = "hi" if lang == "hi" and any("ऀ" <= ch <= "ॿ" for ch in "".join(x["w"] for x in words)) else ""
+        cap_words = words   # the show's captions in Roman letters (Hinglish), the words themselves unchanged
+        if (series.get("caption_script") or "") == "roman":
+            from studio import roman
+            cap_words = roman.words(words)
+        script = "hi" if lang == "hi" and any("ऀ" <= ch <= "ॿ" for ch in "".join(x["w"] for x in cap_words)) else ""
         cap_y = int(h * float(fmt["captions"].get("position", 0.89)))
+        places = _caption_places(clip3d.with_suffix(".faces.json") if "anim3d" in used else None, cap_y, h, total)
         try:
-            ass = render.build_ass(words, 0.0, total, "", cap, [], 0, cap_y, show_hook=False, hook_look=hook_look,
-                                   script=script, play_res=(w, h))
+            ass = render.build_ass(cap_words, 0.0, total, "", cap, [], 0, cap_y, show_hook=False, hook_look=hook_look,
+                                   script=script, play_res=(w, h), places=places)
             if cards:   # the card's style beside the captions' styles, its lines after theirs
                 ass = ass.replace("\n\n[Events]", "\n" + cards[0].split("Encoding\n", 1)[1].split("\n\n[Events]")[0]
                                   + "\n\n[Events]", 1).rstrip("\n") + "\n" + "\n".join(cards[1]) + "\n"
@@ -732,6 +833,7 @@ def render_scene(sc: dict, idx: int, ep_dir: Path, series: dict, fmt: dict, lang
                                     "providers": used}, ensure_ascii=False), encoding="utf-8")
     for c in clips:
         c.unlink(missing_ok=True)
+        c.with_suffix(".faces.json").unlink(missing_ok=True)   # (used for the captions above)
     return {"file": final, "duration": dur, "words": words, "spans": [list(x) for x in spans], "cached": False}
 
 
@@ -806,7 +908,7 @@ def make_short(master: Path, out_mp4: Path, start: float = 0.0, max_dur: float =
 
 
 def _episode_sound(made: list, offsets: list, fmt: dict, script: dict, seed: int, ep_dir: Path, total: float,
-                   score_f: Path, fx_f: Path, amb_f: Path | None = None) -> dict:
+                   score_f: Path, fx_f: Path, amb_f: Path | None = None, show_seed: int | None = None) -> dict:
     """The theme music (a mood per scene, cross-faded, series tune, dips before scares) and the sound effects
     (footsteps, jumps, things named in the dialogue, stingers) for the whole episode, as two WAV files."""
     import soundfile
@@ -832,7 +934,7 @@ def _episode_sound(made: list, offsets: list, fmt: dict, script: dict, seed: int
             events.append((off + t, name, g))
             if name == theme.get("stings", {}).get("surprise") and theme.get("dip"):
                 dips.append(off + t)
-    score = soundtrack.build_score(segments, total, seed, theme, dips=dips)
+    score = soundtrack.build_score(segments, total, seed, theme, dips=dips, show_seed=show_seed)
     if score is not None:
         soundfile.write(str(score_f), score, soundtrack.SR, subtype="PCM_16")
     if events:
@@ -1072,7 +1174,8 @@ def build_episode(series: dict, ep_num: int, script: dict, ep_dir: Path, progres
         amb_f = ep_dir / f"episode_{ep_num:03d}_ambience.wav"
         try:
             sound = _episode_sound(made, offsets, fmt, script, seed, ep_dir, concat._get_duration(stitched),
-                                   score_f, fx_f, amb_f)
+                                   score_f, fx_f, amb_f,
+                                   show_seed=providers.stable_seed(series.get("id", ""), 0))   # (the show's own tune)
         except Exception as e:  # noqa: BLE001  (the episode still gets the plain music loop)
             log.warning("theme music / sound effects failed: %s", e)
         tr.step("music", "running", 0.12)
@@ -1113,6 +1216,9 @@ def build_episode(series: dict, ep_num: int, script: dict, ep_dir: Path, progres
             all_words += [dict(w, s=w["s"] + off, e=w["e"] + off) for w in ws]
             off += d - overlap
         cap_look, hook_look = _caption_look(fmt, "9:16")
+        if (series.get("caption_script") or "") == "roman":   # (as in the episode)
+            from studio import roman
+            all_words = roman.words(all_words)
         hi = lang == "hi" and any("ऀ" <= ch <= "ॿ" for ch in "".join(w["w"] for w in all_words))
         made = make_short(master, short, start=start, source_aspect=aspect, title=script.get("title", ""),
                           on_frac=lambda f: tr.step("short", "running", f),
@@ -1132,7 +1238,7 @@ def build_episode(series: dict, ep_num: int, script: dict, ep_dir: Path, progres
 
 def _picture_checks(master: Path, made: list, offsets: list, onscreen_file: Path) -> list:
     """Look through the finished episode for what a viewer would notice (plan 20 part Q): a picture that does not
-    change for more than 3 seconds, a black picture, a long silence. Each is added to its scene's "not shown" list in
+    change for more than 3 seconds, a black picture, a long silence, a shaking or stop-go picture. Each is added to its scene's "not shown" list in
     "What's on screen", with what to do. Returns the problems found as (scene, what, why)."""
     cmd = ["ffmpeg", "-v", "info", "-nostats", "-i", str(master),
            "-vf", "scale=320:-2,freezedetect=n=0.003:d=3,blackdetect=d=0.4:pix_th=0.08",
@@ -1166,6 +1272,13 @@ def _picture_checks(master: Path, made: list, offsets: list, onscreen_file: Path
         idx, at = scene_at(a)
         long_ = f"{(b - a):.1f} s" if b else "to the end"
         found.append((idx, f"silence at {at:.1f} s ({long_})", "no voice, music or sound for that long"))
+    try:   # is the picture smooth: no shaking, no stop-go (studio/smoothness.py; plan 20 part K)
+        from studio import smoothness
+        for t, what, why in smoothness.problems(master):
+            idx, at = scene_at(t)
+            found.append((idx, re.sub(r"at [0-9.]+ s", f"at {at:.1f} s", what, count=1), why))
+    except Exception as e:  # noqa: BLE001  (a check never stops the episode)
+        log.warning("the smoothness check could not run: %s", e)
     if found and onscreen_file.is_file():
         data = json.loads(onscreen_file.read_text(encoding="utf-8"))
         for sc in data.get("scenes", []):
@@ -1188,15 +1301,31 @@ def _onscreen(scene_file: Path, series: dict, idx: int, sc: dict) -> dict | None
         return None
 
 
+# what an episode's folder keeps once it is finished, and what goes (2 December: everything named scene_* was
+# deleted, including the AI pictures and AI video clips that cost money, the voices and each scene's 3D description).
+# Only these are deleted: big files that can be made again from what is kept, at no cost.
+REBUILDABLE = (
+    re.compile(r"^scene_\d+_final\.mp4$"),           # each scene's finished video (the master holds them all)
+    re.compile(r"^scene_\d+_3d\.mp4$"),              # the 3D drawing before captions and sound
+    re.compile(r"^scene_\d+_3d\.faces\.json$"),     # where faces were, for the captions (used already)
+    re.compile(r"^scene_\d+_shot\d+\.mp4$"),         # a picture's movement fitted to its shot (made from the kept _ai.mp4 / .jpg)
+    re.compile(r"^scene_\d+_l\d+(_animal)?\.(mp3|wav)$"),   # single lines left over from joining a scene's voices
+    re.compile(r"\.lipsync\.wav$"),                    # the voice made ready for the mouth shapes
+)
+# kept (small, or costly to make again): the AI pictures (scene_NN_shotNN.jpg with .prompt and .provider), the AI
+# video clips (_ai.mp4, _raw.mp4), the voices (scene_NN.mp3, .voice.json), the captions (.ass), the mouth shapes,
+# each scene's 3D description (.scene.json: for remakes, checks and continuity) and its record (scene_NN.json)
+
+
 def cleanup_episode_intermediates(ep_dir: Path, ep_num: int) -> dict:
-    """Remove per-scene intermediate files once master (and short) are built, keeping only playlist/player files:
-    episode_XXX_master.mp4, episode_XXX_short.mp4, episode_XXX_narrative_*.mp3, script.json, and progress.json."""
+    """Once the master (and short) are made: delete only the big files that can be made again (REBUILDABLE) and the
+    3D drawing's piece folders; keep everything that cost money or carries the episode's making (see above)."""
     master = ep_dir / f"episode_{ep_num:03d}_master.mp4"
     if not master.is_file() or master.stat().st_size < 10_000:
         return {"removed": 0, "freed_bytes": 0}
     removed, freed = 0, 0
     for p in list(ep_dir.glob("scene_*")):
-        if p.is_file():
+        if p.is_file() and any(r.search(p.name) for r in REBUILDABLE):
             try:
                 sz = p.stat().st_size
                 p.unlink()

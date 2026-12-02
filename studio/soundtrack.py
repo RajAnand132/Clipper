@@ -463,7 +463,7 @@ def _motif(theme: dict, seed: int) -> np.ndarray:
 
 
 def build_score(segments: list[tuple[float, float, str, int]], total: float, seed: int, theme: dict,
-                dips: list[float] = (), motif: bool = True) -> np.ndarray | None:
+                dips: list[float] = (), motif: bool = True, show_seed: int | None = None) -> np.ndarray | None:
     """The music for the whole episode: [(start, end, mood, level)] per scene → one track as long as the episode.
     The same mood carries on across scenes without restarting; a change of mood cross-fades over 1.5 s."""
     n = int(total * SR)
@@ -511,10 +511,15 @@ def build_score(segments: list[tuple[float, float, str, int]], total: float, see
             g[d0:d1] = np.minimum(g[d0:d1], np.linspace(1, 0.12, d1 - d0))
             g[d1:d2] = np.minimum(g[d1:d2], np.linspace(0.12, 1, d2 - d1))
         out *= g
-    if motif:
-        m = _motif(theme, seed) * 0.55
+    if motif:   # the show's own tune, the same in every episode (show_seed: the show's, not the episode's; plan 20
+        # part H): as the episode opens, and again under its ending (it was made from the episode's number, so every
+        # episode had a different one)
+        m = _motif(theme, seed if show_seed is None else show_seed) * 0.55
         a0 = int(0.4 * SR)
         out[a0:a0 + len(m)] += m[: n - a0]
+        a1 = n - len(m) - int(0.8 * SR)
+        if total >= 20 and a1 > a0 + len(m):
+            out[a1:a1 + len(m)] += m * 0.9
     return (out / (np.max(np.abs(out)) + 1e-9) * 0.7).astype(np.float32)
 
 

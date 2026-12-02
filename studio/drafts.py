@@ -150,7 +150,7 @@ def listing(sid: str) -> list[dict]:
         out.append({"id": it["id"], "ep": it.get("ep"), "saved_at": it.get("saved_at"), "written_at": it.get("written_at"),
                     "source": src, "title": str((it.get("script") or {}).get("title") or ""),
                     "scenes": len((it.get("script") or {}).get("scenes") or []), "active": it["id"] == d.get("active"),
-                    "health": health(it.get("script") or {}, sid, it["id"])})
+                    "health": health(it.get("script") or {}, sid, it["id"], it.get("ep"))})
     return out
 
 
@@ -169,7 +169,7 @@ def _spoken(sc: dict) -> bool:
     return any(str(ln.get("text") or "").strip() for ln in sc.get("lines") or [] if isinstance(ln, dict))         or bool(str(sc.get("dialogue") or "").strip())
 
 
-def health(script: dict, sid: str | None = None, did: str | None = None) -> dict:
+def health(script: dict, sid: str | None = None, did: str | None = None, ep: int | None = None) -> dict:
     """How complete a script is, scene by scene, from what is saved: spoken lines, acting (written, being written,
     failed after 3 tries), visual prompts, the chosen cast. ready = nothing that blocks making it is missing; the
     page's Approve and Queue wait for it. Short scenes are only a warning."""
@@ -201,7 +201,14 @@ def health(script: dict, sid: str | None = None, did: str | None = None) -> dict
     short = list((script.get("length_check") or {}).get("short_scenes") or [])
     blocking = {"no_lines": no_lines, "acting_writing": writing, "acting_failed": failed, "acting_missing": missing,
                 "no_prompt": no_prompt, "cast_missing": cast_missing}
-    return {"scenes": len(scenes), "lines_ok": len(scenes) - len(no_lines), "acting_ok": len(acted),
+    copies = []   # too like an episode already made (plan 20 part J): a warning, never blocking (the owner decides)
+    if sid and scenes:
+        try:
+            from studio import originality
+            copies = originality.near_copies(script, sid, ep)[:3]
+        except Exception:  # noqa: BLE001
+            copies = []
+    return {"copies": copies, "scenes": len(scenes), "lines_ok": len(scenes) - len(no_lines), "acting_ok": len(acted),
             "acting_writing": len(writing), "acting_failed": len(failed), "acting_missing": len(missing),
             "prompts_ok": len(scenes) - len(no_prompt), "cast_missing": cast_missing, "short": short,
             "failed_why": {str(i + 1): str(scenes[i].get("_act_error") or "")[:160] for i in failed},
