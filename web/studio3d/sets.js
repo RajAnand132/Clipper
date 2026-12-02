@@ -244,7 +244,7 @@ export const KITS = {
   kitchen: { indoor: true, build(K) {
     walls(K, 0xfff1c9, 0xc98a5a, { winX: 2 });
     box(K, 16, 1.0, 1.1, 0xd9c2a0, -1, 0.5, -4.3); box(K, 16, 0.08, 1.2, 0x8a7a6a, -1, 1.04, -4.3, 0.4);
-    for (let k = 0; k < 6; k++) box(K, 1.6, 1.0, 0.6, 0xc9a77a, -8 + k * 2.6, 3.4, -4.6);
+    for (let k = 0; k < 6; k++) { const cx = -8 + k * 2.6; if (Math.abs(cx - 2) >= 2.1) box(K, 1.6, 1.0, 0.6, 0xc9a77a, cx, 3.4, -4.6); }
     box(K, 1.4, 0.15, 0.8, 0x3a3a3a, -4, 1.12, -4.3); for (const dx of [-0.35, 0.35]) { const b = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.03, 6, 16), K.mat(0x1a1a1a)); b.rotation.x = Math.PI / 2; b.position.set(-4 + dx, 1.22, -4.3); K.scene.add(b); }
     const pot = cyl(K, 0.28, 0.24, 0.35, 0xc7cdd6, -3.65, 1.42, -4.3, 16, 0.3);
     box(K, 1.6, 3.6, 1.2, 0xe8eef4, 8.4, 1.8, -4.2, 0.4);

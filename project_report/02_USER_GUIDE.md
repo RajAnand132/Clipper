@@ -411,6 +411,16 @@ its scene, with what to do (usually: make that scene again).
 
 ### Realistic episodes (roadmap Step 6)
 What episodes do now, by themselves:
+- **Smooth and clear (2 December, from the first two episodes of a show):** characters rest at least 7 seconds
+  between the small steps PeakCut adds, never hop out and straight back, and never stand inside each other; nothing
+  stands between the camera and who a shot is about (it is hidden for that moment); the fog never whites out a high
+  shot; there is no flash cut, no close-up of something too small to see, and a shot of the place alone lasts at most
+  5 seconds before the narration goes on over the characters. Times, places, walls and floors, body parts and worn
+  clothes are never made into things; "गाड़ी" in a scene with a cart is that cart; several of one thing stand apart.
+- **Characters only say their words:** a line written as "…बैठते हुए कहती हैं कि बेटा…" becomes "(…बैठते हुए) बेटा…":
+  the telling is acted, only the words are spoken. The word being said lights up **yellow** in the captions.
+- **No shaking picture:** a scared character gives one short shiver as the fright comes, then holds a tense pose; feelings move the body, never where the character stands, so the camera never shakes with them.
+- **Nobody stands inside things:** walking to a thing stops clear of it, measured by its real size (a cart is about 5 m with its bullock); sitting on a cart, car or bench puts them on its seat; a long gown or saree folds over the lap when sitting.
 - **No two episodes alike:** every episode is built on a different story shape (a chase, a race against time, a
   mystery trail, a plan that goes wrong, a journey, a competition, a mix-up, a rescue, building something, a newcomer,
   a big day, a secret, a role swap, two groups, a flashback, a night adventure), chosen to suit the show and not used

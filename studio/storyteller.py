@@ -612,6 +612,11 @@ MANDATORY RULES FOR LONG-FORM VIDEO & SCENE LENGTH:
     NEVER write an action or a body movement in the spoken words: it would be read aloud and not acted. WRONG:
     "भौं-भौं! अपनी पूँछ हिलाते हुए मुझे तो यह जादुई फल लगता है!" RIGHT: "(अपनी पूँछ हिलाते हुए) भौं-भौं! मुझे तो यह
     जादुई फल लगता है!" The words a character really says stay spoken; what they do goes in the brackets.
+    A CHARACTER'S "text" IS ONLY THE WORDS THEY SAY ALOUD, never a description of them in the third person (that is
+    the narrator's job, or a bracket's). WRONG: "गाड़ी की सीट पर आराम से बैठते हुए बच्चों को समझाते हुए कहती हैं कि
+    बेटा, रास्ता कठिन है" / "Dadi smiles at the children and says, Beta, the road is hard". RIGHT: "(गाड़ी की सीट पर
+    आराम से बैठते हुए, बच्चों की ओर देखकर) बेटा, रास्ता कठिन है". Never "कहता है कि", "बोली कि", "चिल्लाता है कि",
+    "says that" inside a character's own line.
     Use the sound effects only where the story needs them (a knock at the door, a car arriving), at most two per scene.
 4g. The animation shows what the lines talk about. Write lines that name concrete things and happenings the viewer
     can see — including colors or sizes when descriptive (e.g. "गुलाबी केला" / "pink banana", "सुनहरा सेब" / "golden apple"):

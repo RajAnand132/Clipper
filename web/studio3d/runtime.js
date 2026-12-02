@@ -69,9 +69,10 @@ function buildHuman(d) {
                   : { hr: 0.36, tr: 0.33, tl: 0.62, ty: 1.3, hy: 2.12, hip: 0.92, ll: 0.5, lr: 0.12, sh: 1.74, al: 0.56, ar: 0.095 };
   const torso = cap(P.tr, P.tl, top); torso.position.y = P.ty; body.add(torso);
   if (d.emblem !== false) { const e = new THREE.Mesh(new THREE.CircleGeometry(P.tr * 0.35, 5), mat(d.accent || 0xffd23f, 0.5)); e.position.set(0, P.ty + 0.05, P.tr + 0.005); body.add(e); }
+  let sk = null;
   if (fem && d.dress !== false) {   // a skirt over the hips
-    const sk = new THREE.Mesh(new THREE.ConeGeometry(P.tr * 1.45, P.tl * 0.75, 24, 1, true), bottom);
-    sk.position.y = P.ty - P.tl * 0.42; body.add(sk);
+    sk = new THREE.Mesh(new THREE.ConeGeometry(P.tr * 1.65, P.tl * 0.62, 24, 1, true), bottom);
+    sk.position.y = P.ty - P.tl * 0.36; body.add(sk);
   }
   const head = new THREE.Group(); head.position.set(0, P.hy, 0); body.add(head);
   head.add(sph(P.hr, skin));
@@ -82,9 +83,9 @@ function buildHuman(d) {
   if (hs === "spiky") for (let i = -2; i <= 2; i++) { const s = new THREE.Mesh(new THREE.ConeGeometry(P.hr * 0.18, P.hr * 0.5, 6), hairM); s.position.set(i * P.hr * 0.3, P.hr * 0.95, -0.05); s.rotation.z = -i * 0.25; head.add(s); }
   if (d.hat === "cap") {
     const c = mat(d.hatColor || 0xff8a1f, 0.6);
-    head.add(sph(P.hr * 1.05, c, 0, P.hr * 0.36, 0, 1, 0.58, 1));
+    head.add(sph(P.hr * 1.05, c, 0, P.hr * 0.50, 0, 1, 0.52, 1));
     const brim = new THREE.Mesh(new THREE.CylinderGeometry(P.hr * 0.72, P.hr * 0.72, 0.04, 24), c);
-    brim.position.set(0, P.hr * 0.4, P.hr * 0.9); brim.scale.set(1, 1, 0.75); brim.rotation.x = 0.12; head.add(brim);
+    brim.position.set(0, P.hr * 0.52, P.hr * 0.9); brim.scale.set(1, 1, 0.75); brim.rotation.x = 0.12; head.add(brim);
   } else if (d.hat === "turban") {
     head.add(sph(P.hr * 1.1, mat(d.hatColor || 0xe8a02a, 0.7), 0, P.hr * 0.42, -0.02, 1.05, 0.72, 1.05));
   } else if (d.hat === "crown") {
@@ -108,7 +109,7 @@ function buildHuman(d) {
   const arms = [-1, 1].map(s => { const a = limb(P.ar, P.al, top, sph(P.ar * 1.05, skin)); a.position.set(s * (P.tr + P.ar * 0.7), P.sh, 0); a.userData.rest = s * 0.18; a.userData.handY = -(P.al + P.ar * 1.1); body.add(a); return a; });
   const legs = [-1, 1].map(s => { const l = limb(P.lr, P.ll, fem && d.dress !== false ? skin : bottom, sph(P.lr * 1.2, shoe, 0, 0, 0, 1, 0.6, 1.5)); l.position.set(s * P.tr * 0.45, P.hip, 0); root.add(l); return l; });
   if (old) body.rotation.x = 0.06;
-  return finish({ root, body, head, eyes, brows, mouth, arms, legs, browY: by, mouthBase: 0.12, headY: P.hy, top: P.hy + P.hr,
+  return finish({ root, body, head, eyes, brows, mouth, arms, legs, skirt: sk, browY: by, mouthBase: 0.12, headY: P.hy, top: P.hy + P.hr,
                   headR: P.hr, torso: { y: P.ty, r: P.tr, h: P.tl }, hipY: P.hip, neckY: P.hy - P.hr * 0.85, legLen: P.ll, legR: P.lr, armR: P.ar });
 }
 
@@ -677,7 +678,8 @@ function speaking(t, who) {
   return 0;
 }
 const active = (t, who, type) => (S.spec.actions || []).find(a => a.who === who && a.type === type && t >= a.t0 && t <= a.t1);
-const emotionAt = (t, who) => { const e = (S.spec.emotions || []).find(a => a.who === who && t >= a.t0 && t <= a.t1); return e ? e.emo : ""; };
+const emotionSpan = (t, who) => (S.spec.emotions || []).find(a => a.who === who && t >= a.t0 && t <= a.t1);
+const emotionAt = (t, who) => { const e = emotionSpan(t, who); return e ? e.emo : ""; };
 const speakerAt = t => { const l = (S.spec.lines || []).find(l => t >= l.s - 0.05 && t <= l.e + 0.2); return l ? l.who : null; };
 
 function resetPose(c) {
@@ -694,7 +696,7 @@ const SEATS = {
   auto: { y: 0.45, at: [[0.5, 0], [-0.45, -0.22], [-0.45, 0.24]] },
   bus: { y: 0.42, at: [[1.75, 0], [0.9, 0.25], [0.05, 0.25], [-0.8, 0.25], [-1.65, 0.25]] },
   tractor: { y: 0.8, at: [[-0.32, 0], [0.1, 0.42]] },
-  cart: { y: 0.77, at: [[-0.05, -0.22], [-0.05, 0.24], [-0.7, 0]] },
+  cart: { y: 0.77, at: [[0.1, 0], [-0.7, 0], [-0.3, 0.1]] },   // one behind the other (side by side they sat inside each other)
   scooter: { y: 0.66, at: [[-0.2, 0], [-0.55, 0]] },
   bicycle: { y: 0.95, at: [[-0.25, 0]] },
   // things to sit on: facing the camera, side by side along it
@@ -721,6 +723,20 @@ function crouchPose(c, k) {
 // sitting, lying or crouching on the ground: the lowest point of the posed body rests on the ground (not sunk in, not
 // hovering), whatever the character's shape
 const _lowBox = new THREE.Box3();
+// a long skirt (a gown, a saree) hangs to the feet while standing; when the legs come forward (sitting, sitting on
+// the ground, crouching) it folds up to the lap and leans over the thighs, so the legs come out at the knees, not
+// through the cloth
+function drapeSkirts(c) {
+  if (!c.drapes) return;
+  const lift = Math.max(0, ...c.legs.map(l => -l.rotation.x));
+  const k = Math.min(1, lift / 1.2);
+  for (const g of c.drapes) {
+    const d = g.userData.drape, sy = 1 - 0.68 * k;
+    g.scale.set(1 - 0.38 * k, sy, 1 - 0.1 * k);   // (left full width, folded up it lay round her like a red plate)
+    g.position.y = d.y + d.h / 2 * (1 - sy);   // the top stays at the waist
+    g.position.z = d.z + d.h * 0.12 * k;
+  }
+}
 function restOnGround(c) {
   const k = c._ground || 0;
   c._ground = 0;
@@ -772,8 +788,10 @@ function squash(c, k) {
   if (k < 0) c.legs.forEach(l => bend(l, -k * 5));
 }
 function walkPose(c, ph, amt) {
-  c.legs[0].rotation.x = Math.sin(ph) * 0.75 * amt; c.legs[1].rotation.x = -Math.sin(ph) * 0.75 * amt;
-  bend(c.legs[0], Math.max(0, Math.sin(ph + 1.2)) * 0.75 * amt); bend(c.legs[1], Math.max(0, -Math.sin(ph + 1.2)) * 0.75 * amt);
+  const legK = c.skirt || c.drapes ? 0.45 : 1;   // small steps under a skirt or a long gown
+  c.legs[0].rotation.x = Math.sin(ph) * 0.75 * amt * legK; c.legs[1].rotation.x = -Math.sin(ph) * 0.75 * amt * legK;
+  bend(c.legs[0], Math.max(0, Math.sin(ph + 1.2)) * 0.75 * amt * legK); bend(c.legs[1], Math.max(0, -Math.sin(ph + 1.2)) * 0.75 * amt * legK);
+  if (c.skirt) c.skirt.rotation.z = Math.sin(ph) * 0.04 * amt;
   c.arms[0].rotation.x = -Math.sin(ph) * 0.7 * amt; c.arms[1].rotation.x = Math.sin(ph) * 0.7 * amt;
   bend(c.arms[0], -0.35 * amt); bend(c.arms[1], -0.35 * amt);
   c.body.position.y = Math.abs(Math.sin(ph)) * 0.07 * amt; c.body.rotation.z = Math.sin(ph) * 0.05 * amt;
@@ -931,31 +949,37 @@ function animateCharacter(c, t) {
   if (c.riding) { c.root.position.y = c.riding.y; if (c.riding.seated) sitPose(c, 1); else if (c.riding.sitK) sitPose(c, c.riding.sitK); }
   swayLife(c, t, !!(P.moving || (c.riding && c.riding.walk != null)));
   const open = faceFor(c, t, emo);
-  // listening: look at the speaker
-  if (spk && spk !== c.id && S.cast[spk]) {
-    const o = S.cast[spk]; const want = yawTo(c, o.root.position.x, o.root.position.z) - c.root.rotation.y;
-    c.head.rotation.y = Math.max(-0.6, Math.min(0.6, want));
-  }
-  // talking: nod and gesture
-  if (spk === c.id) {
+  // listening: turn head smoothly toward whoever is speaking (never snap between speakers)
+  const saidLines = (S.spec.lines || []).filter(l => l.who && S.cast[l.who] && l.s - 0.05 <= t);
+  const headTarget = (l) => {
+    if (!l || l.who === c.id || !S.cast[l.who]) return 0;
+    const o = S.cast[l.who];
+    const want = yawTo(c, o.root.position.x, o.root.position.z) - c.root.rotation.y;
+    return Math.max(-0.55, Math.min(0.55, want));
+  };
+  const hCur = saidLines[saidLines.length - 1], hPrev = saidLines[saidLines.length - 2];
+  if (hCur) c.head.rotation.y = lerp(headTarget(hPrev), headTarget(hCur), ease(clamp01((t - hCur.s) / 0.45)));
+  // talking: smooth left/right hand gestures and gentle head motion (eased at line start/end, no word-flipping snaps)
+  const talkLine = (S.spec.lines || []).find(l => l.who === c.id && t >= l.s - 0.15 && t <= l.e + 0.25);
+  if (talkLine) {
     // talking (plan 20 part B): the hands and head move on the stressed words — a gesture that rises and settles —
-    // not one loop for the whole line; which hand, how high and how far change from word to word
     const st = c.moveStyle || { spd: 1, amp: 1 };
-    let beat = 0, side = 0;
+    const lineEnv = clamp01((t - (talkLine.s - 0.15)) / 0.25) * clamp01(((talkLine.e + 0.25) - t) / 0.25);
+    let gL = 0, gR = 0, bias = 0;
     for (const w of S.spec.words || []) {
       if (w.who !== c.id || w.s > t || t - w.s > 1.0) continue;
-      const h = Math.sin(w.s * 91.7 + (c.seed || 0) * 13.1);   // the same for a word every time it is drawn
-      if (w.e - w.s < 0.26 && h < 0.4) continue;   // short, unstressed words: no gesture
+      const h = Math.sin(w.s * 91.7 + (c.seed || 0) * 13.1);
+      if (w.e - w.s < 0.26 && h < 0.4) continue;
       const env = Math.sin(Math.PI * clamp01((t - w.s) / (0.95 / st.spd)));
-      if (env > beat) { beat = env; side = h; }
+      if (h > 0) { if (env > gL) gL = env; } else { if (env > gR) gR = env; }
+      bias += h * env * 0.2;
     }
-    const g = beat * st.amp, hand = side > 0 ? 0 : 1;
-    c.arms[hand].rotation.x = -0.22 - g * (0.5 + 0.25 * Math.abs(side));
-    bend(c.arms[hand], -0.4 - g * 0.55);
-    c.arms[1 - hand].rotation.x = -0.1 - g * 0.12; bend(c.arms[1 - hand], -0.25);
-    c.head.rotation.x = -g * 0.07 + Math.sin(t * 1.3 + (c.seed || 0)) * 0.015 * (open > 0 ? 1 : 0.5);
-    c.head.rotation.z = side * g * 0.06;
-    c.body.rotation.x = 0.03 + g * 0.02;
+    const kL = gL * st.amp * lineEnv, kR = gR * st.amp * lineEnv, g = Math.max(kL, kR);
+    c.arms[0].rotation.x = -0.14 * lineEnv - kL * 0.58; bend(c.arms[0], -0.28 * lineEnv - kL * 0.55);
+    c.arms[1].rotation.x = -0.14 * lineEnv - kR * 0.58; bend(c.arms[1], -0.28 * lineEnv - kR * 0.55);
+    c.head.rotation.x = -g * 0.06 + Math.sin(t * 1.3 + (c.seed || 0)) * 0.015 * lineEnv * (open > 0 ? 1 : 0.5);
+    c.head.rotation.z = Math.max(-0.07, Math.min(0.07, bias * st.amp * 0.15)) * lineEnv;
+    c.body.rotation.x = (0.03 + g * 0.02) * lineEnv;
   }
   let a;
   if ((a = active(t, c.id, "wave"))) eased(c, a, t, (t) => { const u = t - a.t0; c.arms[1].rotation.z = 2.5 + Math.sin(u * 11) * 0.35; c.arms[1].rotation.x = 0; });
@@ -976,7 +1000,7 @@ function animateCharacter(c, t) {
   if ((a = active(t, c.id, "wag"))) eased(c, a, t, (t) => {   // a happy tail: fast and wide, the body wiggling with it
     const u = t - a.t0;
     for (const o of c.swayers || []) if (o.userData.sway === "tail") { o.rotation.y = o.userData.r0.y + Math.sin(u * 15) * 0.7; o.position.x = o.userData.p0.x + Math.sin(u * 15) * 0.09; }
-    c.body.rotation.y = Math.sin(u * 15) * 0.08; c.root.position.y += Math.abs(Math.sin(u * 7.5)) * 0.03;
+    c.body.rotation.y = Math.sin(u * 15) * 0.08; c.body.position.y += Math.abs(Math.sin(u * 7.5)) * 0.03;
   });
   if ((a = active(t, c.id, "sniff"))) eased(c, a, t, (t) => {   // nose down, small quick dips
     const u = t - a.t0; c.head.rotation.x = 0.38 + Math.abs(Math.sin(u * 11)) * 0.08; c.body.rotation.x = 0.14;
@@ -991,7 +1015,7 @@ function animateCharacter(c, t) {
     c.head.rotation.z = 0.12;
   });
   if ((a = active(t, c.id, "tremble"))) eased(c, a, t, (t) => {   // shaking with fear, hunched
-    const u = t - a.t0; c.body.rotation.z = Math.sin(u * 38) * 0.04; c.body.rotation.x = 0.12; c.head.rotation.x = 0.15;
+    const u = t - a.t0; c.body.rotation.z = Math.sin(u * 25) * 0.035; c.body.rotation.x = 0.12;   // (4 a second: faster shows as jerks at 24 frames a second) c.head.rotation.x = 0.15;
     c.arms.forEach((ar, i) => { ar.rotation.x = -0.5; bend(ar, -1.2); ar.rotation.z = (i ? -1 : 1) * 0.3; });
   });
   if ((a = active(t, c.id, "bow"))) eased(c, a, t, (t) => {   // a polite bow, and up again
@@ -1094,8 +1118,18 @@ function animateCharacter(c, t) {
   }
   if ((a = active(t, c.id, "shrug"))) eased(c, a, t, (t) => { c.arms[0].rotation.z = -0.9; c.arms[1].rotation.z = 0.9; c.body.position.y += 0.03; });
   if (emo === "sad") { c.head.rotation.x = 0.28; c.body.rotation.x = 0.08; }
-  if (emo === "angry") { c.arms[0].rotation.z = -0.55; c.arms[1].rotation.z = 0.55; c.body.rotation.x = 0.1; c.root.position.y += Math.abs(Math.sin(t * 9)) * 0.03; }
-  if (emo === "scared") { c.root.position.x += Math.sin(t * 40) * 0.02; c.body.rotation.x = -0.08; c.arms[0].rotation.x = -1.2; c.arms[1].rotation.x = -1.2; }
+  // feelings move the body, never where the character stands: the camera aims at where they stand, and a shake there
+  // shook the whole picture (2 December: "scared" shook everyone 6 times a second for as long as it lasted, which at
+  // 24 frames a second came out as jerky jumps of the whole frame, for most of a spooky scene)
+  if (emo === "angry") { c.arms[0].rotation.z = -0.55; c.arms[1].rotation.z = 0.55; c.body.rotation.x = 0.1; c.body.position.y += Math.abs(Math.sin(t * 9)) * 0.02; }
+  if (emo === "scared") {   // a shiver as the fright comes (about a second, fading), then a tense, held pose
+    const e = emotionSpan(t, c.id), since = e ? t - e.t0 : 9, left = e ? e.t1 - t : 9;
+    const k = ease(clamp01(Math.min(since / 0.45, left / 0.45)));   // the arms come up and go down, never snap
+    const shiver = Math.max(0, 1 - since / 1.3) * clamp01(since / 0.15);
+    c.body.position.x += Math.sin(since * Math.PI * 2 * 4) * 0.012 * shiver;
+    c.body.rotation.x += -0.08 * k;
+    c.arms[0].rotation.x = lerp(c.arms[0].rotation.x, -1.2, k); c.arms[1].rotation.x = lerp(c.arms[1].rotation.x, -1.2, k);
+  }
   if (emo === "surprised" && spk !== c.id) c.body.rotation.x = -0.08;
   animateParts(c, t, (S.spec.actions || []).some(x => x.who === c.id && t >= x.t0 && t <= x.t1));
   const L = storyLook(S.story, t, c);   // looking at what the story shows: a thing, or up at the sky
@@ -1168,6 +1202,7 @@ function placeCamera(t) {
   }
   const story = sh && !(sh.kind in APERTURE);   // a story shot (the sky, a thing, a place): keep it all sharp
   S.look.focus = fp ? cam.position.distanceTo(fp) : 10;
+  S.look.fp = fp; S.look.shot = sh;   // (for clearView and the fog: what the shot is about)
   const dofScale = (S.spec.render_style || "cinematic") === "toon" ? 0.0 : 1.0;
   S.look.aperture = story || !fp ? 0.06 : APERTURE[sh.kind] * dofScale;
   // handheld: a slight, slow drift of aim and a little roll; a touch more on close shots, like a real operator
@@ -1238,8 +1273,10 @@ function placeShot(t) {
       cam.position.set(hp.x + side * d * 0.36 + u * side * 0.12 + arc * 0.3, hp.y + 0.08 * sc, hp.z + d * 0.92 - u * 0.32);
       aimMove(sh, u, cam, hp.x, hp.y - 0.12 * sc, hp.z);
     } else {
-      const op = headPos(oth || tgt), dOts = Math.max(3.2, fitBoth(1.1 * sc + 0.5, headH));
-      cam.position.set(op.x + side * 0.9 + (op.x - hp.x) * 0.35 + arc * 0.25, op.y + 0.22 * sc, op.z + dOts - u * 0.35);
+      // (a little further out and to the side than before 2 December: the shoulder is an edge of the picture, not
+      // half of it)
+      const op = headPos(oth || tgt), dOts = Math.max(3.2, fitBoth(1.1 * sc + 0.5, headH)) + 0.6;
+      cam.position.set(op.x + side * 1.3 + (op.x - hp.x) * 0.35 + arc * 0.25, op.y + 0.22 * sc, op.z + dOts - u * 0.35);
       aimMove(sh, u, cam, hp.x, hp.y - 0.12 * sc, hp.z);
     }
   } else if (sh.kind === "two" && tgt && oth) {
@@ -1292,16 +1329,68 @@ function placeShot(t) {
   return sh;
 }
 
+// The view is never blocked (2 December: a cart filled the picture in front of Bhooton's close-up, a ghost's back
+// covered a whole shot). Whatever stands between the camera and who the shot is about, or that the camera is
+// practically inside, is hidden for this one frame and put back right after it. Who the shot is about (and the
+// shoulder of an over-the-shoulder shot) is never hidden; in a wide shot only what is right against the camera is.
+const CLOSE_KINDS = new Set(["close", "ots", "medium", "two"]);
+function clearView() {
+  const hidden = [], cam = S.camera, sh = S.look.shot, fp = S.look.fp;
+  if (!sh) return hidden;
+  const keep = new Set([sh.target, sh.other].filter(Boolean));
+  const near = CLOSE_KINDS.has(sh.kind) && sh.target && fp;
+  const dir = near ? fp.clone().sub(cam.position) : null, dist = dir ? dir.length() : 0;
+  if (dir) dir.normalize();
+  const cands = [];
+  for (const id in S.cast) if (!keep.has(id)) cands.push(S.cast[id].root);
+  for (const p of (S.story && S.story.props) || []) if (p.g && p.id !== sh.target && !p.holder) cands.push(p.g);
+  const box = new THREE.Box3(), ball = new THREE.Sphere();
+  for (const o of cands) {
+    if (!o.visible) continue;
+    box.setFromObject(o);
+    if (box.isEmpty()) continue;
+    box.getBoundingSphere(ball);
+    const rel = ball.center.clone().sub(cam.position);
+    let block = rel.length() < ball.radius + 0.9;   // the camera is right against it (or inside it)
+    if (!block && dir) {
+      const along = rel.dot(dir);
+      if (along > 0.2 && along < dist - 0.6) {   // between the camera and the subject (not beside or behind it)
+        const off = rel.clone().sub(dir.clone().multiplyScalar(along)).length();
+        block = off < ball.radius * 0.85 + 0.15;
+      }
+    }
+    if (block) { hidden.push([o, o.visible]); o.visible = false; }
+  }
+  return hidden;
+}
+
+// The fog thins with the camera's distance from the scene: from high above (the closing crane, a narrator's view from
+// above) it is as clear as from the ground, never a white-out (2 December: the last 9 s of a scene were milky fog)
+function fogForCamera() {
+  const f = S.scene.fog;
+  if (!f) return;
+  if (!S.fogBase) S.fogBase = { near: f.near, far: f.far };
+  const at = S.look.fp || new THREE.Vector3(0, 1, 0);
+  const extra = Math.max(0, S.camera.position.distanceTo(at) - 9);
+  f.near = S.fogBase.near + extra; f.far = S.fogBase.far + extra;
+}
+
+// for checking smoothness: where the camera and everyone are after the last renderAt (nothing changes)
+window.peekFrame = () => S && ({ cam: S.camera.position.toArray().map(v => +v.toFixed(4)),
+  cast: Object.fromEntries(Object.entries(S.cast).map(([id, c]) => [id, c.root.position.toArray().map(v => +v.toFixed(4))])) });
 window.renderAt = (t) => {
   updateWorld(S.world, t);
   updateStory(S.story, t);   // things first (characters look at them), then again so thought bubbles follow heads
-  for (const id in S.cast) { animateCharacter(S.cast[id], t); restOnGround(S.cast[id]); }
+  for (const id in S.cast) { animateCharacter(S.cast[id], t); drapeSkirts(S.cast[id]); restOnGround(S.cast[id]); }
   updateStory(S.story, t);
   timeLight(t);
   updateLife(S.life, t, S.nightK || 0);
   placeCamera(t);
+  fogForCamera();
+  const hidden = clearView();
   if (S.spec.finish === false) S.renderer.render(S.scene, S.camera);   // turned off: the plain render
   else S.post.render(S.scene, S.camera, t, S.look);   // the camera finish (post.js)
+  for (const [o, was] of hidden) o.visible = was;   // (back as they were: the next frame decides again)
   return S.renderer.domElement.toDataURL("image/jpeg", 0.96);
 };
 window.peakcutScene = () => S;   // the live scene, for the tests to look inside (read only)

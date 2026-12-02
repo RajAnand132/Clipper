@@ -26214,6 +26214,7 @@
           const done = busy(b, "Stopping…");
           try {
             await send(`/api/series/${encodeURIComponent(d.sid)}/episodes/${encodeURIComponent(d.ep)}/stop`, {});
+            done();   // from here the episode's own state says "Stopping…" (a kept busy mark came back on its next Stop button)
             if (S.serProdStatus) { S.serProdStatus.stopping = true; serProdPaint(); }
             if (S.queueOpen) serQueueLoad();   // pressed on the queue page: show it stopping there
           } catch (e) { toast(e.message || "Could not stop", "bad"); done(); }
@@ -26223,6 +26224,8 @@
           const done = busy(b, "Resuming…");
           try {
             await send(`/api/series/${encodeURIComponent(d.sid)}/episodes/${encodeURIComponent(d.ep)}/resume`, {});
+            done();   // it is running again: its progress shows from now on. (Kept busy, the button said "Resuming… 18:07"
+                      // after PeakCut restarted and the episode had stopped again, until the page was reloaded)
             if (S.queueOpen) {
               toast(`Resuming Episode ${d.ep}…`, "ok");
               serQueueLoad();

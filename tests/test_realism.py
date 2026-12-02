@@ -54,6 +54,21 @@ sc = {"scenes": [{"dialogue": "x", "lines": [
 check("a whole script: the dog's direction moved, the narrator and plain lines untouched, the dialogue text follows",
       directions.fix(sc) == 1 and sc["scenes"][0]["lines"][1]["text"] == "हँसते हुए सब घर लौटे।"
       and "(अपनी पूँछ हिलाते हुए)" in sc["scenes"][0]["dialogue"])
+told = {
+    "गाड़ी की पुरानी सीट पर आराम से बैठते हुए बच्चों को समझाते हुए कहती हैं कि बेटा, रास्ता थोड़ा कठिन है।":
+        "(गाड़ी की पुरानी सीट पर आराम से बैठते हुए बच्चों को समझाते हुए) बेटा, रास्ता थोड़ा कठिन है।",
+    "गाड़ी के कोने में बैठकर अपनी पूंछ हिलाते हुए मजे से भौंकता है और हवा में सूंघकर कहता है कि मुझे यहाँ खुशबू आ रही है!":
+        "(गाड़ी के कोने में बैठकर अपनी पूंछ हिलाते हुए मजे से भौंकता है और हवा में सूंघकर) मुझे यहाँ खुशबू आ रही है!",
+    "(अपनी हुडी को ठीक करते हुए) और दूर इशारा करते हुए खुशी से कहता है कि वो देखो! पहाड़ियों के पीछे रोशनी है।":
+        "(अपनी हुडी को ठीक करते हुए और दूर इशारा करते हुए खुशी से) वो देखो! पहाड़ियों के पीछे रोशनी है।",
+    "Dadi smiles at the children and says, Beta, the road is hard today.": "(Dadi smiles at the children) Beta, the road is hard today.",
+}
+kept_said = ["मैं कहता हूँ कि यह गाड़ी बहुत पुरानी है।", "I said that we should go home now.", "अरे वाह, मज़ा आ गया!"]
+check("a character's line that tells about them ('…बैठते हुए कहती हैं कि बेटा…', '…and says, Beta…'): the telling is "
+      "acted (in brackets), only the words after it are said; 'I say that…' stays as said",
+      all(directions.bracket(directions.unreport(a)) == b for a, b in told.items())
+      and all(directions.unreport(t) == t for t in kept_said)
+      and "Never \"कहता है कि\"" in Path("studio/storyteller.py").read_text(encoding="utf-8"))
 
 # ---------------------------------------------------------------- E. the sky follows the words
 check("what the sun or moon does is read from the line: sets, rises, or is simply there",
@@ -413,6 +428,38 @@ check("an open show has no language picker in its header (chosen in New Show, ch
       "'New Show' (a show can be a picture, a video or a series), with no '3D series' left in its labels",
       'searchPicker("ser_lang_select"' not in page_ and "New 3D Series" not in page_ and '${ic("plus")} New Show</button>' in page_
       and 'modalPick("ss_lang", "Language"' in page_)
+# ---------------------------------------------------------------- 2 December: what the first two episodes of a show showed
+from studio.anim3d import props as _pr  # noqa: E402
+check("times, places, the set's walls and floor, body parts and worn clothes never become things; real things do",
+      all(_pr.not_a_thing(w) for w in ("night", "graveyard", "old wooden floor", "wind", "nose", "hat", "sunlight", "forest"))
+      and not any(_pr.not_a_thing(w) for w in ("magic lamp", "ticket", "biscuit", "cart", "magnifying glass", "halwa")))
+check("the weather a line mentions is never made into a thing",
+      _pr.script_things({"scenes": [{"mentions": [{"what": "wind", "kind": "weather"}, {"what": "night", "kind": "thing"},
+                                                  {"what": "golden key", "kind": "thing"}]}]}) == ["golden key"])
+_w = [{"w": w, "s": 0.4 + k * 0.4, "e": 0.7 + k * 0.4} for k, w in enumerate("अरे यह गाड़ी तो बहुत तेजी से डोल रही है".split())]
+_cues = story.find_cues([{"speaker": "Bhooton", "text": "अरे यह गाड़ी तो बहुत तेजी से डोल रही है"}], [(0.4, 5.0)], _w, 6.0)
+check("'यह गाड़ी तो बहुत तेजी से' (this cart, very fast) is one vehicle, not 'many': a number counts only before its thing",
+      [c.get("count") for c in _cues if c["name"] == "car"] == [None])
+check("several of one thing stand on spots of their own (the first two used to share one)",
+      len(set(director.SPREAD)) == len(director.SPREAD) == 5)
+_props_t = {"story": {"props": [{"id": "p1", "name": "vault:ticket", "size": 0.2}, {"id": "p2", "name": "vault:ghost"},
+                                {"id": "p3", "name": "lantern"}]}}
+_sh = director._tidy_shots([{"kind": "wide", "t0": 0, "t1": 0.3}, {"kind": "two", "t0": 0.3, "t1": 6},
+                            {"kind": "insert", "t0": 6, "t1": 9, "target": "p1"}, {"kind": "insert", "t0": 9, "t1": 12, "target": "p2"},
+                            {"kind": "insert", "t0": 12, "t1": 14, "target": "p3"}, {"kind": "scenic", "t0": 14, "t1": 28},
+                            {"kind": "crane_up", "t0": 28, "t1": 29}], _props_t["story"], 29)
+check("shots tidied: no 0.3 s flash at the start, no cut to a tiny or shapeless thing, a place shot of 14 s becomes 5 s "
+      "and then the characters; the scene-joining move stays",
+      [s["kind"] for s in _sh] == ["two", "insert", "scenic", "wide", "crane_up"] and _sh[0]["t0"] == 0
+      and _sh[2]["t1"] - _sh[2]["t0"] == 5.0 and all(a["t1"] == b["t0"] for a, b in zip(_sh, _sh[1:])))
+_blk = Path("studio/anim3d/blocking.py").read_text(encoding="utf-8")
+_rt = Path("web/studio3d/runtime.js").read_text(encoding="utf-8")
+check("calm movement: automatic steps rest 7 s, never lurch, do not hop out and straight back; people keep apart; "
+      "the view is never blocked and the fog never whites out a high shot",
+      "AUTO_REST = 7.0" in _blk and "(_half(c) + _half(o)) * 0.9" in _blk and _blk.count("auto=True") >= 7
+      and "function clearView()" in _rt and "function fogForCamera()" in _rt and "const hidden = clearView();" in _rt)
+check("the word being said is yellow in episode captions",
+      'EPISODE_WORD_COLOUR = "FFD21F"' in Path("studio/production.py").read_text(encoding="utf-8"))
 check("deleting a kept script asks first, naming its set, option and take",
       'ask("Delete this script?", `${which}' in page_)
 check("any button stays busy until its request has finished, even when the page draws itself again meanwhile",
@@ -432,4 +479,26 @@ sp_n = director.build_spec(noisy, series, formats.get("kids_3d"), "en", [(0.5, 0
 dropped_n = " ".join((sp_n.get("acting") or {}).get("dropped") or [])
 check("'None' actions and the AI's own reasoning never show up as things that could not be done",
       "None" not in dropped_n and "null" not in dropped_n and "implied" not in dropped_n)
+fx_c, fz_c = director._footprint({"name": "cart", "scale": 1.45})
+mv = director._with_things_moves({"things": [{"who": "k", "act": "walk_to", "thing": "cart", "line": 0, "t": 1.0}]},
+                                 [{"id": "k", "x": -1.9, "z": -0.2, "design": {}}], [{"moves": []}],
+                                 [{"id": "c1", "name": "cart", "how": "set", "x": 0.24, "z": -2.6, "scale": 1.45}], {})
+import inspect as _insp
+check("walking to a big thing stops clear of it (Kallu stood inside a 4 m cart)",
+      fx_c > 3.5 and "VEHICLE_BOX" in _insp.getsource(director._footprint)
+      and "fx > 1.2" in _insp.getsource(director._with_things_moves))
+check("nobody walks into a thing standing in the place, and sitting on a cart is sitting on its seat",
+      "things=[(float(p[\"x\"]), float(p[\"z\"]), *_footprint(p))" in Path("studio/anim3d/director.py").read_text(encoding="utf-8")
+      and "for tx, tz, rx, rz in things or []" in _blk
+      and 'p.get("name") in SEAT_THINGS or p.get("name") in VEHICLES' in Path("studio/anim3d/director.py").read_text(encoding="utf-8"))
+check("a long skirt (gown, saree) folds up over the lap when sitting, and its steps stay small",
+      "function drapeSkirts(c)" in _rt and "drapeSkirts(S.cast[id]); restOnGround" in _rt and "c.skirt || c.drapes" in _rt
+      and "g.userData.drape" in Path("web/studio3d/parts.js").read_text(encoding="utf-8"))
+_rt2 = Path("web/studio3d/runtime.js").read_text(encoding="utf-8")
+check("a feeling never shakes where a character stands (the camera aims there: 'scared' shook the whole picture)",
+      "c.root.position.x += Math.sin(t * 40)" not in _rt2 and "Math.sin(u * 38)" not in _rt2
+      and "const emotionSpan" in _rt2 and "c.body.position.x += Math.sin(since * Math.PI * 2 * 4) * 0.012 * shiver" in _rt2)
+_pg = Path("web/index.html").read_text(encoding="utf-8")
+check("Resume and Stop stop looking busy once accepted (a stopped episode never shows 'Resuming…' after a restart)",
+      re.search(r"/resume`, \{\}\);\s*done\(\);", _pg) is not None and re.search(r"/stop`, \{\}\);\s*done\(\);", _pg) is not None)
 print("ALL PASS")

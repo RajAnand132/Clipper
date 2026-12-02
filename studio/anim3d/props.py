@@ -45,6 +45,33 @@ RECIPE_SCHEMA = {
 SHAPES = {"box", "sphere", "cylinder", "cone", "torus", "capsule"}
 
 
+# Words a line may name that are not a thing to set down in the scene (2 December: "night", "graveyard", "floor",
+# "wind", "nose" and "hat" had become things, and popped up beside the characters in every scene). The time and the
+# weather are the sky's and the light's (time_events, fx); a place is the set itself; walls, floors and trees are the
+# set's own; body parts and the clothes a character wears are the character's.
+NOT_A_THING = set("""
+night nights day days morning mornings evening evenings midnight dawn dusk noon afternoon sunset sunrise twilight
+sunlight moonlight starlight light lights darkness dark shadow shadows time today tonight tomorrow yesterday
+wind winds breeze rain rains storm storms fog mist snow cloud clouds sky weather air thunder lightning
+graveyard graveyards cemetery cemeteries forest forests jungle jungles village villages city cities town market
+markets bazaar house houses home room rooms kitchen kitchens temple temples ruin ruins road roads path paths street
+streets lane garden gardens field fields river rivers lake mountain mountains hill hills cave caves world place
+places land ground floor floors wall walls ceiling ceilings roof roofs window windows corridor hall courtyard
+tree trees grass bush bushes
+nose noses tongue tongues tail tails finger fingers hand hands eye eyes ear ears head heads face faces foot feet leg
+legs arm arms hair teeth tooth body back mouth
+hat hats cap caps coat coats sweater sweaters collar collars shirt shirts scarf scarves shoe shoes dress dresses
+sari saree jacket jackets
+""".split())
+
+
+def not_a_thing(name: str) -> bool:
+    """A name that is a time, the weather, a place, the set's walls and floor, a body part or worn clothes, not a
+    thing to set down ("night", "graveyard", "floor", "nose", "hat"). Judged by its last word ("old wooden floor")."""
+    words = re.findall(r"[a-z]+", _norm(name))
+    return bool(words) and words[-1] in NOT_A_THING
+
+
 def _slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", str(text or "").lower()).strip("-")[:40] or "thing"
 
@@ -61,6 +88,8 @@ def lexicon(series: dict | None) -> list:
     """The vault's things as extra entries for story.find_cues: (name, word pattern, "prop", how it enters)."""
     out = []
     for p in vault(series):
+        if not_a_thing(p.get("name", "")):   # (kept from before 2 December: never shown, see NOT_A_THING)
+            continue
         # each word kept as said ("magic lamp", matched whole by story.thing_named) and run together ("magiclamp")
         said = [str(w) for w in [p.get("name", "")] + list(p.get("words") or [])]
         words = sorted({k for w in said for k in (" ".join(_story._key(x) for x in w.split() if _story._key(x)),
@@ -127,6 +156,9 @@ def design(series_id: str, text: str, hint: str = "", again: dict | None = None)
     if have:
         return entry(s, have["name"]) or have
     name = _norm(again.get("name") if again else text)[:60]
+    if not again and not_a_thing(name):   # a time, a place, a wall, a body part, worn clothes: not a thing
+        log.info("not made into a thing: %s", name)
+        return None
     rec = {"id": again["id"] if again else _slug(name), "name": name,
            "words": list(again.get("words") or [name]) if again else [name], "how": (again or {}).get("how") or "pop"}
     mid = None if again else library_match(name)
@@ -201,12 +233,13 @@ def script_things(script: dict) -> list[str]:
                     and str(d.get("act") or "") in ("point", "look_at", "walk_to")]
         # things and sky things the lines mention (the acting step's list): a missing one is designed and kept, with
         # its words, so the line that says it shows it
+        # (not weather: rain, wind and the night are the sky's and the light's, never a thing)
         out += [str(m.get("what") or "") for m in sc.get("mentions") or [] if isinstance(m, dict)
-                and m.get("kind") in ("thing", "weather")]
+                and m.get("kind") == "thing"]
     seen, uniq = set(), []
     for t in out:
         k = _norm(t)
-        if k and k not in seen and re.search(r"[a-z]", k):
+        if k and k not in seen and re.search(r"[a-z]", k) and not not_a_thing(k):
             seen.add(k)
             uniq.append(k)
     return uniq

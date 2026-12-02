@@ -316,7 +316,9 @@ def build_spec(sc: dict, series: dict, fmt: dict, lang: str, spans: list, words:
     ep_turn = (int(hashlib.md5((show_key or ep_no).encode("utf-8")).hexdigest(), 16) % 97
                + (int(ep_no) * 2 if ep_no.isdigit() else 0))
     staging = blocking.STAGINGS[(ep_turn + idx) % len(blocking.STAGINGS)] if len(cast) else None
-    trails = blocking.plan(cast, lines, total, world, seed, idx, staging)
+    trails = blocking.plan(cast, lines, total, world, seed, idx, staging,
+                           things=[(float(p["x"]), float(p["z"]), *_footprint(p)) for p in placed[0]
+                                   if p.get("how") == "set" and "x" in p and "z" in p])
     if trails:
         world = dict(world, paths=trails)
     journey = _journey(sc, lines, words, act, world, cast, total)   # setting off somewhere: down a road together
@@ -551,6 +553,8 @@ def build_spec(sc: dict, series: dict, fmt: dict, lang: str, spans: list, words:
             shots = _overlay(shots, [{"kind": "sky_up", "t0": round(max(0.0, e["t"] - 0.2), 2), "t1": mid},
                                      {"kind": "sky_down", "t0": mid, "t1": round(min(total, mid + 1.6), 2)}], total)
 
+    shots = _tidy_shots(shots, story, total)   # no flash cuts, no cut to the invisible, no long empty place shots
+
     # rain, snow or a storm over the whole scene
     have ={f["name"] for f in story.get("fx", [])}
     story["fx"] = story.get("fx", []) + [f for f in _sets.weather_fx(world, total) if f["name"] not in have]
@@ -616,6 +620,24 @@ def _story(sc: dict, cast: list, lines: list, spans: list, words: list, total: f
     cues = storyfx.find_cues(sc.get("lines", []), spans, words, total, vault)
     fx, looks, extra = [], [], []
     act = act or {"setup": {"things": []}, "looks": [], "camera": {}, "dropped": []}
+    # a word that, in this scene, means a thing already set up here: not another thing. "गाड़ी" is a car in the
+    # word list, but where the scene has its cart and the acting step heard "गाड़ी" as that cart, no car drives in
+    # (2 December: four cars drove into a haunted house while the friends sat in their cart)
+    means = {}
+    for m0 in sc.get("mentions") or []:
+        if isinstance(m0, dict):
+            for w0 in str(m0.get("said") or "").split():
+                if storyfx._key(w0):
+                    means[storyfx._key(w0)] = str(m0.get("what") or "").strip().lower()
+    present = {str(t.get("thing") or "").strip().lower() for t in act["setup"].get("things") or [] if isinstance(t, dict)}
+
+    def _means_other(c: dict) -> bool:
+        what = means.get(c.get("word") or "")
+        if c.get("kind") != "prop" or not what or what not in present:
+            return False
+        # the same thing by another name ("lamp" / "magic lamp") shares a whole word; "car" and "cart" do not
+        return not (set(re.findall(r"[a-z]+", what)) & set(re.findall(r"[a-z]+", str(c["name"]).lower())))
+    cues = [c for c in cues if not _means_other(c)]
     # the things standing in the place from the start were made before the walks (build_spec: _place_things)
     props, setup_ids = (placed[0], placed[1]) if placed else _place_things(sc, act, cast, total, series, vault)
     # someone named in a line, by name in any script ("Chiki", "चिकी") or by what they are ("बंदर" is Chiki the
@@ -759,7 +781,29 @@ def _story(sc: dict, cast: list, lines: list, spans: list, words: list, total: f
                 if who:
                     actions.append({"who": who, "type": "point", "t0": t0, "t1": min(total, t0 + 1.6)})
     _into_containers(props, series)
+    _apply_vanish(props, lines, vault)
     return {"props": props, "fx": fx, "looks": script_looks + looks_named + looks}, _overlay(shots, extra, total)
+
+
+_VANISH_RE = re.compile(r"\b(?:disappear\w*|vanish\w*)\b|गायब|ग़ायब|ओझल", re.I)
+_KEEP_FURNITURE = {"table", "bench", "chair", "sofa", "stool", "log", "charpai", "bed", "desk", "tree"}
+
+
+def _apply_vanish(props: list, lines: list, vault: list | None = None) -> None:
+    """When a line says a portable prop disappears/vanishes, end it at that line instead of keeping it all scene."""
+    for ln in lines or []:
+        txt = str(ln.get("text") or "")
+        if not _VANISH_RE.search(txt):
+            continue
+        t_end = float(ln.get("e") or ln.get("s") or 0)
+        if t_end <= 0.5:
+            continue
+        m = storyfx.thing_named(txt, vault)
+        if not m or m[1] != "prop" or m[0] in _KEEP_FURNITURE:
+            continue
+        for p in props:
+            if p.get("name") == m[0] and float(p.get("t1") or 0) > t_end and float(p.get("t0") or 0) + 0.5 < t_end:
+                p["t1"] = round(t_end, 3)
 
 
 def _sky_reaction(c: dict, f: dict, t0: float, total: float, who, ids: list, cx: float, extra: list, looks: list,
@@ -877,10 +921,20 @@ def _setup_things(act: dict, cast: list, total: float, props: list, series: dict
         else:
             x, z = {"left": (lo - 2.3, -1.0), "right": (hi + 2.3, -1.0), "center": (cx + 0.6, -2.6),
                     "back": (cx - 0.8, -3.2), "front-left": (lo - 1.4, 1.9), "front-right": (hi + 1.4, 1.9)}.get(where, (hi + 2.3, -1.0))
+        from studio.anim3d import story as _story
+        in_thing = None
+        if where.startswith(("on ", "in ")) and where not in ("on_tree", "on tree", "on the tree"):
+            cand = where.split(None, 1)[1].removeprefix("the ").strip()
+            m_box = storyfx.thing_named(cand, vault)
+            box_name = m_box[0] if m_box and m_box[1] == "prop" else cand
+            if box_name in _story.CONTAINERS or box_name == "table":
+                in_thing = box_name
         try:
             n = max(1, min(5, int(th.get("count") or 1)))
         except (TypeError, ValueError):
             n = 1
+        if name in out and not where.startswith(("at:", "in_hand:")):   # a second group of the same thing: beside the first
+            x += 1.3
         for j in range(n):
             pid = f"set{k}_{j}"
             is_tree_hang = where in ("on_tree", "tree", "on tree", "on the tree") or (
@@ -896,8 +950,13 @@ def _setup_things(act: dict, cast: list, total: float, props: list, series: dict
             holder = by_name.get(where.split(":", 1)[1].strip()) if where.startswith("in_hand:") else None
             if holder:
                 how = "hand"
+            # several of one thing: each on its own spot of a small cluster (before 2 December the first two stood
+            # on the very same spot: five lanterns looked like a pile of two)
+            dx, dz = SPREAD[j] if n > 1 else (0.0, 0.0)
             p = {"id": pid, "name": name, "how": how, "t0": 0.0, "t1": total, "who": holder["id"] if holder else None,
-                 "x": round(x + (j % 3 - 1) * 0.55 * (1 if j else 0), 2), "z": round(pz - (j // 3) * 0.5, 2)}
+                 "x": round(x + dx, 2), "z": round(pz + dz, 2)}
+            if in_thing:
+                p["in_thing"] = in_thing
             p.update({k2: mods[k2] for k2 in ("color", "scale") if k2 in mods})
             p.update(_props.look_of(series, name))
             props.append(p)
@@ -1006,6 +1065,61 @@ KEEP = ("insert", "sky", "bubble", "landmark", "scenic", "high", "establish", "p
         "crane_up")   # shots the rules never cut into
 
 
+JOIN_KINDS = {"crane_up", "sky_up", "sky_down"}   # the moves that join scenes: short on purpose
+PLACE_ONLY = {"scenic", "landmark", "high"}         # shots of the place alone (the narrator's views)
+FLASH = 1.0   # shorter than this, a shot is a flash, never on its own (those measured were 0.25-0.8 s; 1-1.5 s shots
+              # are the quick reactions and story cuts timed to a word, and stay)
+PLACE_MAX = 5.0                                      # a shot of the place alone, at most
+
+
+def _tidy_shots(shots: list, story: dict, total: float) -> list:
+    """The last look over a scene's shots (2 December, from the first two episodes of a show):
+    - no flash cut: a shot under FLASH seconds (not a scene-joining move) goes into the shot before it, or at the
+      start the next shot simply starts at 0 (four of six scenes opened with a 0.3 s flash);
+    - no cut to something that cannot be seen: an insert on a thing with no look, or one too small to make out
+      (a dark, nearly empty frame for 3-6 s);
+    - no long empty place shots: a shot of the place alone lasts PLACE_MAX seconds, then the narration goes on over
+      the characters (a slow wide shot), instead of 10-15 s of a house front."""
+    props = {p.get("id"): p for p in story.get("props") or []}
+
+    def unseen(sh: dict) -> bool:
+        if sh.get("kind") != "insert" or sh.get("asked"):
+            return False
+        p = props.get(sh.get("target"))
+        if p is None:
+            return False   # (an insert on a place or a person: framed by its own rules)
+        if str(p.get("name", "")).startswith("vault:") and not (p.get("recipe") or p.get("model")):
+            return True
+        size = float(p.get("size") or 0.6) * float(p.get("scale") or 1.0)
+        return size < 0.3
+
+    out: list = []
+    start = None   # a flash at the very start: the next shot begins at its time
+    for sh in sorted((dict(s) for s in shots), key=lambda s: s["t0"]):
+        dur = sh["t1"] - sh["t0"]
+        if unseen(sh) or (dur < FLASH and sh.get("kind") not in JOIN_KINDS and not sh.get("asked")):
+            if out:
+                out[-1]["t1"] = max(out[-1]["t1"], sh["t1"])
+            elif start is None:
+                start = sh["t0"]
+            continue
+        if start is not None:
+            sh["t0"], start = start, None
+        if sh.get("kind") in PLACE_ONLY and not sh.get("montage") and dur > PLACE_MAX + 1.0:
+            cut = round(sh["t0"] + PLACE_MAX, 2)
+            out.append(dict(sh, t1=cut))
+            out.append({"kind": "wide", "t0": cut, "t1": sh["t1"], "move": "creep", "angle": "eye", "narr": True})
+            continue
+        out.append(sh)
+    if not out:
+        return shots
+    out[0]["t0"] = 0.0
+    out[-1]["t1"] = max(out[-1]["t1"], total)
+    for a, b in zip(out, out[1:]):   # one after another, no gap and no overlap
+        a["t1"] = b["t0"]
+    return out
+
+
 def _camera_rules(shots: list, lines: list, cast: list, words: list, total: float, emotions: list) -> list:
     """Three habits of a real editor:
     - "सब", "तीनों दोस्त", "everyone": a wide shot of the group at that word;
@@ -1093,14 +1207,32 @@ def _place_things(sc: dict, act: dict, cast: list, total: float, series: dict | 
     return props, setup_ids
 
 
+SPREAD = [(0.0, 0.0), (0.6, 0.15), (-0.6, 0.15), (0.3, -0.5), (-0.3, -0.5)]   # where each of several things stands
 NEED_HAND = {"hold", "eat", "peel", "throw", "read", "bat"}   # these use the thing in the character's hand
 DEFAULT_THING = {"read": "book", "cook": "pot", "bat": "bat", "kick": "ball"}   # the thing when none is named
 # vehicles people get into (web/studio3d/story.js draws them with clear glass or open sides, so who sits inside shows)
 VEHICLES = {"car", "auto", "bus", "tractor", "cart", "scooter", "bicycle"}
 ROAD_AWAY = {"city_street", "highway", "bus_stop", "village"}   # places whose road runs away from the camera
 VEHICLE_LEN = {"car": 2.2, "auto": 1.7, "bus": 4.4, "tractor": 1.6, "cart": 2.8, "scooter": 1.2, "bicycle": 1.3}   # as drawn
+VEHICLE_BOX = {"cart": (-1.05, 2.6, 0.65)}   # as story.js draws it: from the back to the bullock's nose, half its width
 SEAT_THINGS = {"bench": 1.3, "chair": 1.2, "sofa": 1.4, "stool": 1.2, "log": 1.4, "charpai": 1.4}   # thing -> size
 RIDE_SCALE = {"boat": 2.8, "car": 2.0, "auto": 1.9, "bus": 2.0, "tractor": 1.9, "cart": 1.9, "scooter": 1.5, "bicycle": 1.45}
+def _footprint(p: dict) -> tuple[float, float]:
+    """Half the floor a placed thing takes up, (along x, along z), as it is drawn: nobody stands inside it."""
+    name = str(p.get("name") or "").removeprefix("vault:")
+    sc = float(p.get("scale") or 1)
+    if name in VEHICLE_BOX:   # drawn off its middle (the bullock out in front): from its middle, as far as it reaches
+        x0, x1, hz = VEHICLE_BOX[name]
+        return round(max(-x0, x1) * sc, 2), round(hz * sc, 2)
+    if name in VEHICLE_LEN:
+        half = VEHICLE_LEN[name] * sc / 2
+        return round(half, 2), round(half * 0.45, 2)
+    if name in SEAT_THINGS:
+        return round(0.6 * sc, 2), round(0.35 * sc, 2)
+    half = max(0.15, float(p.get("size") or 0.6) * sc / 2)
+    return round(half, 2), round(half, 2)
+
+
 HANG_WORDS = re.compile(r"पेड़|पेड़ों|पेड|डाल|tree|branch|लटक|hang", re.I)
 
 
@@ -1172,8 +1304,12 @@ def _with_things_moves(act: dict, cast: list, lines: list, props: list, world: d
             moves.append({"who": c["id"], "act": "walk_out", "t": th["t"]})
         elif p and th["act"] in ("walk_to", "run", "pick", "open", "push", "sit", "climb", "board", "put", "close", "kick",
                                  "cook") and p.get("how") != "hand":
-            side = -1 if p["x"] >= c["x"] else 1   # stand beside it, on their own side
-            to = [round(p["x"] + side * 0.85, 2), round(min(2.4, max(-3.0, p["z"] + 0.45)), 2)]
+            side = -1 if p["x"] >= c["x"] else 1   # stand beside it, on their own side, clear of it
+            fx, fz = _footprint(p)   # (a fixed 0.85 m from its middle put Kallu inside a 4 m cart; 2 December)
+            if fx > 1.2:   # a long thing (a cart, a car): in front of it, towards their own end
+                to = [round(p["x"] + side * min(fx * 0.5, 0.9), 2), round(min(2.4, p["z"] + fz + 0.75), 2)]
+            else:
+                to = [round(p["x"] + side * (fx + 0.6), 2), round(min(2.4, max(-3.0, p["z"] + 0.45)), 2)]
             if th["act"] == "board":
                 to = [round(p["x"] + side * 0.3, 2), round(p["z"] + 1.5, 2)]   # to the water's edge, then into the boat
             moves.append({"who": c["id"], "act": "to_point", "to": to, "t": th["t"],
@@ -1295,7 +1431,8 @@ def _with_things_after(items: list, cast: list, props: list, actions: list, tota
             events.setdefault(pid, []).append({"t": round(max(0.0, at), 2), "do": "open"})
         elif a == "push":
             pose(c["id"], "push", t, t + 1.2)
-        elif a == "sit" and p and p.get("name") in SEAT_THINGS:   # on the bench (chair, sofa...): sitting on it
+        elif a == "sit" and p and (p.get("name") in SEAT_THINGS or p.get("name") in VEHICLES):   # on the bench (chair,
+            # sofa...) or up on the cart's seat: sitting on it (a cart was sat "on the ground" inside it; 2 December)
             k = seats.get(pid, 0)
             seats[pid] = k + 1
             import math as _m   # gets up only for a real walk somewhere (not the small step a speaker takes to talk)

@@ -504,7 +504,13 @@ def _caption_look(fmt: dict, aspect: str) -> tuple[dict, dict | None]:
     cap = dict(look.get("cap", look))
     size = int(cap.get("size", 110))
     cap["size"] = int(size * 0.66) if aspect == "16:9" else int(size * 0.9)
+    # the word being said lights up yellow in every episode (the owner's choice, 2 December; the clip styles keep
+    # their own colours)
+    cap["hi"] = EPISODE_WORD_COLOUR
     return cap, look.get("hook")
+
+
+EPISODE_WORD_COLOUR = "FFD21F"   # warm yellow: clear on the dark caption box and on bright scenes
 
 
 def render_scene(sc: dict, idx: int, ep_dir: Path, series: dict, fmt: dict, lang: str, *, seed_key: str,

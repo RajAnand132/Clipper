@@ -178,6 +178,11 @@ export function applyParts(c, d) {
         const o = BODY[name](T, p.color, p.color2);
         if (name === "fish_tail") { c.root.add(o); c.legs.forEach(l => { l.visible = false; }); c.noLegs = true; }
         else c.body.add(o);
+        if (name === "gown" || name === "saree") {   // a long skirt down to the feet: it folds up over the lap when they sit
+          const g = name === "gown" ? o : o.children[0];   // (runtime.js drapeSkirts; 2 December: Dadi Ji's legs came out through it)
+          g.userData.drape = { y: g.position.y, z: g.position.z, h: T.hip * 1.15 };
+          (c.drapes = c.drapes || []).push(g);
+        }
         if (o.userData && o.userData.flap) c.flappers.push(o);
         if (/cape|scarf|cloak/.test(name)) o.userData.sway = "cape";   // it swings as they walk (life.js)
         else if (/tail/.test(name) && name !== "fish_tail") o.userData.sway = "tail";

@@ -26,6 +26,7 @@ import re
 
 SPEED = 2.6           # an easy walk, in set units a second (a character is about 2 units tall)
 STEP_SPEED = 1.6      # a step or two on the spot
+AUTO_REST = 7.0       # seconds a character rests between the steps PeakCut adds itself (never fidgeting)
 
 AISLE = {"train_interior"}                 # in by the coach door at the far end, down the aisle
 BUS = {"bus_interior"}                     # in by the side door at the front of the picture
@@ -156,11 +157,12 @@ STAGINGS = ["busy", "back", "side", "together", "reveal"]
 
 
 def plan(cast: list[dict], lines: list[dict], total: float, world: dict, seed: int, idx: int,
-         staging: str | None = None) -> list[list]:
+         staging: str | None = None, things: list | None = None) -> list[list]:
     """Fill each cast member's "walk", "show" and "hide". Returns the footpaths to draw on the ground.
     staging: how the scene opens — "busy" (already there, busy), "back" (arriving from the back of the place towards
     the camera), "side" (from the side), "together" (the group arrives together), "reveal" (already there, the camera
-    reveals them); None: the earlier behaviour."""
+    reveals them); None: the earlier behaviour.
+    things: the things standing in the place, (x, z, half along x, half along z): nobody walks into one."""
     preset = str(world.get("preset") or "")
     kind = setting(preset)
     rng = random.Random(seed * 13 + 5)
@@ -301,14 +303,27 @@ def plan(cast: list[dict], lines: list[dict], total: float, world: dict, seed: i
         return any(w["t0"] >= t for w in c["walk"])
 
     def free_spot(c, x, z, t):
-        """Not standing in anyone else (where they stand then, and where they will stand)."""
-        return all(math.dist((x, z), p) >= (_half(c) + _half(o)) * 0.74
+        """Not standing in anyone else (where they stand then, and where they will stand), nor inside a thing."""
+        body = 0.45 * float(c["design"].get("scale", 1))
+        if any(abs(x - tx) < rx + body and abs(z - tz) < rz + body for tx, tz, rx, rz in things or []):
+            return False
+        return all(math.dist((x, z), p) >= (_half(c) + _half(o)) * 0.9   # (0.74 let bodies overlap; 2 December)
                    for o in cast if o is not c for p in (spot(o, t), spot(o, t + 4)))
 
     moved = [0.0]
+    last_auto: dict = {}   # who -> when their last automatic step ended
 
-    def go(c, t0, to, back_at=None, speed=STEP_SPEED):
-        """Walk to `to` at t0; come back at back_at (or stay there)."""
+    def go(c, t0, to, back_at=None, speed=STEP_SPEED, auto=False):
+        """Walk to `to` at t0; come back at back_at (or stay there).
+        auto: a step PeakCut adds itself (a feeling, a flinch, keeping the picture alive), not one the script asks for.
+        Such a step waits AUTO_REST seconds after the character's last one, and stays where it arrives (a quick hop
+        out and straight back, over and over, looked restless and jerky; 2 December); a flinch still steps back, after
+        a real pause."""
+        if auto:
+            if t0 - last_auto.get(c["id"], -99.0) < AUTO_REST:
+                return False
+            if back_at is not None and back_at - t0 < 3.0:
+                back_at = None   # (too quick to be worth coming back: it stays)
         a = spot(c, t0)
         to = (max(-6.5, min(6.5, to[0])), max(-3.0, min(2.5, to[1])))
         if preset in EDGE_Z:   # a place whose floor ends behind them (a station platform): not past its edge
@@ -318,7 +333,7 @@ def plan(cast: list[dict], lines: list[dict], total: float, world: dict, seed: i
         d = math.dist(a, to)
         if d < 0.25 or not free_spot(c, *to, t0):
             return False
-        dur = max(0.45, d / speed)
+        dur = max(0.9 if auto else 0.45, d / speed)   # (an automatic step is never a lurch)
         t1 = t0 + dur
         if back_at is not None:   # a step to say something is held a few seconds at most, then back
             back_at = min(back_at, t1 + 3.5)
@@ -331,6 +346,8 @@ def plan(cast: list[dict], lines: list[dict], total: float, world: dict, seed: i
             c["walk"].append({"t0": round(b0, 2), "t1": round(b0 + dur, 2), "pts": [[round(to[0], 2), round(to[1], 2)], [round(a[0], 2), round(a[1], 2)]], "kind": "move"})
         c["walk"].sort(key=lambda w: w["t0"])
         moved[0] = max(moved[0], end)
+        if auto:
+            last_auto[c["id"]] = end
         return True
 
     def leave(c, t0):
@@ -406,7 +423,7 @@ def plan(cast: list[dict], lines: list[dict], total: float, world: dict, seed: i
             ok = leave(c, t + 0.3)
         elif DIR_TOUCH.search(d) and near:   # petting, a hug, a hand on the shoulder: right up to them
             tw, there = toward_of(c, near, t), spot(near, t)
-            gap = (_half(c) + _half(near)) * 0.78
+            gap = (_half(c) + _half(near)) * 0.92
             to = (there[0] - tw * gap, there[1] + 0.25)
             ok = any(go(c, t + 0.1, (here[0] + (to[0] - here[0]) * f, here[1] + (to[1] - here[1]) * f), back_at=l["e"] + 0.2)
                      for f in (1, 0.6, 0.35))   # as close as there is room for
@@ -442,21 +459,21 @@ def plan(cast: list[dict], lines: list[dict], total: float, world: dict, seed: i
             here = spot(c, t)
             r = rng.random()
             if tw and (emo in ("angry", "excited", "happy") and EMPH.search(text)) and r < 0.6:
-                go(c, t + 0.1, (here[0] + tw * 0.6, here[1] + 0.35), back_at=l["e"] + 0.3)
+                go(c, t + 0.1, (here[0] + tw * 0.6, here[1] + 0.35), back_at=l["e"] + 0.3, auto=True)
             elif tw and ASK.search(text) and r < 0.4:
-                go(c, t + 0.2, (here[0] + tw * 0.45, here[1] + 0.25), back_at=l["e"] + 0.2)
+                go(c, t + 0.2, (here[0] + tw * 0.45, here[1] + 0.25), back_at=l["e"] + 0.2, auto=True)
             elif emo in ("worried", "sad", "thinking", "mysterious", "confused") and dur > 3.2 and r < 0.55:
                 out = -1 if c["x"] <= min(xs) + 1e-6 else (1 if c["x"] >= max(xs) - 1e-6 else 0)
-                go(c, t + 0.3, (here[0] + out * 0.9, here[1] + (0.9 if out == 0 else 0.5)), back_at=t + min(dur - 1.2, 2.6), speed=1.3)
+                go(c, t + 0.3, (here[0] + out * 0.9, here[1] + (0.9 if out == 0 else 0.5)), back_at=t + min(dur - 1.2, 2.6), speed=1.3, auto=True)
             elif dur > 2.0 and r < 0.35:   # a step in to say it, then back
-                go(c, t + 0.2, (here[0] + (tw or 0) * 0.3, here[1] + 0.5), back_at=l["e"])
+                go(c, t + 0.2, (here[0] + (tw or 0) * 0.3, here[1] + 0.5), back_at=l["e"], auto=True)
         if who in by_id and emo in ("scared", "surprised"):   # the others flinch back a little
             c = by_id[who]
             for o in cast:
                 if o is not c and present(o["id"], t) and rng.random() < 0.45:
                     away = toward_of(c, o, t)
                     h = spot(o, t)
-                    go(o, t + 0.35, (h[0] + away * 0.4, h[1] - 0.35), back_at=min(l["e"] + 0.4, t + 2.0), speed=2.2)
+                    go(o, t + 0.35, (h[0] + away * 0.4, h[1] - 0.35), back_at=max(t + 3.5, min(l["e"] + 0.4, t + 4.5)), speed=2.2, auto=True)
         # the narrator talks, or nobody has moved for a while: someone shifts to a new spot, so the picture lives
         if (not who and dur > 3.0 and rng.random() < 0.5) or t - moved[0] > 12:
             pool = [o for o in cast if o["id"] != who and present(o["id"], t + 0.4)]
@@ -464,7 +481,7 @@ def plan(cast: list[dict], lines: list[dict], total: float, world: dict, seed: i
             for c in pool:
                 h = spot(c, t + 0.4)
                 dx, dz = rng.choice([(-0.8, 0.3), (0.8, 0.3), (0, 0.7), (-0.6, -0.5), (0.6, -0.5), (-1.1, 0), (1.1, 0)])
-                if go(c, t + 0.4, (h[0] + dx, h[1] + dz), speed=1.4):
+                if go(c, t + 0.4, (h[0] + dx, h[1] + dz), speed=1.4, auto=True):
                     break
             else:
                 moved[0] = max(moved[0], t)   # nobody could: try again a while later
@@ -489,8 +506,8 @@ def plan(cast: list[dict], lines: list[dict], total: float, world: dict, seed: i
             for c in pool:
                 h = spot(c, at)
                 dx, dz = rng.choice([(-0.8, 0.3), (0.8, 0.3), (0, 0.7), (-0.6, -0.5), (0.6, -0.5), (-1.1, 0), (1.1, 0)])
-                if go(c, at, (h[0] + dx, h[1] + dz), back_at=at + rng.uniform(4, 8), speed=1.4) or \
-                        go(c, at, (h[0] + dx, h[1] + dz), speed=1.4):
+                if go(c, at, (h[0] + dx, h[1] + dz), back_at=at + rng.uniform(4, 8), speed=1.4, auto=True) or \
+                        go(c, at, (h[0] + dx, h[1] + dz), speed=1.4, auto=True):
                     break
             t = max(t, at) + 10.0
         else:

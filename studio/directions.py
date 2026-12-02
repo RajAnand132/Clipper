@@ -50,6 +50,41 @@ def _is_direction(phrase: str) -> bool:
     return bool(own or (body and act) or act)
 
 
+# A character's line that tells about the character, then their words (2 December):
+#   "गाड़ी की पुरानी सीट पर आराम से बैठते हुए बच्चों को समझाते हुए कहती हैं कि बेटा, रास्ता थोड़ा कठिन है"
+#   "Dadi smiles at the children and says, Beta, the road is hard"
+# The voice read all of it; Dadi said the description of herself. What comes before "कहती हैं कि" / "says" is what she
+# does (acted, in brackets), and only what comes after is said.
+_SAY_HI = (r"कहता|कहती|कहते|बोलता|बोलती|बोलते|बोला|बोली|बोले|चिल्लाता|चिल्लाती|चिल्लाते|चिल्लाया|चिल्लाई|चीखता|चीखती|"
+           r"पूछता|पूछती|पूछते|पूछा|पूछी|समझाता|समझाती|समझाते|फुसफुसाता|फुसफुसाती|फुसफुसाते|बताता|बताती|बताते|"
+           r"कहा|कही|पुकारता|पुकारती|गुर्राता|गुर्राती|हँसता|हँसती|हंसता|हंसती")
+_REPORTED_HI = re.compile(r"^\s*(?P<front>.{0,260}?)\s*(?:" + _SAY_HI + r")\s*(?:है|हैं|था|थी|थे|हुए|हुई)?\s*(?:कि\s+|[:：]\s*)(?P<said>\S.*)$", re.S)
+_REPORTED_EN = re.compile(r"^\s*(?P<front>.{0,200}?)\s*\b(?:says|said|asks|asked|shouts|shouted|whispers|whispered|"
+                          r"exclaims|exclaimed|explains|explained|replies|replied|calls out|cries|cried|yells|yelled)\b"
+                          r"\s*(?:that\s+|,\s*|:\s*)(?P<said>\S.*)$", re.S | re.I)
+_FIRST_PERSON = re.compile(r"(?:^|\s)(?:मैं|मैंने|मुझे|मुझसे|हम|हमने|हमें|तुम|तुम्हें|आप|i|we|you|me|us)(?:\s|$|[,.!?])", re.I)
+
+
+def unreport(text: str) -> str:
+    """A line that tells what its speaker does and then says "कहती हैं कि …" / "says …": the telling becomes the
+    stage direction (in brackets: acted, never read aloud), and only the words after it are said. A line where the
+    speaker themselves says "मैं कहता हूँ कि" (I say that) is left alone."""
+    t = str(text or "")
+    if not t.strip():
+        return t
+    for rx in (_REPORTED_HI, _REPORTED_EN):
+        m = rx.match(t)
+        if not m:
+            continue
+        front, said = m.group("front").strip(" ,"), m.group("said").strip()
+        if _FIRST_PERSON.search(front) or len(said.split()) < 2:
+            continue   # (I say that…; or almost nothing left to say: not a report)
+        front = re.sub(r"[()]", "", front).strip()
+        front = re.sub(r"\s*(?:और|तथा|फिर|and|then)$", "", front, flags=re.I).strip(" ,")   # ("…smiles and" says)
+        return f"({front}) {said}" if front else said
+    return t
+
+
 def bracket(text: str) -> str:
     """The line with a leading action phrase put in brackets; unchanged when it has none."""
     t = str(text or "")
@@ -79,7 +114,7 @@ def fix(script: dict) -> int:
         for ln in sc.get("lines") or []:
             if not isinstance(ln, dict) or str(ln.get("speaker", "")).lower() == "narrator":
                 continue
-            new = bracket(ln.get("text", ""))
+            new = bracket(unreport(ln.get("text", "")))
             if new != ln.get("text", ""):
                 ln["text"] = new
                 moved += 1

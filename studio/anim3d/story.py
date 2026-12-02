@@ -421,8 +421,13 @@ def find_cues(lines: list[dict], spans: list, words: list[dict], scene_end: floa
             mods = _modifiers(prev)
             if "color" not in mods:
                 after = [keyed[j]["k"] for j in range(idx + 1, min(len(keyed), idx + 3)) if line_at(float(keyed[j]["s"])) == li]
-                mods = {**_modifiers(after), **mods}
+                # (only a colour or a size after it: a number after it is about something else, "यह गाड़ी तो बहुत
+                # तेजी से" is "this cart, very fast", not "many carts"; 2 December)
+                mods = {**{k: v for k, v in _modifiers(after).items() if k != "count"}, **mods}
+            n_before = len(seen)
             add(m[0], m[1], m[2], w["s"], li, mods)
+            if len(seen) > n_before:
+                cues[-1]["word"] = k   # the word it was heard as (the director may find it means another thing)
             continue
         p = place_named(k)
         if p:

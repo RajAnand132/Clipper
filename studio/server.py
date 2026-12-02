@@ -3659,6 +3659,12 @@ def _generate_series_scene(sid: str, body: dict = Body(...)):
     if not s:
         raise HTTPException(404, "Series not found")
     res = storyteller.generate_single_scene(sid, body)
+    if isinstance(res, dict) and res.get("lines"):   # actions and "कहती हैं कि" tellings: acted, not spoken
+        try:
+            from studio import directions
+            directions.fix({"scenes": [res]})
+        except Exception as e:  # noqa: BLE001
+            log.warning("direction check of the scene failed: %s", e)
     how = body.get("draft_how")   # "scene" (written again) or "add" (a new one), and where: kept in draft.json at once
     if how in ("scene", "add") and isinstance(res, dict) and (res.get("dialogue") or res.get("visual_prompt")):
         if body.get("target_scene_num"):
