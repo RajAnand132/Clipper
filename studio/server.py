@@ -3391,6 +3391,10 @@ def _character_voice_sample(sid: str, cid: str, body: dict | None = Body(None)):
     char, voice, rate, pitch = _voice_choice(s, cid, body or {})
     name = str(char.get("name") or "")[:40]
     lang = str(s.get("default_language") or "en").lower()
+    if lang.startswith("hi"):   # the name as the Hindi voice should say it (the one being typed, else the saved one)
+        from studio import hindi_names
+        typed = str((body or {}).get("name_hi") or "").strip()[:40]
+        name = typed if hindi_names.DEVANAGARI.search(typed) else hindi_names.name_hindi(char)[:40]
     text = (f"नमस्ते! मेरा नाम {name} है। चलो, आज एक नया कारनामा करते हैं!" if lang == "hi"
             else f"Hi! I'm {name}. Let's go on a new adventure today!")
     out = config.TMP_DIR / f"voice_sample_{int(time.time() * 1000)}_{os.urandom(3).hex()}.mp3"
@@ -3414,9 +3418,16 @@ def _set_character_voice(sid: str, cid: str, body: dict | None = Body(None)):
     if not s:
         raise HTTPException(404, "Series not found")
     _char, voice, rate, pitch = _voice_choice(s, cid, body or {})
-    memory.add_character(sid, {"id": cid, "voice_id": voice, "voice_rate": rate, "voice_pitch": pitch})
+    upd = {"id": cid, "voice_id": voice, "voice_rate": rate, "voice_pitch": pitch}
+    typed = str((body or {}).get("name_hi") or "").strip()[:40]
+    if typed:   # the name in Hindi letters, as the Hindi voice says it and the captions show it (studio/hindi_names.py)
+        from studio import hindi_names
+        if not hindi_names.DEVANAGARI.search(typed) or hindi_names.LATIN_RUN.search(typed):
+            raise HTTPException(400, "Write the name in Hindi letters only (for example छोटू)")
+        upd["name_hi"] = typed
+    memory.add_character(sid, upd)
     ctx.bump()
-    return {"voice_id": voice, "voice_rate": rate, "voice_pitch": pitch}
+    return {"voice_id": voice, "voice_rate": rate, "voice_pitch": pitch, "name_hi": upd.get("name_hi")}
 
 
 @app.get("/api/series/{sid}/episodes/{ep_num}/master")
@@ -3598,6 +3609,13 @@ def _generate_series_script(sid: str, body: dict = Body(...)):
         lang_guard.fix(script, (memory.get_series(sid) or {}).get("default_language", "en"), str(script.get("title") or ""))
     except Exception as e:  # noqa: BLE001
         log.warning("language check of the script failed: %s", e)
+    try:   # a Hindi show: names and stray English words in Hindi letters (the voice says them right, captions stay Hindi)
+        from studio import hindi_names
+        names = hindi_names.ensure(sid)
+        if names:
+            hindi_names.fix_script(script, names)
+    except Exception as e:  # noqa: BLE001
+        log.warning("Hindi names in the script: %s", e)
     try:   # actions written into the spoken words go in brackets: acted, not read aloud (studio/directions.py)
         from studio import directions
         directions.fix(script)

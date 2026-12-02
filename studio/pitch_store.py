@@ -62,8 +62,46 @@ def get(sid: str, ep: int) -> dict:
     d = _read(sid)
     ch = d["chosen"].get(str(int(ep))) or {}
     _mark_in_production(sid, d)
+    _mark_made(sid, d)
     _mark_scripted(sid, d)
     return {"ep": int(ep), "sets": d["sets"], "chosen": ch.get("pitch")}
+
+
+def _main_title(t) -> str:
+    """A pitch's title without its English part in brackets: "चुड़ैल की घड़ी (The Watch)" -> "चुड़ैल की घड़ी"."""
+    return str(t or "").split(" (")[0].strip()
+
+
+def _mark_made(sid: str, d: dict) -> None:
+    """Every finished episode marks the pitch it came from ("made_ep": ✅ Made as Episode N), even when the link was
+    not kept when it was made (2 December: Episode 2 showed no tag). Found from the episode's saved script (where
+    it came from), else the pitch kept with the episode, else the pitch with the same title (one not used yet)."""
+    made = {p.get("made_ep") for st in d["sets"] for p in st["pitches"] if p.get("made_ep")}
+    for ep in (memory.get_series(sid) or {}).get("episodes") or []:
+        n = int(ep.get("episode_num") or 0)
+        if ep.get("status") != "completed" or not n or n in made:
+            continue
+        src, title = {}, str((ep.get("pitch") or {}).get("title") or ep.get("title") or "")
+        try:
+            sc = json.loads((memory.SERIES_DIR / sid / "episodes" / f"ep_{n:03d}" / "script.json").read_text(encoding="utf-8"))
+            src = sc.get("_source") if isinstance(sc.get("_source"), dict) else {}
+            title = title or str(sc.get("title") or "")
+        except (OSError, ValueError):
+            pass
+        free = lambda q: not q.get("made_ep") and not q.get("making_ep")  # noqa: E731
+        st = next((x for x in d["sets"] if x.get("id") == src.get("set_id")), None) if src.get("set_id") else None
+        i = src.get("idx")
+        p = st["pitches"][i] if st is not None and isinstance(i, int) and 0 <= i < len(st["pitches"]) else None
+        if p is None or not free(p):
+            pid = (ep.get("pitch") or {}).get("id")
+            p = next((q for x in d["sets"] for q in x["pitches"] if pid and q.get("id") == pid and free(q)), None)
+        if p is None:
+            p = next((q for x in d["sets"] for q in x["pitches"]
+                      if free(q) and str(q.get("title") or "").strip() == title.strip()), None) or                 next((q for x in d["sets"] for q in x["pitches"]
+                      if free(q) and _main_title(q.get("title")) and _main_title(q.get("title")) == _main_title(title)), None)
+        if p is not None:
+            p["made_ep"] = n
+            made.add(n)
 
 
 def _mark_scripted(sid: str, d: dict) -> None:
@@ -208,11 +246,19 @@ def finish(sid: str, ep: int) -> dict | None:
     with _lock:
         d = _read(sid)
         ch = d["chosen"].pop(str(int(ep)), None)
-        if ch is None:
-            return None
+        if ch is None:   # no link kept: where the episode's saved script says it came from
+            try:
+                sc = json.loads((memory.SERIES_DIR / sid / "episodes" / f"ep_{int(ep):03d}" / "script.json").read_text(encoding="utf-8"))
+                src = sc.get("_source") if isinstance(sc.get("_source"), dict) else {}
+            except (OSError, ValueError):
+                src = {}
+            if not src.get("set_id"):
+                return None
+            ch = {"set_id": src.get("set_id"), "idx": src.get("idx"), "pitch": None}
         st = _set(d, ch.get("set_id") or "")
         i = ch.get("idx")
         if st is not None and isinstance(i, int) and 0 <= i < len(st["pitches"]):
             st["pitches"][i]["made_ep"] = int(ep)
+            ch["pitch"] = ch.get("pitch") or st["pitches"][i]
         _write(sid, d)
         return ch.get("pitch")

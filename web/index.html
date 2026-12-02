@@ -22662,7 +22662,8 @@
         const on = !["waiting", "done", "cached", "failed"].includes(x.stage);
         const t = x.took != null ? `${x.stage === "cached" ? "reused" : serDur(x.took)}` : (on && x.elapsed != null && live ? serTick(serNow() - x.elapsed) : "");
         const sub = on && x.total ? `<div class="pp-bar sm ${live ? "live" : ""}" style="${serSweep()}"><i style="width:${Math.round((x.frac || 0) * 100)}%"></i></div>` : "";
-        const can = (x.stage === "done" || x.stage === "cached");
+        // a finished episode's scene videos are deleted (only the episode and short are kept): no watch button then
+        const can = (x.stage === "done" || x.stage === "cached") && st.status !== "completed";
         return `<div class="pp-row ${esc(x.stage)} ${on ? "on" : ""}">
           <span class="pp-ic">${SER_STAGE_IC[x.stage] || "○"}</span>
           <span class="pp-name">Scene ${x.idx}</span>
@@ -24294,6 +24295,8 @@
               ${voiceSteps("char_voice_pitch", [-30, -20, -14, -7, 0, 7, 14, 20, 30], c.voice_pitch, " Hz", "Pitch", "deeper", "higher")}
             </div>
           </div>
+          ${String(S.activeSeries?.default_language || "").toLowerCase().startsWith("hi") ? `<label class="f" style="font-size:12px;margin:0">Name in Hindi letters <small class="sub" style="font-weight:500">(how the voice says it and the captions show it)</small>
+            <input id="char_name_hi" value="${esc(c.name_hi || "")}" placeholder="e.g. छोटू — left empty, PeakCut spells it" style="height:36px" /></label>` : ""}
           <div class="row" style="gap:8px;align-items:center">
             <button type="button" class="btn sm ghost" data-act="ser-char-voice-try" data-cid="${esc(charId)}">▶ Listen</button>
             <button type="button" class="btn sm" data-act="ser-char-voice-save" data-cid="${esc(charId)}">Save voice</button>
@@ -26857,6 +26860,7 @@
             voice_id: $("#char_voice_pick")?.value || "",
             voice_rate: voiceStepValue("char_voice_rate") + "%",
             voice_pitch: voiceStepValue("char_voice_pitch") + "Hz",
+            name_hi: $("#char_name_hi")?.value?.trim() || "",
           };
           const url = `/api/series/${encodeURIComponent(S.activeSeriesId)}/characters/${encodeURIComponent(d.cid)}/voice`;
           if (a === "ser-char-voice-save") {

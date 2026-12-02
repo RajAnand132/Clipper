@@ -307,6 +307,16 @@ BROAD_ANGLES = ["adventure", "mystery", "comedy", "learn_something", "sci_fi_twi
                 "new_character"]
 
 
+def _hi_name(c: dict, lang: str) -> str:
+    """For a Hindi show: how the character's name is written inside the Hindi lines (studio/hindi_names.py), so the
+    voice says it right and the captions stay in Hindi letters."""
+    if (lang or "").lower()[:2] != "hi":
+        return ""
+    from studio import hindi_names
+    h = hindi_names.name_hindi(c)
+    return f" [in the Hindi lines always written: {h}]" if h and h != c.get("name") else ""
+
+
 def pitch_angles(own: list, ep_num: int) -> list[str]:
     """3 angles for this episode's pitches: the format's/genre's angle, a broad one, and a journey somewhere new."""
     own = [a for a in own if a] or ["adventure"]
@@ -332,7 +342,7 @@ def pitch_next_episodes(series_id: str, scenes: int = 0, scene_sec: int = 0) -> 
     lang = ctx.get("default_language", "en").lower()
     def_voice = tts.default_voice_for_lang(lang)
 
-    char_desc = "\n".join([f"- {c['name']} ({c.get('species', 'Character')}): {c.get('personality', '')}" for c in chars]) or "None yet."
+    char_desc = "\n".join([f"- {c['name']}{_hi_name(c, lang)} ({c.get('species', 'Character')}): {c.get('personality', '')}" for c in chars]) or "None yet."
     past_desc = "\n".join([f"Episode {p['episode_num']}: {p['title']} - Summary: {p['summary']} (Hook: {p.get('unresolved_hook', 'None')})" for p in past]) or "This is the series debut (Episode 1)."
 
     lang_inst = f"Language: Hindi. Write titles, loglines, and hooks in natural, friendly Hindi (Devanagari script or clean transliteration appropriate for kids/family animation). Assign Hindi voice_ids (e.g. '{def_voice}')." if lang == "hi" else f"Language: {lang.upper()}. Write titles, loglines, and hooks in this language with voice_id '{def_voice}'."
@@ -485,7 +495,7 @@ def generate_episode_script(
     lang = ctx.get("default_language", "en").lower()
     def_narrator_voice = tts.default_voice_for_lang(lang)
     char_map = {c["name"].lower(): c for c in chars}
-    char_desc = "\n".join([f"- {c['name']} ({c.get('species', '')}; {c.get('personality', '')}) (Voice: {c.get('voice_id', def_narrator_voice)}): Visual: {c.get('visual_anchor', '')}" for c in chars]) or "None yet."
+    char_desc = "\n".join([f"- {c['name']}{_hi_name(c, lang)} ({c.get('species', '')}; {c.get('personality', '')}) (Voice: {c.get('voice_id', def_narrator_voice)}): Visual: {c.get('visual_anchor', '')}" for c in chars]) or "None yet."
     cast = [str(n).strip() for n in (cast or []) if str(n).strip()]
     cast_rule = ""
     if cast:
@@ -836,7 +846,7 @@ def generate_single_scene(series_id: str, context: dict) -> dict:
     lang = (ctx.get("default_language") or "en").lower()
     def_narrator_voice = tts.default_voice_for_lang(lang)
     char_map = {c["name"].lower(): c for c in chars}
-    char_desc = "\n".join([f"- {c['name']} (Voice: {c.get('voice_id', def_narrator_voice)}): Visual: {c.get('visual_anchor', '')}" for c in chars]) or "None yet."
+    char_desc = "\n".join([f"- {c['name']}{_hi_name(c, lang)} (Voice: {c.get('voice_id', def_narrator_voice)}): Visual: {c.get('visual_anchor', '')}" for c in chars]) or "None yet."
 
     title = context.get("title") or context.get("episode_title") or ctx.get("title") or "Episode"
     synopsis = context.get("synopsis") or "An exciting 3D adventure"

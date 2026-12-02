@@ -30,7 +30,7 @@ WORLD_RULES = [  # (pattern on setting/prompt text, preset)
     (r"room|house inside|home|kitchen|bedroom|class|school|indoor|library|shop inside|कमरा|कमरे|घर के अंदर|रसोई|स्कूल|कक्षा", "room"),
     (r"stadium|cricket|lord'?s|\bpitch\b|crease|wicket|boundary|pavilion|football field|match ground|"
      r"स्टेडियम|क्रिकेट|मैदान|पिच|विकेट", "stadium"),
-    (r"village|town|market|street|bazaar|city|गाँव|गांव|बाज़ार|बाजार|शहर|गली|मोहल्ला|dholakpur", "village"),
+    (r"village|town|market|street|bazaar|city|गाँव|गांव|बाज़ार|बाजार|शहर|गली|मोहल्ला", "village"),
     (r"farm|barn|field|orchard|खेत|बाड़ा|बगीचा", "farm"),
     (r"autumn|fall leaves|पतझड़", "forest_autumn"),
     (r"forest|jungle|wood|tree|park|garden|river|lake|mountain|hill|meadow|जंगल|पेड़|नदी|पहाड़|झील|उद्यान|पार्क", "forest_green"),

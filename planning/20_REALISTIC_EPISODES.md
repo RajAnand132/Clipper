@@ -311,7 +311,8 @@ Sources (YouTube rules, checked 1 December 2026):
   and hair never switch speed in one frame; "scared" gives one short shiver instead of shaking the whole picture;
   **light motion blur** (I): three moments of a moving frame blended, never across a cut, only when something moves.
 - **N (faces):** brows, eyelids and mouth go into a feeling together and smoothly; uneven blinks (now and then two);
-  glances aside. **Mouth shapes from the voice** (Rhubarb, `fetch_assets lipsync`, studio/lipsync.py).
+  glances aside. **Mouth shapes from the voice** (Rhubarb, `fetch_assets lipsync`, studio/lipsync.py; checked on a
+  Hindi line on the owner's computer: 16 shapes for one short sentence).
 - **K (checks):** each scene's numbers in "What's on screen" (shots, their lengths, wide-to-close jumps, moves a
   minute, with warnings); every finished episode checked for a shaking or stop-go picture (studio/smoothness.py).
 - **J:** each kept script shows whether it is too like an episode already made (title and story,
@@ -323,6 +324,9 @@ Sources (YouTube rules, checked 1 December 2026):
 - **I:** phone, megaphone and monster voices; a show's captions in Roman letters (Hinglish) as a Show setting;
   Britain's own look (phone and post boxes, lamps, brick terraces, stone walls and hedges).
 - **H:** the show's tune is now the same in every episode (it changed with each one) and closes the episode too.
+- **J (owner's decision, 2 December):** the look-alike drawings of another show's characters (Bheem, Chutki, Raju,
+  Kalia) and village (Dholakpur) are removed from the older drawing code; the format is renamed `village_heroes`
+  (shows saved as `chhota_bheem` open it); every format is marked 3D (they all render in 3D).
 - Fixed on the way: "mall" and "flight" never matched in the place finder (a hidden character), the motion blur
   washing day scenes white (found while checking).
 
@@ -331,7 +335,5 @@ Sources (YouTube rules, checked 1 December 2026):
   in, VCSL instruments, extra fonts, OpenMoji, 100STYLE walks, Quaternius animals.
 - **H:** a Music page; richer made-here music with real instrument sounds (needs VCSL).
 - **I:** real photo skies and surfaces (need the Poly Haven downloads).
-- **J:** a check of thumbnails against earlier ones (with Step 7's thumbnails). The older 2D drawing in
-  `studio/visuals.py` still draws a character close to an existing show's hero when a character is named "Bheem"
-  (the owner decides whether to remove it).
+- **J:** a check of thumbnails against earlier ones (with Step 7's thumbnails).
 - **L:** depth rules (people at different distances from the camera) beyond today's staging.

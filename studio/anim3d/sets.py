@@ -98,7 +98,7 @@ PLACE_RULES = [
     (r"bazaar|market|haat|बाज़ार|बाजार|हाट|मंडी", "bazaar"),
     (r"railway|station|platform|\btrain\b|रेलवे|स्टेशन|प्लेटफ़ॉर्म|प्लेटफार्म|रेलगाड़ी", "station"),
     (r"highway|dhaba|roadside|truck stop|milestone|lonely road|night road|हाईवे|ढाबा|राजमार्ग|मील का पत्थर", "highway"),
-    (r"village|town|chowk|गाँव|गांव|कस्बा|चौक|dholakpur", "village"),
+    (r"village|town|chowk|गाँव|गांव|कस्बा|चौक", "village"),
     (r"city|street|downtown|traffic|road in|crossing|metro|शहर|सड़क|गली|चौराहा|मोहल्ला", "city_street"),
     (r"desert|sand dunes|\bthar\b|रेगिस्तान|मरुस्थल|रेत के टीले", "desert"),
     (r"mountain|himalaya|\bpeak\b|\bhill\b|hills|valley|पहाड़|पर्वत|हिमालय|घाटी|चोटी", "mountain"),

@@ -49,24 +49,33 @@ def cues(audio: Path, timeout: float = 300) -> list[list]:
     exe = program()
     if not exe or not Path(audio).is_file():
         return []
-    wav = Path(audio).with_suffix(".lipsync.wav")
+    wav = Path(audio).resolve().with_suffix(".lipsync.wav")   # (a full path: Rhubarb runs in its own folder)
     try:
         subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(audio), "-ac", "1", "-ar", "16000", str(wav)],
                        check=True, timeout=120, creationflags=NO_WINDOW)
-        p = subprocess.run([str(exe), "-f", "json", "-r", "phonetic", "--extendedShapes", "GHX", "-q", str(wav)],
+        # the result goes to a file, read after (2 December: read from its printed output with -q, it came back empty)
+        res = wav.with_suffix(".json")
+        p = subprocess.run([str(exe.resolve()), "-f", "json", "-r", "phonetic", "--extendedShapes", "GHX",
+                            "-o", str(res), str(wav)],
                            capture_output=True, text=True, timeout=timeout, creationflags=NO_WINDOW,
                            cwd=str(exe.parent))
-        if p.returncode != 0:
+        if p.returncode != 0 or not res.is_file():
             log.warning("mouth shapes could not be read from %s: %s", Path(audio).name, (p.stderr or "")[-300:])
             return []
-        data = json.loads(p.stdout or "{}")
-        return [[round(float(c["start"]), 3), round(float(c["end"]), 3), str(c["value"])]
-                for c in data.get("mouthCues") or [] if str(c.get("value")) in SHAPES]
+        data = json.loads(res.read_text(encoding="utf-8") or "{}")
+        res.unlink(missing_ok=True)
+        out = [[round(float(c["start"]), 3), round(float(c["end"]), 3), str(c["value"])]
+               for c in data.get("mouthCues") or [] if str(c.get("value")) in SHAPES]
+        if not out:   # it ran but gave nothing: say what it printed, so the reason can be found
+            log.warning("no mouth shapes from %s (exit %s). Output: %r. Messages: %r", Path(audio).name, p.returncode,
+                        (p.stdout or "")[:300], (p.stderr or "")[-300:])
+        return out
     except Exception as e:  # noqa: BLE001  (the mouths then move from the words' timings)
         log.warning("mouth shapes for %s: %s", Path(audio).name, e)
         return []
     finally:
         wav.unlink(missing_ok=True)
+        wav.with_suffix(".json").unlink(missing_ok=True)
 
 
 def unpack(zip_path: Path) -> None:

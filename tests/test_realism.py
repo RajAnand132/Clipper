@@ -261,7 +261,7 @@ check("the first scene opens with the show's title card (and last time's story),
 
 # ---------------------------------------------------------------- J and Q. YouTube-safe; the checks after making
 from studio import storyteller  # noqa: E402
-fm = formats.get("chhota_bheem")
+fm = formats.get("village_heroes")
 check("no format copies another show (its name, look and story are our own); every story is told the safety rules",
       not re.search(r"bheem|dholakpur|chutki|kalia|jaggu", " ".join(str(v) for v in (fm["name"], fm.get("description"),
                                                                                    fm.get("visual"), fm.get("story"))), re.I)
@@ -520,7 +520,9 @@ check("motion blur: three moments of a moving frame blended, never across a cut,
 from studio import smoothness as _sm  # noqa: E402
 import inspect as _i2  # noqa: E402
 check("every finished episode is checked for a shaking or stop-go picture (in What's on screen)",
-      "smoothness.problems(master)" in Path("studio/production.py").read_text(encoding="utf-8")
+      "smoothness.problems(master" in Path("studio/production.py").read_text(encoding="utf-8")
+      and 'tr.step("checks", "running", f)' in Path("studio/production.py").read_text(encoding="utf-8")
+      and "on_frac" in _i2.getsource(_sm.measure)
       and "irfft2" in _i2.getsource(_sm._shift) and "SUSTAIN" in _i2.getsource(_sm.measure))
 import subprocess as _sp  # noqa: E402
 with tempfile.TemporaryDirectory() as _td:
@@ -647,15 +649,23 @@ with tempfile.TemporaryDirectory() as _td3:
     _ed = Path(_td3)
     (_ed / "episode_001_master.mp4").write_bytes(b"x" * 20000)
     _gone = ["scene_01_final.mp4", "scene_01_3d.mp4", "scene_01_3d.faces.json", "scene_01_shot00.mp4", "scene_01_l03.mp3",
-             "scene_01.lipsync.wav"]
-    _kept = ["scene_01.json", "scene_01.scene.json", "scene_01.voice.json", "scene_01.mp3", "scene_01.ass",
-             "scene_01.mouth.json", "scene_01_shot00.jpg", "scene_01_shot00.prompt", "scene_01_shot00.provider",
-             "scene_01_shot00_ai.mp4", "scene_01_shot00_ai.made", "scene_01_raw.mp4"]
-    for _n in _gone + _kept:
+             "scene_01.lipsync.wav", "scene_01.json", "scene_01.scene.json", "scene_01.voice.json", "scene_01.mp3",
+             "scene_01.ass", "scene_01.mouth.json", "scene_01_shot00.jpg", "scene_01_shot00.prompt",
+             "scene_01_shot00.provider", "scene_01_shot00_ai.mp4", "scene_01_shot00_ai.made", "scene_01_raw.mp4",
+             "episode_001_score.wav"]
+    _kept = ["episode_001_master.mp4", "episode_001_short.mp4", "script.json", "onscreen.json", "progress.json",
+             "episode_001_narrative_77ea85b40e.mp3"]
+    for _n in _gone + _kept[1:]:
         (_ed / _n).write_bytes(b"x")
+    (_ed / ".scene_01_3d_chunks").mkdir()
     _prod.cleanup_episode_intermediates(_ed, 1)
-    check("a finished episode keeps its AI pictures and clips, voices, captions and scene descriptions; only rebuildable videos go",
-          all((_ed / n).is_file() for n in _kept) and not any((_ed / n).exists() for n in _gone))
+    check("a finished episode keeps only what PeakCut reads afterwards (videos, script, What's on screen, progress, narrator)",
+          all((_ed / n).is_file() for n in _kept) and not any((_ed / n).exists() for n in _gone)
+          and not (_ed / ".scene_01_3d_chunks").exists())
+with tempfile.TemporaryDirectory() as _td4:   # no master: nothing is deleted
+    (Path(_td4) / "scene_01.mp3").write_bytes(b"x")
+    _prod.cleanup_episode_intermediates(Path(_td4), 1)
+    check("an episode without its master keeps every file (it can be resumed)", (Path(_td4) / "scene_01.mp3").is_file())
 check("an AI video clip already made for the same picture, words and length is used again, not paid for again",
       'made = raw.with_suffix(".made")' in Path("studio/production.py").read_text(encoding="utf-8"))
 from studio import episode_queue as _eq  # noqa: E402
@@ -675,4 +685,37 @@ check("Completed and Failed hold only the episodes that finished while being mad
       and "episode_queue.note_finished(series_id, ep_num" in Path("studio/series.py").read_text(encoding="utf-8")
       and 'data-do="clear" data-which="${curTab}"' in Path("web/index.html").read_text(encoding="utf-8")
       and 'data-act="q-open-ep"' in _pg2)
+_vis = Path("studio/visuals.py").read_text(encoding="utf-8")
+check("no drawing copies another show's characters or village (Bheem, Chutki, Raju, Kalia, Dholakpur), and its old id still opens",
+      not re.search(r"bheem|chutki|kalia|dholakpur|ढोलकपुर|भीम|चुटकी|कालिया", _vis, re.I)
+      and formats.get("chhota_bheem")["id"] == "village_heroes" and "cocomelon" not in Path("studio/formats.py").read_text(encoding="utf-8").lower())
+check("Rhubarb is given full paths (it runs in its own folder: a short name was looked for there and not found)",
+      "Path(audio).resolve().with_suffix" in Path("studio/lipsync.py").read_text(encoding="utf-8"))
+from studio import pitch_store as _ps  # noqa: E402
+_pd = {"sets": [{"id": "s1", "pitches": [{"title": "घड़ी का राज़"}, {"title": "नक्शा"}]},
+                {"id": "s2", "pitches": [{"title": "घड़ी का राज़ (The Watch)"}, {"title": "रसोई", "made_ep": 1}]}], "chosen": {}}
+with tempfile.TemporaryDirectory() as _td4, _patch.object(_ps.memory, "SERIES_DIR", Path(_td4)),         _patch.object(_ps.memory, "get_series", return_value={"episodes": [
+            {"episode_num": 1, "status": "completed", "title": "रसोई"},
+            {"episode_num": 2, "status": "completed", "title": "घड़ी का राज़", "pitch": None}]}):
+    _ps._mark_made("x", _pd)
+check("a finished episode marks the pitch it came from even when the link was lost (by its title), the right one",
+      _pd["sets"][0]["pitches"][0].get("made_ep") == 2 and not _pd["sets"][1]["pitches"][0].get("made_ep")
+      and _pd["sets"][1]["pitches"][1]["made_ep"] == 1)
+from studio import hindi_names as _hn  # noqa: E402
+_hs = {"scenes": [{"lines": [{"speaker": "Chotu", "text": "बिलkul सही! Kallu, रास्ता रोको। (Kallu looks at Dadi Ji) DADI JI, OK?"}],
+                   "dialogue": "x"}]}
+_hc = _hn.fix_script(_hs, {"Kallu": "कल्लू", "Dadi Ji": "दादी जी", "Chotu": "छोटू"})
+_ht = _hs["scenes"][0]["lines"][0]["text"]
+check("Hindi shows: names and stray English words are written in Hindi letters (directions in brackets stay)",
+      _ht == "बिलकुल सही! कल्लू, रास्ता रोको। (Kallu looks at Dadi Ji) दादी जी, ओके?" and _hc == 4
+      and "कल्लू" in _hs["scenes"][0]["dialogue"]
+      and [_hn.to_devanagari(w) for w in ("Kallu", "Chotu", "Chintoo", "Priya", "Halwai")] == ["कल्लू", "छोटू", "चिंटू", "प्रिया", "हलवाई"]
+      and _hn.name_hindi({"name": "Dadi Ji"}) == "दादी जी" and _hn.name_hindi({"name": "X", "name_hi": "एक्स"}) == "एक्स")
+from studio import storyteller as _stl  # noqa: E402
+check("the script writer is told how each name is written in Hindi; the voice preview and captions use Hindi letters",
+      "[in the Hindi lines always written: कल्लू]" in _stl._hi_name({"name": "Kallu"}, "hi") and _stl._hi_name({"name": "Kallu"}, "en") == ""
+      and "hindi_names.fix_script(script, names)" in Path("studio/series.py").read_text(encoding="utf-8")
+      and "hindi_names.fix_script(script, names)" in Path("studio/server.py").read_text(encoding="utf-8")
+      and "hindi_names.to_devanagari(m.group(0))" in Path("studio/production.py").read_text(encoding="utf-8")
+      and 'id="char_name_hi"' in Path("web/index.html").read_text(encoding="utf-8"))
 print("ALL PASS")

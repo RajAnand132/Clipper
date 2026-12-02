@@ -372,7 +372,7 @@ PLACE_MOODS = [
     ("lullaby", re.compile(r"\bnight\b|midnight|bedroom|bedtime|sleep|starry|रात|सोने", re.I)),
 ]
 FORMAT_THEME = {
-    "kids_3d": "kids", "pixar_family": "kids", "cartoon_2d": "kids", "chhota_bheem": "kids", "claymation": "comedy",
+    "kids_3d": "kids", "pixar_family": "kids", "cartoon_2d": "kids", "village_heroes": "kids", "chhota_bheem": "kids", "claymation": "comedy",
     "comedy": "comedy", "bedtime": "bedtime", "horror": "horror", "scary_narration": "horror",
     "thriller": "thriller", "true_crime": "thriller", "noir": "noir", "anime": "epic", "fantasy": "epic",
     "mythology": "epic", "scifi": "scifi", "pixel": "retro", "history_doc": "doc", "explainer": "doc",

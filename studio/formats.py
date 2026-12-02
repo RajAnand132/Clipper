@@ -79,9 +79,9 @@ def _f(id, name, emoji, category, dimension, description, *, style, negative="",
 
 FORMATS: dict[str, dict] = {f["id"]: f for f in [
     # ------------------------------------------------------------------ kids & family animation
-    # (the id stays as it was so the shows made with it keep working; the name and the look are our own — no
-    # other show's names, characters or village: plan 20 part J, YouTube's rules on copies)
-    _f("chhota_bheem", "Village Heroes Cartoon", "🥋", "Kids & Family", "2d",
+    # our own name, look and village: no other show's names, characters or village (plan 20 part J, YouTube's rules
+    # on copies). Shows made under its old id ("chhota_bheem") open this format (OLD_IDS)
+    _f("village_heroes", "Village Heroes Cartoon", "🥋", "Kids & Family", "3d",
        "Vibrant Indian cartoon adventures in a lively village: a brave, kind kid and their friends, with high-energy comedy, teamwork and heroic fun. Your own characters and your own village.",
        style="vibrant Indian cartoon animation style, bold clean outlines, cel shading, colourful Indian village, bright primary colours, original character designs, TV animation film still",
        negative="photorealistic, real human photo, gloomy, dark, text, watermark, blurry",
@@ -92,7 +92,7 @@ FORMATS: dict[str, dict] = {f["id"]: f for f in [
        pitch_types=["village_adventure", "laddoo_mystery", "village_heroics"], scene_sec=35,
        examples="laddoo thief, village fair, jungle rescue, friendly wrestling match"),
     _f("kids_3d", "3D Kids Cartoon", "🧸", "Kids & Family", "3d",
-       "Bright, glossy 3D cartoon episodes for kids, with a recurring cast (RooRoo / Cocomelon style energy).",
+       "Bright, glossy 3D cartoon episodes for kids, with a recurring cast (bright, bouncy, sing-along energy).",
        style="high-gloss 3D Pixar toy CGI, cute chibi proportions, octane render, soft volumetric lighting, vibrant primary colors, 8k",
        grade=_G_VIBRANT, music="playful", caption="b-bounce", narration="mixed", audience="kids 3-8",
        tone="Warm, funny, gentle stakes, simple words, one small lesson per episode, lots of character reactions.",
@@ -108,7 +108,7 @@ FORMATS: dict[str, dict] = {f["id"]: f for f in [
        structure=["Ordinary world", "Inciting incident", "The journey", "Lowest point", "Brave choice", "Heartfelt ending"],
        pitch_types=["heartwarming", "adventure", "new_character"], scene_sec=45,
        examples="a lost toy finds its way home, a grandparent's last wish, a robot learns to care"),
-    _f("cartoon_2d", "Toon Comedy (flat bright colours)", "✏️", "Kids & Family", "2d",
+    _f("cartoon_2d", "Toon Comedy (flat bright colours)", "✏️", "Kids & Family", "3d",
        "Flat, bold 2D cartoon look with thick outlines, like classic TV cartoons.",
        style="flat 2D cartoon illustration, bold black outlines, cel shading, vibrant flat colors, clean vector art, "
              "TV animation style background",
@@ -117,7 +117,7 @@ FORMATS: dict[str, dict] = {f["id"]: f for f in [
        tone="Snappy, slapstick, exaggerated reactions, short punchy lines.",
        pitch_types=["comedy", "adventure", "new_character"], scene_sec=30,
        examples="a pet who wants to be a superhero, a lunch-box swap gone wrong, the noisy neighbours"),
-    _f("bedtime", "Bedtime Story", "🌙", "Kids & Family", "2d",
+    _f("bedtime", "Bedtime Story", "🌙", "Kids & Family", "3d",
        "Soothing watercolor storybook tales, slow narration, calm music. Good for long sleep videos.",
        style="soft watercolor children's storybook illustration, gentle pastel colors, dreamy, warm lamplight, "
              "hand-painted texture, cozy",
@@ -167,7 +167,7 @@ FORMATS: dict[str, dict] = {f["id"]: f for f in [
                   "Climactic clash", "Cliffhanger"],
        pitch_types=["battle", "rivalry", "mystery"], scene_sec=35,
        examples="a sky-island race, a young swordsman's first duel, a spirit fox's secret"),
-    _f("pixel", "Retro Game Adventure", "👾", "Anime & Stylised", "2d",
+    _f("pixel", "Retro Game Adventure", "👾", "Anime & Stylised", "3d",
        "16-bit pixel-art game style stories, great for gaming lore.",
        style="16-bit pixel art scene, retro video game style, limited palette, crisp pixels, parallax background",
        negative="photorealistic, blurry, smooth gradients, text, watermark",
@@ -310,7 +310,7 @@ FORMATS: dict[str, dict] = {f["id"]: f for f in [
        tone="Grounded, emotional subtext, real conflict between people, a meaningful choice.",
        pitch_types=["family_drama", "romance", "betrayal"], scene_sec=45,
        examples="a family shop about to close, two estranged brothers, a teacher's second chance"),
-    _f("comedy", "Comedy Sketch", "😂", "Cinematic Fiction", "2d",
+    _f("comedy", "Comedy Sketch", "😂", "Cinematic Fiction", "3d",
        "Short comedy sketches with fast cuts and punchlines.",
        style="bright colorful cartoon illustration, exaggerated expressions, comic style, clean background",
        grade=_G_VIBRANT, moves=["zoom_punch", "static", "pan_left", "zoom_punch"], shot_sec=3.0, transition="cut",
@@ -393,7 +393,12 @@ def list_formats() -> list[dict]:
     } for f in FORMATS.values()]
 
 
+# formats renamed (2 December): a show saved with the old id opens the format under its new one
+OLD_IDS = {"chhota_bheem": "village_heroes"}
+
+
 def get(format_id: str | None) -> dict:
+    format_id = OLD_IDS.get(format_id or "", format_id)
     return copy.deepcopy(FORMATS.get(format_id or "", FORMATS[DEFAULT_FORMAT]))
 
 

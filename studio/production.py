@@ -739,7 +739,7 @@ def render_scene(sc: dict, idx: int, ep_dir: Path, series: dict, fmt: dict, lang
             ok = img.is_file() and animated and _fit_clip(raw, clip, sh["dur"], aspect)
             if not ok and not anim3d.enabled_for(fmt):
                 fmt_id = fmt.get("id", "")
-                is_cartoon = fmt_id in ("chhota_bheem", "cartoon_2d", "kids_3d") or any(k in fmt.get("visual", {}).get("style", "").lower() for k in ["bheem", "cartoon", "cocomelon", "2d", "dholakpur"])
+                is_cartoon = fmt_id in ("village_heroes", "chhota_bheem", "cartoon_2d", "kids_3d") or any(k in fmt.get("visual", {}).get("style", "").lower() for k in ["cartoon", "2d"])
                 if is_cartoon:
                     try:
                         from studio import visuals
@@ -779,6 +779,10 @@ def render_scene(sc: dict, idx: int, ep_dir: Path, series: dict, fmt: dict, lang
         if (series.get("caption_script") or "") == "roman":
             from studio import roman
             cap_words = roman.words(words)
+        elif lang == "hi":   # Hindi captions are all in Hindi letters: a word still in English letters is spelled in Hindi
+            from studio import hindi_names
+            cap_words = [dict(x, w=hindi_names.LATIN_RUN.sub(lambda m: hindi_names.to_devanagari(m.group(0)), x["w"]))
+                         if hindi_names.LATIN_RUN.search(str(x.get("w") or "")) else x for x in words]
         script = "hi" if lang == "hi" and any("ऀ" <= ch <= "ॿ" for ch in "".join(x["w"] for x in cap_words)) else ""
         cap_y = int(h * float(fmt["captions"].get("position", 0.89)))
         places = _caption_places(clip3d.with_suffix(".faces.json") if "anim3d" in used else None, cap_y, h, total)
@@ -1198,10 +1202,16 @@ def build_episode(series: dict, ep_num: int, script: dict, ep_dir: Path, progres
         tr.step("music", "skipped")
 
     if ok and master.is_file():   # the checks after making (plan 20 part Q), into "What's on screen"
+        tr.step("checks", "running")   # (its own row: on a long episode it takes minutes, 2 December)
         try:
-            _picture_checks(master, made, offsets, ep_dir / "onscreen.json")
+            _picture_checks(master, made, offsets, ep_dir / "onscreen.json",
+                            on_frac=lambda f: tr.step("checks", "running", f))
+            tr.step("checks", "done")
         except Exception as e:  # noqa: BLE001  (a check never stops the episode)
             log.warning("the checks after making could not run: %s", e)
+            tr.step("checks", "skipped")
+    else:
+        tr.step("checks", "skipped")
 
     short = ep_dir / f"episode_{ep_num:03d}_short.mp4"
     if stop_asked(ep_dir):
@@ -1236,16 +1246,19 @@ def build_episode(series: dict, ep_num: int, script: dict, ep_dir: Path, progres
             "scenes": scenes, "format": fmt["id"], "progress": tr.status(), "sound": sound}
 
 
-def _picture_checks(master: Path, made: list, offsets: list, onscreen_file: Path) -> list:
+def _picture_checks(master: Path, made: list, offsets: list, onscreen_file: Path, on_frac=None) -> list:
     """Look through the finished episode for what a viewer would notice (plan 20 part Q): a picture that does not
     change for more than 3 seconds, a black picture, a long silence, a shaking or stop-go picture. Each is added to its scene's "not shown" list in
-    "What's on screen", with what to do. Returns the problems found as (scene, what, why)."""
-    cmd = ["ffmpeg", "-v", "info", "-nostats", "-i", str(master),
+    "What's on screen", with what to do. Returns the problems found as (scene, what, why).
+    on_frac(0..1) hears how far along it is: the first pass (still, black, silent) is the first 40%, the shaking
+    check the rest."""
+    tell = on_frac or (lambda f: None)
+    cmd = ["ffmpeg", "-v", "info", "-i", str(master),
            "-vf", "scale=320:-2,freezedetect=n=0.003:d=3,blackdetect=d=0.4:pix_th=0.08",
            "-af", "silencedetect=n=-45dB:d=4", "-f", "null", "-"]
-    p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1800,
-                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    p = prog.ffmpeg(cmd, concat._get_duration(master), on_frac=lambda f: tell(0.4 * f), timeout=1800)
     log_text = p.stderr or ""
+    tell(0.4)
     found = []
 
     def spans(start_key, end_key):
@@ -1274,7 +1287,7 @@ def _picture_checks(master: Path, made: list, offsets: list, onscreen_file: Path
         found.append((idx, f"silence at {at:.1f} s ({long_})", "no voice, music or sound for that long"))
     try:   # is the picture smooth: no shaking, no stop-go (studio/smoothness.py; plan 20 part K)
         from studio import smoothness
-        for t, what, why in smoothness.problems(master):
+        for t, what, why in smoothness.problems(master, on_frac=lambda f: tell(0.4 + 0.6 * f)):
             idx, at = scene_at(t)
             found.append((idx, re.sub(r"at [0-9.]+ s", f"at {at:.1f} s", what, count=1), why))
     except Exception as e:  # noqa: BLE001  (a check never stops the episode)
@@ -1301,31 +1314,29 @@ def _onscreen(scene_file: Path, series: dict, idx: int, sc: dict) -> dict | None
         return None
 
 
-# what an episode's folder keeps once it is finished, and what goes (2 December: everything named scene_* was
-# deleted, including the AI pictures and AI video clips that cost money, the voices and each scene's 3D description).
-# Only these are deleted: big files that can be made again from what is kept, at no cost.
-REBUILDABLE = (
-    re.compile(r"^scene_\d+_final\.mp4$"),           # each scene's finished video (the master holds them all)
-    re.compile(r"^scene_\d+_3d\.mp4$"),              # the 3D drawing before captions and sound
-    re.compile(r"^scene_\d+_3d\.faces\.json$"),     # where faces were, for the captions (used already)
-    re.compile(r"^scene_\d+_shot\d+\.mp4$"),         # a picture's movement fitted to its shot (made from the kept _ai.mp4 / .jpg)
-    re.compile(r"^scene_\d+_l\d+(_animal)?\.(mp3|wav)$"),   # single lines left over from joining a scene's voices
-    re.compile(r"\.lipsync\.wav$"),                    # the voice made ready for the mouth shapes
+# what an episode's folder keeps once it is finished: only what PeakCut still reads after that (2 December, the
+# owner's choice: a finished episode is never made again, so its working files only confuse). Everything else in the
+# folder goes: every scene_* file (voices, captions, mouth shapes, 3D descriptions, AI pictures and clips, scene
+# videos), the sound pieces and the 3D drawing's piece folders.
+KEEP_AFTER_FINISH = (
+    re.compile(r"^episode_\d+_master\.mp4$"),         # the episode
+    re.compile(r"^episode_\d+_short\.mp4$"),          # the 9:16 short
+    re.compile(r"^episode_\d+_narrative_\w+\.mp3$"),  # the narrator's telling of the episode (made when asked for)
+    re.compile(r"^script\.json$"),                     # the script: Script Review, the pitches, the originality check
+    re.compile(r"^onscreen\.json$"),                   # What's on screen
+    re.compile(r"^progress\.json$"),                   # how the making went (the production view)
 )
-# kept (small, or costly to make again): the AI pictures (scene_NN_shotNN.jpg with .prompt and .provider), the AI
-# video clips (_ai.mp4, _raw.mp4), the voices (scene_NN.mp3, .voice.json), the captions (.ass), the mouth shapes,
-# each scene's 3D description (.scene.json: for remakes, checks and continuity) and its record (scene_NN.json)
 
 
 def cleanup_episode_intermediates(ep_dir: Path, ep_num: int) -> dict:
-    """Once the master (and short) are made: delete only the big files that can be made again (REBUILDABLE) and the
-    3D drawing's piece folders; keep everything that cost money or carries the episode's making (see above)."""
+    """Once the master and short are made: keep only KEEP_AFTER_FINISH, delete every other file in the episode's
+    folder and the 3D drawing's piece folders. Nothing is deleted when the master is missing."""
     master = ep_dir / f"episode_{ep_num:03d}_master.mp4"
     if not master.is_file() or master.stat().st_size < 10_000:
         return {"removed": 0, "freed_bytes": 0}
     removed, freed = 0, 0
-    for p in list(ep_dir.glob("scene_*")):
-        if p.is_file() and any(r.search(p.name) for r in REBUILDABLE):
+    for p in list(ep_dir.iterdir()):
+        if p.is_file() and not any(r.search(p.name) for r in KEEP_AFTER_FINISH):
             try:
                 sz = p.stat().st_size
                 p.unlink()
@@ -1336,5 +1347,5 @@ def cleanup_episode_intermediates(ep_dir: Path, ep_num: int) -> dict:
     for d in list(ep_dir.glob(".scene_*_3d_chunks")):
         if d.is_dir():
             shutil.rmtree(d, ignore_errors=True)
-    log.info("Cleaned %d scene intermediates in %s (freed %.1f MB)", removed, ep_dir.name, freed / (1024 * 1024))
+    log.info("Cleaned %d working files in %s (freed %.1f MB)", removed, ep_dir.name, freed / (1024 * 1024))
     return {"removed": removed, "freed_bytes": freed}

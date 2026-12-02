@@ -215,7 +215,7 @@ DEFAULT = {"genre": "adventure", "worlds": ["mixed"], "flavour": "funny", "audie
 FORMAT_RECIPE = {
     "kids_3d": ("adventure", ["mixed"], "funny", "kids", "bright_toon", "mixed"),
     "pixar_family": ("adventure", ["mixed"], "heartwarming", "family", "real_film", "mixed"),
-    "chhota_bheem": ("adventure", ["village_jungle"], "funny", "kids", "bright_toon", "dialogue"),
+    "village_heroes": ("adventure", ["village_jungle"], "funny", "kids", "bright_toon", "dialogue"),
     "cartoon_2d": ("comedy", ["mixed"], "funny", "kids", "pop", "dialogue"),
     "bedtime": ("bedtime", ["village_jungle", "home"], "calm", "kids", "storybook", "narrated"),
     "anime": ("fantasy", ["sky_fantasy"], "exciting", "teens", "pop", "dialogue"),
@@ -306,6 +306,8 @@ def _first_fitting(field: str, r: dict, base: dict) -> str:
 def from_format(fmt_or_id) -> dict:
     """The recipe a format stands for (every format is a preset)."""
     fid = fmt_or_id if isinstance(fmt_or_id, str) else (fmt_or_id or {}).get("id", "")
+    from studio import formats as _formats
+    fid = _formats.OLD_IDS.get(fid, fid)   # (a format's old id: its new one)
     t = FORMAT_RECIPE.get(fid)
     if not t:
         return dict(DEFAULT)

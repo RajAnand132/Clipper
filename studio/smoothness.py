@@ -59,15 +59,35 @@ def _shift(a_f: np.ndarray, b_f: np.ndarray) -> tuple[float, float, float]:
     return sub(x, W, c[y, :]), sub(y, H, c[:, x]), float(c[y, x])
 
 
-def measure(path: str | Path, fps: float = 24.0, start: float = 0.0, length: float | None = None) -> dict:
+def _length(path: Path) -> float:
+    """How long the video is, in seconds (0 when it cannot be read)."""
+    try:
+        out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)],
+                             capture_output=True, text=True, timeout=60,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+        return float(out.strip() or 0)
+    except Exception:  # noqa: BLE001
+        return 0.0
+
+
+def measure(path: str | Path, fps: float = 24.0, start: float = 0.0, length: float | None = None, on_frac=None) -> dict:
     """{"shakes": [(t0, t1), ...] stretches of back-and-forth, "hitches": [t, ...] stop-go frames, "frames": n}.
-    Times are seconds from the start of the video."""
+    Times are seconds from the start of the video. on_frac(0..1) hears how far along it is (about every 2 seconds
+    of video)."""
     win = np.outer(np.hanning(H), np.hanning(W)).astype(np.float32)
     steps, change = [], []
     prev = prev_f = None
     n = 0
+    expect = 0
+    if on_frac:
+        expect = int((length or max(0.0, _length(Path(path)) - start)) * fps)
     for f in _frames(Path(path), fps, start, length):
         n += 1
+        if on_frac and expect and n % 48 == 0:
+            try:
+                on_frac(min(1.0, n / expect))
+            except Exception:  # noqa: BLE001
+                pass
         cur_f = np.fft.rfft2((f - f.mean()) * win)   # (half the work of a full FFT: the picture is real)
         if prev is not None:
             ch = float(np.abs(f - prev).mean())
@@ -110,10 +130,10 @@ def measure(path: str | Path, fps: float = 24.0, start: float = 0.0, length: flo
     return {"shakes": shakes, "hitches": hitches, "frames": n}
 
 
-def problems(path: str | Path, fps: float = 24.0) -> list[tuple[float, str, str]]:
+def problems(path: str | Path, fps: float = 24.0, on_frac=None) -> list[tuple[float, str, str]]:
     """What to tell the owner: (time, what, why). Stop-go frames are reported when there are several in a few
     seconds (one alone is a character stopping)."""
-    m = measure(path, fps)
+    m = measure(path, fps, on_frac=on_frac)
     out = [(a, f"the picture shakes at {a:.1f} s ({b - a:.1f} s)",
             "the camera follows something that shakes back and forth; make this scene again") for a, b in m["shakes"]]
     hs = m["hitches"]

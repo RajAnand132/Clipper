@@ -59,7 +59,9 @@ tr.scene(1, "finish", 0.5)
 tr.scenes[0]["started"] -= 40   # as if the scene took 40 s
 tr.scene(1, "done", 1.0)
 tr.scene(2, "cached")
-for k in ("stitch", "music", "short"):
+check("the picture checks have their own row between the music and the short (not 'Waiting' for minutes)",
+      [f["key"] for f in tr.status()["finish"]] == ["stitch", "music", "checks", "short"])
+for k in ("stitch", "music", "checks", "short"):
     tr.step(k, "running", 0.5)
     tr.step(k, "done")
 tr.end(True)

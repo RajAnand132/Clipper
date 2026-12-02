@@ -33,11 +33,12 @@ NO_WINDOW = 0x08000000 if hasattr(subprocess, "CREATE_NO_WINDOW") else 0
 # share of a scene's work per stage, and of the whole episode for the steps at the end
 SCENE_STAGES = {"voice": 0.06, "animate": 0.62, "finish": 0.32}
 FINISH_SHARE = 0.10
-FINISH_STEPS = {"stitch": 0.25, "music": 0.15, "short": 0.60}
+FINISH_STEPS = {"stitch": 0.20, "music": 0.15, "checks": 0.20, "short": 0.45}
 STAGE_WORDS = {"waiting": "Waiting", "voice": "Recording voices", "animate": "Animating 3D", "pictures": "Making pictures",
                "finish": "Adding grade, captions and voice", "done": "Finished", "cached": "Reused from before",
                "failed": "Failed"}
-FINISH_WORDS = {"stitch": "Joining the scenes", "music": "Adding music and ambience", "short": "Cutting the 9:16 short"}
+FINISH_WORDS = {"stitch": "Joining the scenes", "music": "Adding music and ambience",
+                "checks": "Checking the picture", "short": "Cutting the 9:16 short"}
 SPEED_FILE = "render_speed.json"
 
 

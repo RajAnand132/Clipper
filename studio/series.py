@@ -388,6 +388,12 @@ def start_episode_production(series_id: str, ep_num: int, script: dict, keep_fin
                     moved = directions.fix(script)
                     if moved:
                         log.info("episode %s: %d action(s) taken out of the spoken words", ep_num, moved)
+                    from studio import hindi_names   # a Hindi show: names and stray English words in Hindi letters
+                    names = hindi_names.ensure(series_id)
+                    spelt = hindi_names.fix_script(script, names) if names else 0
+                    if spelt:
+                        log.info("episode %s: %d name(s)/word(s) written in Hindi letters", ep_num, spelt)
+                    moved = moved or spelt
                     if lg["fixed"] or moved:
                         (_ep_dir(series_id, ep_num) / "script.json").write_text(json.dumps(script, ensure_ascii=False),
                                                                                  encoding="utf-8")

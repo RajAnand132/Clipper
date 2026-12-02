@@ -472,6 +472,11 @@ What episodes do now, by themselves:
   `python -m studio.fetch_assets piper`), so making carries on. With no offline voice for that language it stops and
   Resume carries on later, as before. `PEAKCUT_OFFLINE_VOICE=0` in `.env` turns this off (an episode then always
   keeps its own voices).
+- **A finished episode's folder keeps only what is used afterwards:** the episode video, the 9:16 short,
+  `script.json` (Script Review, pitches), `onscreen.json` (What's on screen), `progress.json` and the narrator's
+  audio. Every working file (each scene's voices, captions, mouth shapes, 3D description, AI pictures and clips,
+  scene videos) is deleted once the master and short are made, so a finished episode cannot reuse its scenes. A
+  stopped or failed episode keeps everything, so Resume still works.
 - **Background sounds:** `python -m studio.fetch_assets ambient` (part of the full download) gets 349 real recordings from BigSoundBank.com (free, no credit needed) into `data/music/ambient/<kind>/`: birds, rain, wind, water, sea, night insects and frogs, farm, crowd, traffic, station, train, children playing, room, cave, hospital, factory, fire, church. Each scene gets the kind that fits its place, time and weather, a different recording per episode. **Your own recordings:** drop any .ogg, .mp3, .wav or .flac into the kind's folder (any name not starting with `bsb_`); when a folder has your own, only yours are used for that kind. For one particular place (a temple, a ghat, an Indian bazaar), drop recordings into `data/music/ambient/places/<place>/` (a folder for each of the 57 places is made for you, 33 of them already holding recordings that fit: beach waves, castle halls, a covered market, forest, jungle birds...; temple, ghat and the others are left for yours); scenes there by day then play those instead of the general kind. Its `night/` folder is for night scenes there (empty: the usual crickets). Rain and wind are still added on top. Your own music works the same way in `data/music/<mood>/`.
 
 Restart PeakCut once after updating so these take effect.
