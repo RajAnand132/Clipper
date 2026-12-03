@@ -313,7 +313,10 @@ class Tracker:
                 "current_scene": current["idx"] if current else None,
                 "scenes": [{k: s[k] for k in ("idx", "setting", "length", "stage", "frac", "done", "total", "took",
                                               "error")} | {"label": STAGE_WORDS.get(s["stage"], s["stage"]),
-                                                           "elapsed": round(now - s["started"], 1) if s["started"] and s["took"] is None else None}
+                                                           "elapsed": round(now - s["started"], 1) if s["started"] and s["took"] is None else None,
+                                                           # when it began (server clock): the page counts from it, so a
+                                                           # status not rewritten for a while never sets it back
+                                                           "since": round(s["started"], 1) if s["started"] and s["took"] is None else None}
                            for s in self.scenes],
                 "finish": [{"key": k, "label": FINISH_WORDS[k], "stage": f["stage"], "frac": round(f["frac"], 3),
                             "took": f["took"]} for k, f in self.finish.items()],

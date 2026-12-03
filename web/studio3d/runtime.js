@@ -7,7 +7,9 @@ import { applyParts, animateParts } from "./parts.js";
 import { KITS, buildSky, TIMES, weatherize, dressBritish } from "./sets.js";
 import { makePost, skyLight, contactShadow, weave } from "./post.js";
 import { loadModels, model, modelFit, fromGroup, paint, hasModel } from "./models.js";
-import { playMotion } from "./motion.js";
+import { playMotion, styledWalk } from "./motion.js";
+import { loadPhoto, photoSky, photoSurfaces, updatePhotoSky } from "./photo.js";
+import { loadAnimals } from "./animals.js";
 import { buildLife, updateLife, characterLife, eyesLife, swayLife } from "./life.js";
 
 // ====================================================================== small helpers
@@ -307,7 +309,7 @@ function buildWorld(scene, w, seed) {
                         night: 0x2c4a33, room: 0xb07a4a, space: 0x6c4a8a, farm: 0x86b04c }[preset] || 0x6fae4a;
   if (!indoor) {
     const ground = new THREE.Mesh(new THREE.CircleGeometry(95, 64), mat(groundColor, 0.95));
-    ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+    ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; ground.userData.surface = "ground"; scene.add(ground);   // (a real surface: photo.js)
   }
   // where the characters act (and a journey's road): nothing big stands there. m: a margin for wide things (a rock)
   const keepClear = (x, z, m = 0) => (Math.abs(x) < 7 + m && z > -4.5 - m && z < 6 + m) || (!!w.road && z < 8 && Math.abs(x - roadX(z)) < 3.4 + m);
@@ -529,7 +531,7 @@ function buildWorld(scene, w, seed) {
     const o = it.model && hasModel(it.model) ? placeFit(it.model, it.x, it.z, it.size, it.rot) : null;
     if (!o && it.parts) { const r = fromRecipe(it.parts, it.size); r.g.position.set(it.x, 0, it.z); r.g.rotation.y = it.rot; scene.add(r.g); }
   }
-  if (!indoor && preset !== "space") buildSky(K, mood);   // clouds, sun or moon, stars (sets.js)
+  if (!indoor && preset !== "space") buildSky(K, mood, !!w._photoSky);   // clouds, sun or moon, stars (sets.js); with a photo sky only the moon
   if (!kit && w.culture === "british") {   // the older built-in worlds (the village, the woods) in Britain too
     try { dressBritish({ scene, w, R, mat: (c, r) => mat(c, r) }, preset); } catch (e) { console.warn("british dressing", e); }
   }
@@ -630,8 +632,12 @@ window.setup = async (spec) => {
   document.body.innerHTML = ""; document.body.appendChild(renderer.domElement);
   const scene = new THREE.Scene();
   await loadModels(spec.models);   // the real models this place uses (models.js), before it is built
+  const photo = await loadPhoto(spec.world, spec.render_style);   // real sky and ground, when downloaded (photo.js)
+  if (photo && photo.sky && spec.world) spec.world._photoSky = true;
   const world = buildWorld(scene, spec.world || {}, (spec.world && spec.world.seed) || spec.seed || 1);   // a named place keeps its layout
   for (const path of (spec.world || {}).paths || []) footpath(scene, path, (spec.world || {}).preset);
+  photoSurfaces(scene, photo, renderer);
+  const photoDome = photoSky(scene, photo, world, spec.world || {}, [W, H]);
   const life = buildLife(scene, spec.world || {}, world, spec);   // grass in the wind, rays, lanterns, passers-by (life.js)
   renderer.toneMappingExposure = world.exp || (MOODS[(spec.world || {}).mood] || MOODS.day).exp;
   const cast = {};
@@ -649,6 +655,7 @@ window.setup = async (spec) => {
     ch.id = c.id; ch.x = c.x; ch.z = c.z || 0; ch.restYaw = c.yaw || 0; ch.seed = 0.2 + i * 0.7;
     // how they move: walk segments {t0, t1, pts: [[x, z], ...], kind: in|move|out} (studio/anim3d/blocking.py)
     ch.walk = (c.walk || []).map(w => routeOf(w));
+    ch.walkStyles = c.walk_styles || null;   // real people's walks by name (walks.py; each walk names its style)
     ch.show = c.show ?? null; ch.hide = c.hide ?? null;
     if (c.enter && !ch.walk.length) {   // older scene files: one walk in from the side
       ch.walk = [routeOf({ t0: c.enter.t0, t1: c.enter.t1, pts: [[c.enter.from_x, ch.z], [c.x, ch.z]], kind: "in" })]; ch.show = c.enter.t0;
@@ -662,11 +669,12 @@ window.setup = async (spec) => {
   });
   const camera = new THREE.PerspectiveCamera(spec.fov || 36, W / H, 0.1, 300);
   // what the narration talks about (story.js); it can build a small figure of an absent character for a bubble
+  await loadAnimals(spec.story);   // the story's real animals (animals.js), when downloaded
   const story = buildStory(scene, spec, cast, world, d => buildCharacter(d || {}));
   const sky = world.sky || ["#9fd3ff", "#cfe8ff", "#e8f4ff"];
   skyLight(renderer, scene, sky[0], sky[1] || sky[0], world.ground || 0x6fae4a);   // light and reflections from the sky
   const post = makePost(renderer, W, H, spec.render_style || "cinematic");
-  S = { spec, renderer, scene, world, cast, camera, W, H, story, post, life, look: { focus: 8, aperture: 0 } };
+  S = { spec, renderer, scene, world, cast, camera, W, H, story, post, life, photoDome, look: { focus: 8, aperture: 0 } };
   renderer.render(scene, camera);
   return { ok: true, gpu: (() => { const gl = renderer.getContext(); const x = gl.getExtension("WEBGL_debug_renderer_info"); return x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : ""; })() };
 };
@@ -837,8 +845,11 @@ function squash(c, k) {
   c.body.scale.y *= 1 + k; c.body.scale.x *= 1 - k * 0.5; c.body.scale.z *= 1 - k * 0.5;
   if (k < 0) c.legs.forEach(l => bend(l, -k * 5));
 }
-function walkPose(c, ph, amt) {
+function walkPose(c, ph, amt, style) {
   const legK = c.skirt || c.drapes ? 0.45 : 1;   // small steps under a skirt or a long gown
+  // a walk from real people when this walk has a style (Step 6 part A5); else the cartoon walk, as before
+  const st = style && c.walkStyles && c.walkStyles[style];
+  if (st && styledWalk(c, st, ph, amt, legK)) return;
   c.legs[0].rotation.x = Math.sin(ph) * 0.75 * amt * legK; c.legs[1].rotation.x = -Math.sin(ph) * 0.75 * amt * legK;
   bend(c.legs[0], Math.max(0, Math.sin(ph + 1.2)) * 0.75 * amt * legK); bend(c.legs[1], Math.max(0, -Math.sin(ph + 1.2)) * 0.75 * amt * legK);
   if (c.skirt) c.skirt.rotation.z = Math.sin(ph) * 0.04 * amt;
@@ -995,7 +1006,8 @@ function animateCharacter(c, t) {
     const amt = Math.min(1, P.last.len / 1.4) * (P.u < 0.88 ? 1 : (1 - P.u) / 0.12) * ease(clamp01((t - P.last.t0) / 0.3));   // (strides grow from standing)
     walkK = clamp01(amt);
     // a run the narrator tells of (director.py _narrated_walk): quicker, bigger strides, leaning into it
-    walkPose(c, (t - P.last.t0) * (P.last.run ? 17 : P.last.len < 2 ? 9 : 11), P.last.run ? Math.min(1.35, amt * 1.35) : amt);
+    walkPose(c, (t - P.last.t0) * (P.last.run ? 17 : P.last.len < 2 ? 9 : 11), P.last.run ? Math.min(1.35, amt * 1.35) : amt,
+      P.last.run ? null : P.last.style);   // (a narrated run keeps its run)
     if (P.last.run) c.body.rotation.x += 0.16 * amt;
     if (turns(P.last)) {   // turning into the walk over a third of a second (it spun round in one frame)
       let d = P.dir - c.restYaw; d = Math.atan2(Math.sin(d), Math.cos(d));
@@ -1056,7 +1068,9 @@ function animateCharacter(c, t) {
       if (h > 0) { if (env > gL) gL = env; } else { if (env > gR) gR = env; }
       bias += h * env * 0.2;
     }
-    const kL = gL * st.amp * lineEnv, kR = gR * st.amp * lineEnv, g = Math.max(kL, kR);
+    // the hand holding something (a pot, a bat) gestures only a little: a full gesture lifted the pot up in front of
+    // the face (2 December); the free hand does the talking
+    const kL = gL * st.amp * lineEnv, kR = gR * st.amp * lineEnv * (c.holding ? 0.3 : 1), g = Math.max(kL, kR);
     c.arms[0].rotation.x = -0.14 * lineEnv - kL * 0.58; bend(c.arms[0], -0.28 * lineEnv - kL * 0.55);
     c.arms[1].rotation.x = -0.14 * lineEnv - kR * 0.58; bend(c.arms[1], -0.28 * lineEnv - kR * 0.55);
     c.head.rotation.x = -g * 0.06 + Math.sin(t * 1.3 + (c.seed || 0)) * 0.015 * lineEnv * (open > 0 ? 1 : 0.5);
@@ -1105,7 +1119,16 @@ function animateCharacter(c, t) {
   });
   if ((a = active(t, c.id, "think"))) eased(c, a, t, (t) => { c.arms[1].rotation.x = -0.9; c.arms[1].rotation.z = 0.35; bend(c.arms[1], -2.1); c.head.rotation.z = 0.12; });
   // holding something (story.js "hand"): the arm comes forward, so the thing is shown in front of them
-  if ((S.story?.props || []).some(p => p.how === "hand" && p.who === c.id && t >= p.t0 && t <= p.t1)) { c.arms[1].rotation.x = -1.15; c.arms[1].rotation.z = c.arms[1].userData.rest * 0.4; }
+  // (3 December) it is shown for a moment, then carried lower, as people do (held out all scene it looked stiff); in
+  // the left hand when the right already holds the character's own thing (story.js freeHand)
+  const shown = (S.story?.props || []).find(p => p.how === "hand" && p.who === c.id && t >= p.t0 && t <= p.t1);
+  if (shown) {
+    const own = c.holding && c.holdName && c.holdName !== shown.name && !String(shown.name || "").split(/[\s_]+/).includes(c.holdName);
+    const ar = (own ? c.arms[0] : c.arms[1]) || c.arms[1], dt = t - shown.t0;
+    const up = dt < 2.6 ? ease(clamp01(dt / 0.35)) : 1 - 0.65 * ease(clamp01((dt - 2.6) / 0.6));
+    ar.rotation.x = -1.15 * up - 0.2 * (1 - up); ar.rotation.z = ar.userData.rest * 0.4;
+    if (up < 1) bend(ar, -0.9 * (1 - up));
+  }
   // with things and the body (plan 14, Stage 5; director._with_things_after decides when)
   const kin = a2 => ease(clamp01((t - a2.t0) / 0.35)) * ease(clamp01((a2.t1 - t) / 0.35));
   if ((a = active(t, c.id, "reach_up"))) eased(c, a, t, (t) => { const k = kin(a); c.arms[1].rotation.x = -2.9 * k; c.arms[1].rotation.z = 0.1; c.root.position.y += 0.14 * k; c.head.rotation.x = -0.3 * k; });
@@ -1259,7 +1282,7 @@ function timeLight(t) {
   // each change blends from how it looked to the new look: night, evening (sunset), morning (day)
   const DAWN = { sky: ["#5d6fb8", "#f4a08a", "#ffd9a6"], fog: 0xf2c4a8, sun: [0xffb27a] };   // first light: pink and gold
   const LOOKS = { night: [MOODS.night, 0.62, 0.35], evening: [MOODS.sunset, 0.9, 0.75], dawn: [DAWN, 0.85, 0.7], day: [MOODS.day, 1, 1] };
-  let sky = L.sky.map(c => c.clone()), fog = L.fog && L.fog.clone(), sunC = L.sunC && L.sunC.clone(), expK = 1, lightK = 1, fade = 1;
+  let sky = L.sky.map(c => c.clone()), fog = L.fog && L.fog.clone(), sunC = L.sunC && L.sunC.clone(), expK = 1, lightK = 1, fade = 1, photo = 1;
   for (const e of evs) {
     const d = t - e.t; if (d < 0) continue;
     // (a few days later: the camera goes up into the sky and back, director.py; never a fade to black)
@@ -1269,7 +1292,9 @@ function timeLight(t) {
     if (fog) fog.lerp(new THREE.Color(m.fog), u);
     if (sunC) sunC.lerp(new THREE.Color(m.sun[0]), u);
     expK = lerp(expK, ek, u); lightK = lerp(lightK, lk, u);
+    photo *= 1 - u;   // a photo sky (photo.js) fades out to the changing sky
   }
+  S.photoFade = photo;
   const key = sky.map(c => c.getHexString()).join("");
   if (key !== L.key) {   // a new sky only when its colours changed
     L.key = key;
@@ -1291,8 +1316,10 @@ function placeCamera(t) {
   // focus: on whoever the shot is about (their face), else the middle of the group
   const tgt = sh && S.cast[sh.target], oth = sh && S.cast[sh.other];
   let fp = null;
-  if (tgt && (sh.kind === "close" || sh.kind === "ots")) fp = headPos(tgt);
-  else if (tgt && oth && sh.kind === "two") fp = headPos(tgt).add(headPos(oth)).multiplyScalar(0.5);
+  // (a medium shot of one character went to the middle of everyone on the set: on a busy street that is far behind
+  // them, and the one the shot is about was blurred while the background was sharp)
+  if (tgt && oth && sh.kind === "two") fp = headPos(tgt).add(headPos(oth)).multiplyScalar(0.5);
+  else if (tgt && tgt.root.visible) fp = headPos(tgt);
   else {
     const vis = Object.values(S.cast).filter(c => c.root.visible && !c.leaving);
     if (vis.length) fp = new THREE.Vector3(vis.reduce((a, c) => a + (c.camX ?? c.root.position.x), 0) / vis.length, 1.2, vis.reduce((a, c) => a + (c.camZ ?? c.root.position.z), 0) / vis.length);
@@ -1302,6 +1329,14 @@ function placeCamera(t) {
   S.look.fp = fp; S.look.shot = sh;   // (for clearView and the fog: what the shot is about)
   const dofScale = (S.spec.render_style || "cinematic") === "toon" ? 0.0 : 1.0;
   S.look.aperture = story || !fp ? 0.06 : APERTURE[sh.kind] * dofScale;
+  // others of the scene standing well in front of the focus: a lighter blur, so they stay people in the picture and
+  // not shapeless smears (3 December: two boys in front of the tea-stall man were blurred past recognising)
+  if (fp && !story && sh.kind !== "ots") {
+    const fd = S.look.focus;
+    const front = Object.values(S.cast).some(c => c !== tgt && c !== oth && c.root.visible &&
+      cam.position.distanceTo(c.root.position) < fd - 2.0);
+    if (front) S.look.aperture *= 0.4;
+  }
   // handheld: a slight, slow drift of aim and a little roll; a touch more on close shots, like a real operator
   const k = (sh && sh.kind === "close" ? 1.25 : sh && sh.kind === "establish" ? 0.6 : 1) * (sh && sh.move === "handheld" ? 2.6 : 1);
   cam.rotateY(wobble(t, 1) * 0.0045 * k); cam.rotateX(wobble(t, 2) * 0.0035 * k); cam.rotateZ(wobble(t, 3) * 0.003 * k);
@@ -1428,12 +1463,38 @@ function placeShot(t) {
 
 // The view is never blocked (2 December: a cart filled the picture in front of Bhooton's close-up, a ghost's back
 // covered a whole shot). Whatever stands between the camera and who the shot is about, or that the camera is
-// practically inside, is hidden for this one frame and put back right after it. Who the shot is about (and the
-// shoulder of an over-the-shoulder shot) is never hidden; in a wide shot only what is right against the camera is.
-const CLOSE_KINDS = new Set(["close", "ots", "medium", "two"]);
+// practically inside, is left out. Who the shot is about (and the shoulder of an over-the-shoulder shot) is never
+// left out; in a wide shot only what is right against the camera is.
+// It is decided once for the whole shot, like an editor cheats it (3 December): decided frame by frame, someone who
+// stepped into the line of sight blinked out and back in the middle of a shot, and people seemed to vanish. Whoever
+// is in the way at any moment of the shot stays out of the whole shot; at the cut they are back.
+// (a thought bubble's shot too: it looks over the others' heads at the one thinking, and three heads filled the bottom
+// of the picture in front of them, 3 December)
+const CLOSE_KINDS = new Set(["close", "ots", "medium", "two", "bubble"]);
 function clearView() {
-  const hidden = [], cam = S.camera, sh = S.look.shot, fp = S.look.fp;
+  const hidden = [], sh = S.look.shot;
   if (!sh) return hidden;
+  for (const o of shotBlockers(sh)) if (o.visible) { hidden.push([o, true]); o.visible = false; }
+  return hidden;
+}
+// what is in the way somewhere in this shot: looked at in poses through the shot (every function of t, so the frames
+// can be drawn in any order and still agree), kept for the shot
+function shotBlockers(sh) {
+  const memo = S._shotBlockers ||= new Map();
+  if (memo.has(sh)) return memo.get(sh);
+  const found = new Set(), span = Math.max(0.05, sh.t1 - sh.t0), now = S._poseT;
+  memo.set(sh, found);   // (set first: posing below must not come back in here)
+  const n = Math.max(2, Math.min(10, Math.ceil(span / 0.6)));
+  for (let k = 0; k <= n; k++) {
+    poseAt(sh.t0 + 0.01 + (span - 0.02) * k / n);
+    if (S.look.shot === sh) for (const o of blockersNow()) found.add(o);
+  }
+  if (now != null) poseAt(now);   // the frame being drawn, posed again
+  return found;
+}
+function blockersNow() {
+  const out = [], cam = S.camera, sh = S.look.shot, fp = S.look.fp;
+  if (!sh) return out;
   const keep = new Set([sh.target, sh.other].filter(Boolean));
   const near = CLOSE_KINDS.has(sh.kind) && sh.target && fp;
   const dir = near ? fp.clone().sub(cam.position) : null, dist = dir ? dir.length() : 0;
@@ -1456,9 +1517,9 @@ function clearView() {
         block = off < ball.radius * 0.85 + 0.15;
       }
     }
-    if (block) { hidden.push([o, o.visible]); o.visible = false; }
+    if (block) out.push(o);
   }
-  return hidden;
+  return out;
 }
 
 // The fog thins with the camera's distance from the scene: from high above (the closing crane, a narrator's view from
@@ -1477,6 +1538,7 @@ window.peekFrame = () => S && ({ cam: S.camera.position.toArray().map(v => +v.to
   cast: Object.fromEntries(Object.entries(S.cast).map(([id, c]) => [id, c.root.position.toArray().map(v => +v.toFixed(4))])) });
 // everything put where it is at time t (the world, things, characters, light, camera, fog)
 function poseAt(t) {
+  S._poseT = t;
   updateWorld(S.world, t);
   updateStory(S.story, t);   // things first (characters look at them), then again so thought bubbles follow heads
   for (const id in S.cast) { animateCharacter(S.cast[id], t); drapeSkirts(S.cast[id]); restOnGround(S.cast[id]); steadyCamera(S.cast[id], t); }
@@ -1485,6 +1547,7 @@ function poseAt(t) {
   updateLife(S.life, t, S.nightK || 0);
   placeCamera(t);
   fogForCamera();
+  updatePhotoSky(S.photoDome, S.camera, S.photoFade ?? 1, S.scene.fog && S.scene.fog.color);
 }
 // what moves, for deciding whether a frame needs motion blur: the camera, and each character's place and limbs
 function motionSnap() {

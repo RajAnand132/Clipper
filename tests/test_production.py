@@ -29,7 +29,7 @@ def check(name, condition):
     print(f"PASS {name}")
 
 
-def fake_lines(lines, out_audio, gap=0.35):
+def fake_lines(lines, out_audio, gap=0.35, on_line=None):
     """Each line becomes a short tone, ~0.06 s per character, with word times spread across it."""
     t, words, spans = 0.0, [], []
     parts = []

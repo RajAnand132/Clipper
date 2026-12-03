@@ -25,7 +25,24 @@ HOOK = {"font": "Poppins ExtraBold", "size": 96, "ink": "14100E", "box": "FFFFFF
 # Urdu and Hindi in their own script: drawn with these whatever the style's font (its letters are Latin only), a
 # whole line at a time so the caption engine joins the letters and runs Urdu right to left
 SCRIPT_FONTS = {"ur": ("Noto Nastaliq Urdu", "NotoNastaliqUrdu-Bold.ttf", 1.3), "hi": ("Noto Sans Devanagari", "NotoSansDevanagari-Bold.ttf", 1.05)}
-FONT_FILES = {**templates.FONTS, **{n: f for n, f, _ in SCRIPT_FONTS.values()}}
+# a Hindi show's caption font, chosen in Show settings (series "caption_font"; Step 6 A3, 2 December): Noto as before,
+# or one of the display fonts `fetch_assets fonts` downloads into the data folder's fonts (OFL, Google Fonts)
+HINDI_FONTS = {
+    "noto": ("Noto Sans Devanagari", "NotoSansDevanagari-Bold.ttf", 1.05),
+    "yatra": ("Yatra One", "YatraOne-Regular.ttf", 0.9),      # warm and round, like a storybook
+    "rozha": ("Rozha One", "RozhaOne-Regular.ttf", 0.94),       # bold, sharp contrast: titles, drama
+    "modak": ("Modak", "Modak-Regular.ttf", 1.0),              # fat and bubbly: little children's shows
+    "kalam": ("Kalam", "Kalam-Bold.ttf", 0.9),                # handwritten
+}
+FONT_FILES = {**templates.FONTS, **{n: f for n, f, _ in SCRIPT_FONTS.values()}, **{n: f for n, f, _ in HINDI_FONTS.values()}}
+
+
+def hindi_font(key: str):
+    """The (name, file, size) of a Hindi caption font when it is on this computer, else Noto (always bundled)."""
+    f = HINDI_FONTS.get(str(key or ""))
+    if f and ((Path(__file__).resolve().parent / "fonts" / f[1]).is_file() or (config.FONTS_DIR / f[1]).is_file()):
+        return f
+    return HINDI_FONTS["noto"]
 CAP_MAX_W = 960   # captions never run wider than this, whatever is said
 
 
@@ -37,6 +54,8 @@ class _Font:
     def __init__(self, name):
         import struct
         path = Path(__file__).resolve().parent / "fonts" / FONT_FILES.get(name, FONT_FILES["Poppins ExtraBold"])
+        if not path.is_file() and (config.FONTS_DIR / path.name).is_file():   # a downloaded font (fetch_assets fonts)
+            path = config.FONTS_DIR / path.name
         d = path.read_bytes()
         tables = {}
         for i in range(struct.unpack(">H", d[4:6])[0]):
@@ -77,7 +96,8 @@ class _Font:
 # so each one is drawn as a small picture from the system's emoji font and laid over the video where the text ends.
 EMOJI = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF]")
 _EMOJI_EXTRA = re.compile("[\uFE0F\u200D\U0001F3FB-\U0001F3FF]")
-EMOJI_FONTS = ("/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf", r"C:\Windows\Fonts\seguiemj.ttf")
+EMOJI_FONTS = ("/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf", r"C:\Windows\Fonts\seguiemj.ttf",
+               str(config.FONTS_DIR / "NotoColorEmoji.ttf"))   # (the last: fetch_assets fonts, on any computer)
 
 
 def emoji_font():
@@ -365,14 +385,14 @@ def _placed(groups, places, start):
 
 
 def build_ass(words, start, end, hook, style_name, highlight, hook_y, cap_y, note="", info=None, show_hook=True, hook_look=None,
-              script="", places=None, play_res: tuple[int, int] | None = None) -> str:
+              script="", places=None, play_res: tuple[int, int] | None = None, script_font: str = "") -> str:
     """style_name: a template's caption settings (dict), or one of the old style names. script: "ur" or "hi" when the
     captions are in Urdu or Hindi script. places: where the captions go over time, when the layout changes.
     play_res: optional (res_w, res_h) canvas size (defaults to W, H)."""
     res_w, res_h = play_res if play_res else (W, H)
     st = _cap_style(style_name)
     if script in SCRIPT_FONTS:
-        name, _f, grow = SCRIPT_FONTS[script]
+        name, _f, grow = hindi_font(script_font) if script == "hi" else SCRIPT_FONTS[script]
         st.update(font=name, size=int(st["size"] * grow), upper=False)
         # the heading keeps its own font and design: the script's font only when the heading itself is written in it
         if _in_script(hook, script):

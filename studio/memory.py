@@ -155,7 +155,8 @@ def update_series(series_id: str, updates: dict) -> dict | None:
     if not series:
         return None
     allowed = ["title", "genre", "visual_style", "default_language", "aspect_ratio", "format", "format_overrides", "brief",
-               "look", "recipe", "continuity", "caption_script"]   # caption_script: "native" (Hindi letters) or "roman" (Hinglish)   # continuity: "arc" (episodes follow each other) or "standalone"   # look: "real" (the film finish) or "toon"; recipe: the 6 choices (studio/recipes.py)
+               "look", "recipe", "continuity", "caption_script", "caption_font",
+               "tune_instrument"]   # tune_instrument: the instrument the show's tune is played on (studio/instruments.py)   # caption_font: a Hindi show's caption font (render.HINDI_FONTS)   # caption_script: "native" (Hindi letters) or "roman" (Hinglish)   # continuity: "arc" (episodes follow each other) or "standalone"   # look: "real" (the film finish) or "toon"; recipe: the 6 choices (studio/recipes.py)
     for k in allowed:
         if k in updates:
             series[k] = updates[k]
@@ -217,6 +218,35 @@ def remove_character(series_id: str, char_id: str) -> bool:
     _save_json(SERIES_DIR / series_id / "series.json", series)
     (SERIES_DIR / series_id / "characters" / f"{char_id}.jpg").unlink(missing_ok=True)
     return True
+
+
+def rename_character(series_id: str, char_id: str, name: str) -> dict | None:
+    """Gives a character a new name (3 December). The id, portrait, look and voice stay; the old name is kept in
+    "aka" so scripts already written with it still find the same character. Raises ValueError for a name that is
+    empty or already another character's."""
+    series = get_series(series_id)
+    if not series:
+        return None
+    name = re.sub(r"\s+", " ", str(name or "")).strip()[:40]
+    if not name:
+        raise ValueError("Write a name")
+    chars = series.get("characters") or []
+    me = next((c for c in chars if c.get("id") == char_id), None)
+    if not me:
+        return None
+    for c in chars:
+        if c is not me and name.lower() in {str(c.get("name") or "").lower(), str(c.get("name_hi") or "").lower()}:
+            raise ValueError(f"{c.get('name')} already has that name")
+    old = str(me.get("name") or "").strip()
+    if old and old != name:
+        aka = [a for a in me.get("aka") or [] if a.lower() != name.lower()]
+        if old.lower() not in {a.lower() for a in aka}:
+            aka.append(old)
+        me["aka"] = aka[-6:]
+    me["name"] = name
+    series["updated_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    _save_json(SERIES_DIR / series_id / "series.json", series)
+    return me
 
 
 def get_character_vault(series_id: str) -> list[dict]:

@@ -588,6 +588,15 @@ MANDATORY RULES FOR LONG-FORM VIDEO & SCENE LENGTH:
     high-tech world...), not a jungle; an adventure can travel by ship (ship_deck), to a pirate_cove, a castle_town or
     a sky_world above the clouds. Scenes in a
     row may share a place only when the action really stays there.
+    SCENES CONNECT: the viewer must always know WHY the place changed. Every change of place is set up and told:
+    the scene before ends with someone saying where they go next and why ("चलो, रुस्तम भाई की दुकान पर चाय पीते
+    हैं!" / "Come on, to Rustam's stall!"), AND the new scene's first line (the Narrator, or a character arriving)
+    says where they are now and what happened in between ("थोड़ी देर बाद, सब रुस्तम भाई की चाय की दुकान पर
+    पहुँचे।" / "A little later, everyone reached Rustam's tea stall."). A jump in time is said aloud ("शाम तक..." /
+    "By evening..."). Whoever arrives in a new place comes in with "(अंदर आते हुए)" / "(walks in)" on their first
+    line. ONE EVENT, ONE PLACE: an event that runs over several scenes (a match, a race, a party, a search) stays
+    in the same place, with the same kit and location_name, unless a line says they moved and why. Never write the
+    same line twice.
 3b. 'walkthrough' (the showrunner's notes, in the episode's language, 1-2 sentences each, specific to THIS episode and
     its format, never generic): why_this_episode = why viewers will relate to it or care (the real-life feeling,
     question, fear, history or lesson it touches); bridge_from_last = how it follows the previous episode (or, for the
@@ -903,6 +912,9 @@ STORY CONTINUITY (PREVIOUS SCENES):
 
 TASK:
 Write Scene {target_scene_num} directly continuing the narrative arc and story events from the preceding scenes!
+If it happens somewhere other than the scene before, its first line says where they are now and how they got there
+("थोड़ी देर बाद, सब बाज़ार पहुँचे..." / "A little later, they reached the market..."); an event that is still going
+on (a match, a race, a party) stays where it was. Never repeat a line from the scenes before.
 
 MANDATORY RULES:
 1. SCENE DURATION & DIALOGUE LENGTH:
@@ -943,8 +955,8 @@ MANDATORY RULES:
                 try:
                     from studio import production as _prod
                     from studio.anim3d import director as _dir
-                    if not res.get("lines") and res.get("dialogue"):
-                        res["lines"] = _prod._parse_dialogue(res["dialogue"], res.get("speaker", "Narrator"))
+                    if not res.get("lines") and res.get("dialogue"):   # "कबीर: …" lines: one line per speaker
+                        res["lines"] = lines_from_dialogue(series_id, res)
                     for ln in res.get("lines") or []:
                         sp = (ln.get("speaker") or "").strip()
                         if sp.lower() in ("", "narrator", "कथावाचक", "sutradhar", "सूत्रधार"):
@@ -1589,10 +1601,26 @@ ACTING_SCHEMA = {
 }
 
 
+def lines_from_dialogue(series_id: str, scene: dict) -> list:
+    """A scene written as one block of text ("Narrator: …
+कबीर: …") as its lines, one per speaker: the way
+    production splits it (production._split_dialogue), knowing the cast in both spellings (Kabeer and कबीर)."""
+    from studio import production as _prod
+    ser = memory.get_series(series_id) or {}
+    index = _prod._char_index(ser)
+    for c in ser.get("characters") or []:
+        if str(c.get("name_hi") or "").strip():
+            index.setdefault(str(c["name_hi"]).strip().lower(), c)
+    return [{"speaker": who, "text": text} for who, text in _prod._split_dialogue(
+        str(scene.get("dialogue") or ""), scene.get("speaker", "Narrator"), index)]
+
+
 def write_acting(series_id: str, scene: dict) -> dict:
     """The acting for one scene of a script: what is in the place, where everyone starts, and for its lines who
     does what (from which word), the camera's shot and who reacts. Returns the scene with it filled in, or
     {"error": ...}. Only uses what the 3D studio can act out (studio/anim3d/acting.py)."""
+    if not scene.get("lines") and str(scene.get("dialogue") or "").strip():   # (one block of text: its lines first;
+        scene = dict(scene, lines=lines_from_dialogue(series_id, scene))       # a scene "Generate Next Scene" added)
     lines = [ln for ln in (scene.get("lines") or []) if isinstance(ln, dict) and str(ln.get("text") or "").strip()]
     if not lines:
         return {"error": "This scene has no lines to act"}
@@ -1795,7 +1823,7 @@ def _clean_setup(st: dict, names: list) -> dict:
 def _things_list() -> str:
     """The things the 3D studio can show (studio/anim3d/story.py LEXICON), for a scene's setup."""
     from studio.anim3d import story as _story
-    return ", ".join(sorted({n for n, _p, kind, _h in _story.LEXICON if kind == "prop"}))
+    return ", ".join(sorted({n for n, _p, kind, _h in _story.LEXICON if kind == "prop" and _story._usable(n)}))
 
 
 def _acting_list() -> str:

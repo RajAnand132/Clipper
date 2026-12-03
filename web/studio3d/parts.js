@@ -200,7 +200,7 @@ export function applyParts(c, d) {
     try {
       let item = HOLD[d.hold] ? HOLD[d.hold]() : null;
       if (!item && PROPS[d.hold]) { const b = PROPS[d.hold](); item = b.g; item.scale.setScalar(0.42 / Math.max(0.5, b.size)); }
-      if (item) { const hand = c.arms[1]; item.position.set(0, hand.userData.tip ? 0 : (hand.userData.handY ?? -0.7), 0.06); (hand.userData.tip || hand).add(item); c.holding = item;
+      if (item) { const hand = c.arms[1]; item.position.set(0, hand.userData.tip ? 0 : (hand.userData.handY ?? -0.7), 0.06); (hand.userData.tip || hand).add(item); c.holding = item; c.holdName = d.hold;
         item.traverse(o => { if (o.isLight) { o.intensity *= 0.3; o.distance = Math.min(o.distance || 3, 2.5); } }); }   // a lamp in the hand glows, it does not light up the whole body
     } catch (e) { console.warn("hold", d.hold, e); }
   }

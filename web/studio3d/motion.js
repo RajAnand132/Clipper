@@ -63,3 +63,27 @@ export function playMotion(c, rec, t0, t1, t, only) {
   if (p.head_tilt !== undefined) c.head.rotation.z = lerp(c.head.rotation.z, p.head_tilt, w);
   if (p.lift !== undefined) c.root.position.y += p.lift * (c.scale || 1) * w;
 }
+
+// a walking style from real people (studio/anim3d/walks.py, 100STYLE; Step 6 part A5): one recorded step of 24
+// poses, played round and round at the style's own pace (ph: the walk's phase in radians, as the cartoon walk's).
+// amt: how much they are walking (0 standing .. 1), legK: smaller leg swings (a skirt or a long gown).
+// Angles are absolute (legs, arms, elbows, knees, lean) or on top of what the body already does (head, turn, tilt).
+export function styledWalk(c, st, ph, amt, legK = 1) {
+  const K = st.keys, n = (K.leg_l || []).length;
+  if (!n) return false;
+  let u = ((ph * (st.rate || 1)) / (2 * Math.PI)) % 1; if (u < 0) u += 1;
+  const x = u * n, i = Math.floor(x) % n, j = (i + 1) % n, f = x - Math.floor(x);
+  const g = k => { const a = K[k]; return a ? a[i] + (a[j] - a[i]) * f : 0; };
+  c.legs[1].rotation.x = -g("leg_l") * amt * legK; c.legs[0].rotation.x = -g("leg_r") * amt * legK;
+  const jt = (l, v) => { const t = l && l.userData.joint; if (t) t.rotation.x = v; };
+  jt(c.legs[1], g("knee_l") * amt * legK); jt(c.legs[0], g("knee_r") * amt * legK);
+  c.arms[1].rotation.x = -g("arm_l_raise") * amt; c.arms[0].rotation.x = -g("arm_r_raise") * amt;
+  const out = (a, v, side) => { if (v > 0) a.rotation.z = (a.userData.rest || a.rotation.z) + side * v * amt; };
+  out(c.arms[1], g("arm_l_out"), 1); out(c.arms[0], g("arm_r_out"), -1);
+  jt(c.arms[1], -g("elbow_l") * amt); jt(c.arms[0], -g("elbow_r") * amt);
+  c.body.rotation.x = g("lean") * amt; c.body.rotation.z = g("tilt") * amt; c.body.rotation.y += g("turn") * amt * 0.6;
+  c.body.position.y = g("lift") * amt;
+  if (c.head) c.head.rotation.x += g("head_nod") * amt;
+  if (c.skirt) c.skirt.rotation.z = Math.sin(ph) * 0.04 * amt;
+  return true;
+}

@@ -54,6 +54,12 @@ def _char_index(series: dict) -> dict:
 
 def _voice_for(speaker: str, chars: dict, fmt: dict, lang: str, fallback: str = "") -> dict:
     c = chars.get((speaker or "").strip().lower())
+    if not c and (speaker or "").strip():   # "कबीर" for Kabeer: his saved Hindi spelling, or the same name in Hindi
+        from studio.anim3d.director import _same_name   # letters (it fell to the narrator's voice; 2 December)
+        sp = speaker.strip()
+        c = next((x for x in chars.values() if str(x.get("name_hi") or "").strip() == sp), None) or \
+            next((x for x in chars.values() if sp.lower() in {str(a).strip().lower() for a in x.get("aka") or []}), None) or \
+            next((x for x in chars.values() if _same_name(sp, str(x.get("name") or ""))), None)
     if c and c.get("voice_id"):
         return {"voice_id": c["voice_id"], "rate": c.get("voice_rate", "+0%"), "pitch": c.get("voice_pitch", "+0Hz")}
     v = fmt["voice"]
@@ -91,6 +97,10 @@ def normalize_scene(sc: dict, series: dict, fmt: dict, lang: str = "en") -> dict
         lines = [{"speaker": spk, "text": txt} for spk, txt in _split_dialogue(dialogue, sc.get("speaker", ""), chars)]
         if lines and sc.get("voice_id") and len(lines) == 1:
             lines[0]["voice_id"] = sc["voice_id"]
+    # the same line written twice in a row is said once (3 December: Meera's and Pappu's lines were each said twice)
+    lines = [x for i, x in enumerate(lines) if i == 0 or not (
+        re.sub(r"\W+", "", x["text"]) == re.sub(r"\W+", "", lines[i - 1]["text"])
+        and (x.get("speaker") or "").strip().lower() == (lines[i - 1].get("speaker") or "").strip().lower())]
     from studio import animals
     for ln in lines:
         ln["speaker"] = (ln.get("speaker") or "Narrator").strip()
@@ -364,7 +374,7 @@ _voice_locks: dict = {}
 _voice_locks_lock = threading.Lock()
 
 
-def scene_voices(sc: dict, idx: int, ep_dir: Path, digest: str, keep_finished=False):
+def scene_voices(sc: dict, idx: int, ep_dir: Path, digest: str, keep_finished=False, on_line=None):
     """A scene's voices: (audio file or None, words, spans, length). Made once and kept (scene_XX.mp3 and
     scene_XX.voice.json); asked for twice at the same time (made ahead while the scene before is drawn, and by the
     scene itself), they are made once and the second asker waits for them."""
@@ -385,7 +395,7 @@ def scene_voices(sc: dict, idx: int, ep_dir: Path, digest: str, keep_finished=Fa
                         return audio, words, spans, voice_dur
             except Exception:  # noqa: BLE001
                 pass
-        words, spans = tts.synthesize_lines(sc["lines"], audio) if sc["lines"] else ([], [])
+        words, spans = tts.synthesize_lines(sc["lines"], audio, on_line=on_line) if sc["lines"] else ([], [])
         voice_dur = concat._get_duration(audio) if audio.is_file() and sc["lines"] else 0.0
         if voice_dur > 0:
             voice_meta.write_text(json.dumps({"hash": digest, "voice": _voice_hash(sc), "words": words, "spans": spans,
@@ -503,12 +513,42 @@ def _caption_places(faces_file, cap_y: int, h: int, total: float) -> list | None
     return out
 
 
+PLACE_HI = {"market": "बाज़ार", "bazaar": "बाज़ार", "cafe": "कैफ़े", "café": "कैफ़े", "city street": "गली",
+            "city_street": "गली", "street": "गली", "downtown": "शहर", "mall": "मॉल", "school": "स्कूल", "classroom": "कक्षा",
+            "home": "घर", "house": "घर", "park": "पार्क", "temple": "मंदिर", "station": "स्टेशन", "village": "गाँव",
+            "beach": "समुद्र तट", "forest": "जंगल", "jungle": "जंगल", "river": "नदी किनारे", "farm": "खेत", "office": "दफ़्तर",
+            "hospital": "अस्पताल", "rooftop": "छत", "mela": "मेला", "airport": "हवाई अड्डा", "lab": "प्रयोगशाला"}
+TIME_CARD = {"dawn": ("सुबह-सुबह", "At dawn"), "morning": ("सुबह", "Morning"), "noon": ("दोपहर", "Noon"),
+             "golden": ("शाम होने को", "Late afternoon"), "dusk": ("शाम", "Evening"), "night": ("रात", "Night"),
+             "midnight": ("आधी रात", "Midnight")}
+
+
+def _place_card(sc: dict, lang: str, joined: str) -> str:
+    """The words on a scene's place card: where it is (a new place), or when (the same place, later)."""
+    st = sc.get("set") if isinstance(sc.get("set"), dict) else {}
+    hi = lang == "hi"
+    if joined == "time":
+        tm = TIME_CARD.get(str(st.get("time") or "").lower())
+        return (f"{tm[0]}, थोड़ी देर बाद" if hi else f"{tm[1]}, a little later") if tm else ("थोड़ी देर बाद" if hi else "A little later")
+    name = str(st.get("location_name") or st.get("place") or sc.get("setting") or "").strip()
+    if not name:
+        return ""
+    if hi and not any("ऀ" <= ch <= "ॿ" for ch in name):   # an English place name in a Hindi show
+        low = name.lower()
+        name = PLACE_HI.get(low) or next((v for k2, v in PLACE_HI.items() if k2 in low), name)
+    return name
+
+
 def _cards_ass(sc: dict, lang: str, w: int, h: int, total: float):
     """The title card (first scene) and the ending line (last scene) as subtitle lines: (the file's head with its
     styles, [event lines]), or None. They pop up and shrink away; never a fade (plan 20 decision 5). High in the
     picture, over the opening and closing wide shots, never over a face."""
     t, e = sc.get("_title"), sc.get("_ending")
-    if not (t or e) or total < 3:
+    # a new place, or later on: a small card says where and when, so the viewer knows why the picture changed
+    # (3 December: the story jumped from the street to the market to the café with nothing to say so)
+    joined = (sc.get("_join") or {}).get("prev")
+    where = _place_card(sc, lang, joined) if joined in ("place", "time") and not t else ""
+    if not (t or e or where) or total < 3:
         return None
     hi = lang == "hi"
 
@@ -540,6 +580,8 @@ def _cards_ass(sc: dict, lang: str, w: int, h: int, total: float):
         if t.get("before") and total > 6:   # the story goes on: a line on what happened last time
             lines.append(pop(end + 0.1, min(total - 0.2, end + 2.8),
                              f"{'पिछली बार' if hi else 'Last time'}: {clean(t['before'], 48)}", int(46 * k), h * 0.08))
+    if where:
+        lines.append(pop(0.35, min(total - 0.2, 3.2), clean(where, 40), int(54 * k), h * 0.07, "&H0035C8FF"))
     if e:
         t0 = max(0.2, total - 3.0)
         lines.append(pop(t0, total - 0.05, "फिर मिलेंगे अगले एपिसोड में!" if hi else "See you in the next episode!",
@@ -628,7 +670,8 @@ def render_scene(sc: dict, idx: int, ep_dir: Path, series: dict, fmt: dict, lang
     # 1. voices (cached per scene so Resume never re-synthesizes finished audio; usually made already, while the
     #    scene before was being drawn: voices_ahead)
     at("voice")
-    audio, words, spans, voice_dur = scene_voices(sc, idx, ep_dir, digest, keep_finished)
+    audio, words, spans, voice_dur = scene_voices(sc, idx, ep_dir, digest, keep_finished,   # line by line on the panel
+                                                  on_line=lambda k, n: at("voice", frac=k / max(1, n), done=k, total=n))
     if voice_dur <= 0:
         audio = None
         voice_dur = float(sc.get("duration_sec") or fmt["motion"]["shot_sec"])
@@ -788,7 +831,8 @@ def render_scene(sc: dict, idx: int, ep_dir: Path, series: dict, fmt: dict, lang
         places = _caption_places(clip3d.with_suffix(".faces.json") if "anim3d" in used else None, cap_y, h, total)
         try:
             ass = render.build_ass(cap_words, 0.0, total, "", cap, [], 0, cap_y, show_hook=False, hook_look=hook_look,
-                                   script=script, play_res=(w, h), places=places)
+                                   script=script, play_res=(w, h), places=places,
+                                   script_font=str(series.get("caption_font") or ""))
             if cards:   # the card's style beside the captions' styles, its lines after theirs
                 ass = ass.replace("\n\n[Events]", "\n" + cards[0].split("Encoding\n", 1)[1].split("\n\n[Events]")[0]
                                   + "\n\n[Events]", 1).rstrip("\n") + "\n" + "\n".join(cards[1]) + "\n"
@@ -870,7 +914,8 @@ def make_short(master: Path, out_mp4: Path, start: float = 0.0, max_dur: float =
             try:
                 ass = render.build_ass(captions["words"], start, start + dur, "", dict(captions["look"]), [], 0, cap_y,
                                        show_hook=False, hook_look=captions.get("hook"),
-                                       script=captions.get("script", ""), play_res=(1080, 1920))
+                                       script=captions.get("script", ""), play_res=(1080, 1920),
+                                       script_font=captions.get("font", ""))
                 ass_name = out_mp4.stem + "_captions.ass"
                 (out_mp4.parent / ass_name).write_text(ass, encoding="utf-8")
                 fdir = str(FONTS_DIR).replace("\\", "/").replace(":", "\\:")
@@ -912,11 +957,16 @@ def make_short(master: Path, out_mp4: Path, start: float = 0.0, max_dur: float =
 
 
 def _episode_sound(made: list, offsets: list, fmt: dict, script: dict, seed: int, ep_dir: Path, total: float,
-                   score_f: Path, fx_f: Path, amb_f: Path | None = None, show_seed: int | None = None) -> dict:
+                   score_f: Path, fx_f: Path, amb_f: Path | None = None, show_seed: int | None = None,
+                   tune: str = "") -> dict:
     """The theme music (a mood per scene, cross-faded, series tune, dips before scares) and the sound effects
     (footsteps, jumps, things named in the dialogue, stingers) for the whole episode, as two WAV files."""
     import soundfile
     theme = soundtrack.theme_for(fmt, str(script.get("music_mood") or ""))
+    if not tune:   # the show's tune keeps one instrument in every episode: the one its own music asks for (Music page)
+        from studio import instruments
+        home = soundtrack.theme_for(fmt)
+        tune = instruments.tune_for(home["base"], home["name"]) or "synth"
     segments, events, dips, moods, beds = [], [], [], [], []
     fallback = str((fmt.get("sound") or {}).get("ambience") or "")
     for k, ((idx, sc, res), off) in enumerate(zip(made, offsets)):
@@ -938,7 +988,7 @@ def _episode_sound(made: list, offsets: list, fmt: dict, script: dict, seed: int
             events.append((off + t, name, g))
             if name == theme.get("stings", {}).get("surprise") and theme.get("dip"):
                 dips.append(off + t)
-    score = soundtrack.build_score(segments, total, seed, theme, dips=dips, show_seed=show_seed)
+    score = soundtrack.build_score(segments, total, seed, theme, dips=dips, show_seed=show_seed, tune=tune)
     if score is not None:
         soundfile.write(str(score_f), score, soundtrack.SR, subtype="PCM_16")
     if events:
@@ -1179,7 +1229,8 @@ def build_episode(series: dict, ep_num: int, script: dict, ep_dir: Path, progres
         try:
             sound = _episode_sound(made, offsets, fmt, script, seed, ep_dir, concat._get_duration(stitched),
                                    score_f, fx_f, amb_f,
-                                   show_seed=providers.stable_seed(series.get("id", ""), 0))   # (the show's own tune)
+                                   show_seed=providers.stable_seed(series.get("id", ""), 0),   # (the show's own tune)
+                                   tune=str(series.get("tune_instrument") or ""))   # its instrument (Step 6 A4)
         except Exception as e:  # noqa: BLE001  (the episode still gets the plain music loop)
             log.warning("theme music / sound effects failed: %s", e)
         tr.step("music", "running", 0.12)
@@ -1233,6 +1284,7 @@ def build_episode(series: dict, ep_num: int, script: dict, ep_dir: Path, progres
         made = make_short(master, short, start=start, source_aspect=aspect, title=script.get("title", ""),
                           on_frac=lambda f: tr.step("short", "running", f),
                           captions={"words": all_words, "look": cap_look, "hook": hook_look, "script": "hi" if hi else "",
+                                    "font": str(series.get("caption_font") or ""),
                                     "pos": float(fmt["captions"].get("position", 0.89))} if all_words else None)
         tr.step("short", "done" if made else "failed")
     else:

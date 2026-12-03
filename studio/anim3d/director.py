@@ -7,6 +7,7 @@ who stands where, who walks in, gestures and reactions, faces, lip-sync words, t
 from __future__ import annotations
 
 import hashlib
+import math
 import os
 import re
 
@@ -18,9 +19,52 @@ from studio.anim3d import motions as _motions
 from studio.anim3d import props as _props
 from studio.anim3d import sets as _sets
 from studio.anim3d import story as storyfx
+from studio.anim3d import walks as _walks
 
 MIN_SHOT = 1.5
 NARRATION = ("scenic", "landmark", "high")   # the shots for the narrator's lines
+# small things people carry (the same names as HELD in web/studio3d/story.js): one a character names is in their
+# hand, shown, not dropped on the ground beside them; one the narrator names is in the hand of who talks next
+# (3 December: "the ball" popped up on the ground beside the cart, big, and the camera cut to it alone)
+HOLDABLE = {"ball", "football", "apple", "orange", "mango", "egg", "coin", "marble", "key", "ring", "phone", "letter",
+            "book", "cup", "tea", "glass", "bottle", "kettle", "lantern", "lamp", "candle", "flower", "banana", "sweet",
+            "laddoo", "icecream", "ice_cream", "bat", "stick", "umbrella", "kite", "bag", "gift", "torch", "sword",
+            "wand", "map", "camera", "watch", "pen", "pencil", "bread", "roti", "carrot", "chocolate", "toy", "doll",
+            "trophy", "cap", "hat", "feather", "shell", "stone", "leaf", "brush"}
+
+
+# words that show a thing as one's own or as the one right here ("मेरी गेंद", "यह देखो", "my ball", "look at this"),
+# and words that put it somewhere else ("वहाँ", "near the window"): then it is not in a hand
+SHOWING_RX = re.compile(r"\b(?:my|this|here|look at|see this|take this|catch)\b|मेरा|मेरी|मेरे|अपना|अपनी|अपने|"
+                        r"(?:^|\s)(?:यह|ये|इस|इसे|देखो|लो|पकड़ो)(?:\s|$|[!?,।])", re.I)
+ELSEWHERE_RX = re.compile(r"\b(?:there|near|over|under|behind|beside|in the|on the|at the)\b|वहाँ|वहां|उधर|पास|"
+                          r"नीचे|ऊपर|पीछे|के अंदर|में रखा|पर रखा", re.I)
+
+
+def _carrier(lines: list, li: int, who: str | None, name: str) -> str | None:
+    """Who holds a small thing named in line li, or None (it is not in anyone's hand): the speaker, when their words
+    show it as theirs or as the one right here and do not put it somewhere else; for the narrator, who talks next when
+    their stage direction names it ("(गेंद हाथ में घुमाते हुए)")."""
+    from studio.anim3d import story as _story
+    if not (0 <= li < len(lines)):
+        return None
+    if who:
+        said = re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", lines[li].get("text") or "")
+        return who if SHOWING_RX.search(said) and not ELSEWHERE_RX.search(said) else None
+    nxt = next((l for l in lines[li + 1:] if l.get("who")), None)
+    if nxt:
+        how = " ".join(a or b for a, b in re.findall(r"\(([^)]*)\)|\[([^\]]*)\]", nxt.get("text") or ""))
+        m = _story.thing_named(how) if how else None
+        if m and m[0] == name:
+            return nxt["who"]
+    return None
+
+
+# a character who works somewhere (a shop, a stall, a counter): already there when the others arrive
+STAYS_RX = re.compile(r"owner|shopkeeper|vendor|seller|stall|chaiwala|waiter|cook|chef|teacher|guard|watchman|"
+                      r"दुकानदार|दुकान|ठेला|विक्रेता|चायवाला|रसोइया|शिक्षक|चौकीदार", re.I)
+
+
 WATER_Z = {"river": -6.6, "lake": -9.0, "ghat": -13.0, "beach": -10.0, "pirate_cove": -12.5, "waterfall": -9.0}   # where the water is
 
 WORLD_RULES = [  # (pattern on setting/prompt text, preset)
@@ -43,21 +87,89 @@ def _h(*parts) -> int:
 
 def pick_world(sc: dict, fmt: dict, series: dict, seed: int) -> dict:
     """The set of the scene: place, time of day, weather, era and culture (studio/anim3d/sets.py)."""
-    from studio.anim3d import sets
-    return sets.scene_set(sc, fmt, series, seed)
+    from studio.anim3d import photoreal, sets
+    world = sets.scene_set(sc, fmt, series, seed)
+    try:   # a real photo sky and real ground or floor, when downloaded (photoreal.py; the film look only)
+        photo = photoreal.pick(world)
+        if photo:
+            world["photo"] = photo
+    except Exception:  # noqa: BLE001  (without them the scene looks as before)
+        pass
+    return world
+
+
+def _walk_styles(cast: list, emotions: list) -> dict:
+    """Each walk's style from real people (Step 6 part A5; walks.py): who the character is, how they feel while they
+    walk, how fast they go. The walk segment gets its style's name, the character the styles it uses:
+    {character id: {style: one step}}. Without the 100STYLE download: nothing (the cartoon walk, as before)."""
+    out: dict = {}
+    if not _walks.have():
+        return out
+    for c in cast:
+        for w in c.get("walk") or []:
+            if w.get("run") or w.get("t1", 0) <= w.get("t0", 0):
+                continue
+            mid = (w["t0"] + w["t1"]) / 2
+            feel = next((e.get("emo", "") for e in emotions if e.get("who") == c["id"] and e["t0"] <= mid <= e["t1"]), "")
+            pts = w.get("pts") or []
+            far = sum(math.dist(a, b) for a, b in zip(pts, pts[1:]))
+            name = _walks.style_for(c.get("about", ""), c.get("design"), feel, far / max(0.1, w["t1"] - w["t0"]))
+            step = _walks.walk_for(name) if name else None
+            if step:
+                w["style"] = name
+                out.setdefault(c["id"], {})[name] = step
+    return out
+
+
+def _canon_name(name: str, series: dict) -> str:
+    """The show's own name for a character the script names in any spelling: "कबीर" (its saved Hindi spelling, or
+    the same name in Hindi letters) is Kabeer. A name the show does not know stays as it is."""
+    n = str(name or "").strip()
+    chars = [c for c in series.get("characters", []) if c.get("name")]
+    for c in chars:
+        if n.lower() == str(c["name"]).strip().lower() or (c.get("name_hi") and n == str(c["name_hi"]).strip()):
+            return c["name"]
+    for c in chars:   # a name it had before it was renamed (memory.rename_character keeps them in "aka")
+        if any(n.lower() == str(a).strip().lower() for a in c.get("aka") or []):
+            return c["name"]
+    return next((c["name"] for c in chars if _same_name(n, c["name"])), n)
+
+
+def _break_long(shots: list) -> list:
+    """A shot of people held 12 s or more becomes views of about 6 s each (close, over the shoulder, both of them),
+    like an editor cuts a long speech; one two-shot held 15 s on a 20 s line looked frozen (2 December). Shots of
+    the place, things, thought bubbles and moving journeys are left as they are."""
+    out = []
+    for sh in shots:
+        span = sh["t1"] - sh["t0"]
+        if sh.get("kind") not in SIZE or not sh.get("target") or span < 12.0 or sh.get("journey"):
+            out.append(sh)
+            continue
+        n = min(4, int(span // 6.0))
+        other = sh.get("other")
+        cycle = [sh["kind"]] + [k for k in ("close", "ots" if other else "medium", "two" if other else "close") if k != sh["kind"]]
+        for m in range(n):
+            piece = dict(sh, kind=cycle[m % len(cycle)], t0=round(sh["t0"] + m * span / n, 3),
+                         t1=round(sh["t0"] + (m + 1) * span / n, 3) if m < n - 1 else sh["t1"])
+            if piece["kind"] in ("ots", "two") and not other:
+                piece["kind"] = "close"
+            out.append(piece)
+    return out
 
 
 def _cast_for(sc: dict, series: dict, fmt: dict) -> list[dict]:
     vault = {c.get("name", "").strip().lower(): c for c in series.get("characters", []) if c.get("name")}
     names: list[str] = []
+    # every name in the show's own spelling first: a scene naming "कबीर" and "Kabeer" (or "पप्पू" for Pappu the dog)
+    # drew two Kabeers and a human Pappu beside the dog, in a made-up look (2 December)
     for ln in sc.get("lines", []):
-        n = (ln.get("speaker") or "").strip()
+        n = _canon_name(ln.get("speaker"), series)
         if n and n.lower() != "narrator" and n.lower() not in [x.lower() for x in names]:
             names.append(n)
     # and anyone the script's acting names, even when they never speak ("Balu walks out through the door")
     acting = [d.get("who") for ln in sc.get("lines", []) for d in (ln.get("do") or []) if isinstance(d, dict)]
     for n in list(sc.get("characters", []) or []) + acting:
-        n = str(n or "").strip()
+        n = _canon_name(n, series)
         if n and n.lower() != "narrator" and n.lower() not in [x.lower() for x in names]:
             names.append(n)
     if not names:   # narrated scene: show the stars of the show reacting
@@ -68,7 +180,9 @@ def _cast_for(sc: dict, series: dict, fmt: dict) -> list[dict]:
     for n in names[:6]:   # (up to six characters in a scene)
         c = vault.get(n.lower()) or {"name": n, "species": "", "visual_anchor": ""}
         cast.append({"id": re.sub(r"\W+", "_", n.lower()).strip("_") or "c", "name": n, "design": toon.design_for(c, fmt),
-                     "kind": str(c.get("species") or "").lower()})   # what they are: "बंदर" (monkey) means Chiki
+                     "kind": str(c.get("species") or "").lower(),   # what they are: "बंदर" (monkey) means Chiki
+                     # who they are in words, for their walking style (walks.py: a king walks proudly, a thief tiptoes)
+                     "about": " ".join(str(c.get(k) or "") for k in ("species", "visual_anchor", "role", "personality", "name"))})
     return cast
 
 
@@ -291,7 +405,7 @@ def build_spec(sc: dict, series: dict, fmt: dict, lang: str, spans: list, words:
     ids = {c["name"].lower(): c["id"] for c in cast}
     lines = []
     for ln, sp in zip(sc.get("lines", []), spans):
-        who = ids.get((ln.get("speaker") or "").strip().lower())
+        who = ids.get((ln.get("speaker") or "").strip().lower()) or ids.get(_canon_name(ln.get("speaker"), series).lower())
         lines.append({"who": who, "s": float(sp[0]), "e": float(sp[1]), "emotion": str(ln.get("emotion") or "").lower(),
                       "text": ln.get("text", "")})
     spoken = [{"w": w["w"], "s": w["s"], "e": w["e"],
@@ -329,6 +443,13 @@ def build_spec(sc: dict, series: dict, fmt: dict, lang: str, spans: list, words:
     staging = blocking.STAGINGS[(ep_turn + idx) % len(blocking.STAGINGS)] if len(cast) else None
     if known and len(known) >= max(1, round(len(cast) * 0.6)):   # most of them were just here: nobody walks in again
         staging = "busy"
+    elif carry and not same_place and len(cast):
+        # the scene before was somewhere else: they arrive here, never just standing in the new place as the picture
+        # changes (3 December: the place and the story jumped at every cut and it was hard to follow why)
+        if staging not in ("back", "side", "together"):
+            staging = ("together", "back", "side")[(ep_turn + idx) % 3]
+        for c in cast:   # who works or lives here (the tea-stall owner at his stall) is there already
+            c["stays"] = bool(STAYS_RX.search(str(c.get("about") or "")))
     trails = blocking.plan(cast, lines, total, world, seed, idx, staging,
                            things=[(float(p["x"]), float(p["z"]), *_footprint(p)) for p in placed[0]
                                    if p.get("how") == "set" and "x" in p and "z" in p])
@@ -443,7 +564,12 @@ def build_spec(sc: dict, series: dict, fmt: dict, lang: str, spans: list, words:
     for i, l in enumerate(lines):
         t0 = max(0.0, l["s"] - 0.12)
         if t0 < shots[-1]["t0"] + MIN_SHOT:
-            continue
+            # a first line that starts under the opening shot and goes on long after it gets its own shot when the
+            # opening ends (it was skipped: a 13 s first line kept the far opening view on screen the whole time)
+            if len(shots) == 1 and shots[0].get("t1") and l["e"] - shots[0]["t1"] > 2.0:
+                t0 = shots[0]["t1"]
+            else:
+                continue
         cam = act["camera"].get(i)
         if cam and cam["shot"] != "thing":   # the shot the script asked for (a thing's shot is cut in by _story)
             on = cam.get("on") or l["who"] or (cast[0]["id"] if cast else None)
@@ -491,6 +617,24 @@ def build_spec(sc: dict, series: dict, fmt: dict, lang: str, spans: list, words:
                 continue   # the narrator goes on: the same slow view goes on with it
             k = kinds_n[(narr + seed) % len(kinds_n)]
             shots.append({"kind": k, "t0": t0, "narr": True, **({"at": view} if k == "landmark" else {})})
+            # a long narration: the place first, then the story's people while the narrator talks (the whole group,
+            # one after another, two together), a new shot about every 5 s. One place view held 13 s, line after
+            # line, showed the characters as dots for most of a narrated scene (2 December)
+            here = [c["id"] for c in cast if (c.get("show") is None or c["show"] <= t0 + 1.0)
+                    and (c.get("hide") is None or c["hide"] > l["e"])]
+            span = l["e"] - t0
+            if here and span >= 9.0:
+                n = min(4, int(span // 4.5))
+                for m in range(1, n):
+                    who = here[(m - 1 + narr + seed) % len(here)]
+                    other = next((i for i in here if i != who), None)
+                    plan = [("wide", None), ("medium", who), ("two", who) if other else ("medium", who)][(m - 1) % 3]
+                    sh = {"kind": plan[0], "t0": t0 + m * span / n, "narr": True}
+                    if plan[1]:
+                        sh.update({"target": plan[1], "move": "drift"})
+                        if plan[0] == "two":
+                            sh["other"] = other
+                    shots.append(sh)
     # how it hands over to the next scene: rising into the sky when time passes, craning up and away to another
     # place, the camera at rest when the same place carries on, rising away at the end of the episode
     out = {"time": "sky_up", "place": "crane_up", "end": "crane_up"}.get(join.get("next"))
@@ -508,9 +652,16 @@ def build_spec(sc: dict, series: dict, fmt: dict, lang: str, spans: list, words:
     # what the narration talks about, on screen at the word (studio/anim3d/story.py, web/studio3d/story.js)
     # the show's characters who are not in this scene, in case a line names one (a thought bubble shows them)
     here_names = {c["name"].lower() for c in cast}
+
+    def _here(c: dict) -> bool:
+        # (3 December: Danny is in the vault twice, as "Danny" and "डैनी"; with Danny on set, "अरे डैनी!" put the
+        # other copy of him in a thought bubble over everyone's heads. Someone here under any spelling is not absent.)
+        names = [c.get("name"), c.get("name_hi")]
+        return any(n and (str(n).lower() in here_names or any(_same_name(str(n), h["name"]) for h in cast)) for n in names)
+
     absent = [{"id": re.sub(r"\W+", "_", str(c.get("name", "")).lower()).strip("_") or "x", "name": c["name"],
                "design": toon.design_for(c, fmt)}
-              for c in (series.get("characters") or [])[:12] if c.get("name") and c["name"].lower() not in here_names]
+              for c in (series.get("characters") or [])[:12] if c.get("name") and not _here(c)]
     story, shots = _story(sc, cast, lines, spans, words, total, shots, emotions, actions, world, act, series, placed,
                           absent)
     for p in story["props"]:   # what the characters do to things: its moves (in a hand, put down, thrown) and events
@@ -567,6 +718,7 @@ def build_spec(sc: dict, series: dict, fmt: dict, lang: str, spans: list, words:
                                      {"kind": "sky_down", "t0": mid, "t1": round(min(total, mid + 1.6), 2)}], total)
 
     shots = _tidy_shots(shots, story, total)   # no flash cuts, no cut to the invisible, no long empty place shots
+    shots = _break_long(shots)   # a shot of people held 12 s or more: a new view about every 6 s
 
     # rain, snow or a storm over the whole scene
     have ={f["name"] for f in story.get("fx", [])}
@@ -579,6 +731,7 @@ def build_spec(sc: dict, series: dict, fmt: dict, lang: str, spans: list, words:
         world = dict(world, lib=lib)
     need = [i for ids in lib.values() for i in ids] + [p["model"] for p in story.get("props", []) if p.get("model")]
     need += [d["model"] for d in world.get("design") or [] if d.get("model")]   # a new kind of place's things
+    walk_styles = _walk_styles(cast, emotions)
     w, h = size
     return {
         "w": w, "h": h, "fps": fps, "duration": round(total, 3), "seed": seed,
@@ -593,7 +746,8 @@ def build_spec(sc: dict, series: dict, fmt: dict, lang: str, spans: list, words:
         "motions": {a["name"]: _motions.recipe(a["name"]) for a in actions
                     if a.get("type") == "motion" and _motions.recipe(a["name"])},
         "cast": [{"id": c["id"], "name": c["name"], "design": c["design"], "x": c["x"], "z": c["z"], "yaw": c["yaw"],
-                  "walk": c.get("walk") or [], "show": c.get("show"), "hide": c.get("hide"), "night_rim": night}
+                  "walk": c.get("walk") or [], "show": c.get("show"), "hide": c.get("hide"), "night_rim": night,
+                  **({"walk_styles": walk_styles[c["id"]]} if walk_styles.get(c["id"]) else {})}
                  for c in cast],
         "lines": [{"who": l["who"], "s": l["s"], "e": l["e"]} for l in lines],
         "words": spoken, "actions": actions, "emotions": emotions, "shots": shots, "story": story,
@@ -698,6 +852,7 @@ def _story(sc: dict, cast: list, lines: list, spans: list, words: list, total: f
     ids = [c["id"] for c in cast]
     cast_kinds = set().union(*(_kinds_of(c) for c in cast)) if cast else set()
     free = [cx - 3.0, cx + 3.0, cx]          # spots in front of the cast for things nobody in particular names
+    taken: list[tuple[float, float]] = []    # (x, half its width) of the things put in so far: each gets its own room
     lo, hi = min(xs), max(xs)
     from studio.anim3d.sets import INDOOR
     indoor = (world or {}).get("preset") in INDOOR
@@ -730,17 +885,30 @@ def _story(sc: dict, cast: list, lines: list, spans: list, words: list, total: f
                     looks.append({"t0": t0 + 0.2, "t1": min(t1, t0 + 2.4), "prop": pid, "who": others})
                 continue
             big = c["name"] in ("car", "bicycle", "boat", "rocket", "horse", "elephant", "auto", "bus", "tractor",
-                                "cart", "scooter")
+                                "cart", "scooter", "cow", "zebra")
+            out = 1
             if who:   # on the outer side of whoever names it, a little in front: never between the characters
                 me = next(x for x in cast if x["id"] == who)
                 out = -1 if me["x"] <= cx else 1
                 x = (lo if out < 0 else hi) + out * (2.6 if big else 1.7)
             else:
                 x = free.pop(0) if free else cx
+            half = 1.4 if big else 0.6   # two things named one after the other never stand in one spot (2 December:
+            for _ in range(6):           # a cow and a dog Chotu named were drawn inside each other)
+                if not any(abs(x - tx) < half + th for tx, th in taken):
+                    break
+                x += out * (half + 0.7)
+            if c.get("place") not in ("tree", "hand") and c["how"] != "bubble":
+                taken.append((x, half))
             how, p_t0 = c["how"], t0
             if c.get("place") == "tree":   # hanging on a tree: it was there all along, the words point to it
                 how, p_t0 = "hang", 0.0
             elif c.get("place") == "hand" and who:   # held by whoever says it
+                how = "hand"
+            elif (c["name"] in HOLDABLE and c["how"] == "pop" and not c.get("place") and not c.get("in")
+                    and int(c.get("count") or 1) == 1 and _carrier(lines, li, who, c["name"])):
+                who = _carrier(lines, li, who, c["name"])   # a small thing shown or carried is in a hand (HOLDABLE)
+                others = [i for i in ids if i != who]
                 how = "hand"
             z = 2.2 if big else 1.6
             water_z = WATER_Z.get(str((world or {}).get("preset") or ""))

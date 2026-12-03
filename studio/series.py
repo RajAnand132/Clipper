@@ -243,8 +243,10 @@ def _run_episode_pipeline(series_id: str, ep_num: int, script: dict, keep_finish
             used.append({"voice_id": formats.narrator_voice(fmt, lang), "voice_rate": "+0%", "voice_pitch": "+0Hz"})
             cast = tts.cast_voice(lang, name, used)
             hint = voice_hint.get(name.lower())
-            if hint and tts.usable_voice(hint) == hint:   # only a voice that exists (an AI may invent one)
-                cast["voice_id"] = hint
+            if hint and tts.usable_voice(hint) == hint:   # only a voice that exists (an AI may invent one), and only
+                tried = dict(cast, voice_id=hint)          # when it still sounds clearly different from everyone
+                if not any(tts.voices_close(tried, u) for u in used):
+                    cast = tried
             new_c = {
                 "id": memory._slugify(name),
                 "name": name,
@@ -272,6 +274,22 @@ def _run_episode_pipeline(series_id: str, ep_num: int, script: dict, keep_finish
                 visuals.generate_character_avatar(series_id, c, series_style)
             except Exception as ce:
                 log.warning("Could not generate missing avatar for %s: %s", cid, ce)
+
+    # every character sounds clearly different from the others and from the narrator (tts.spread_voices; 2 December:
+    # three children on one voice a few Hz apart sounded the same). Only before an episode's first voice is recorded:
+    # a resumed episode keeps the voices it began with, so nobody changes voice halfway through
+    if not any(ep_dir.glob("scene_*.mp3")):
+        try:
+            chars = (memory.get_series(series_id) or series).get("characters", [])
+            changed = tts.spread_voices(chars, lang, formats.narrator_voice(fmt, lang))
+            for c in chars:
+                if c.get("name") in changed:
+                    memory.add_character(series_id, {"id": c.get("id") or memory._slugify(c["name"]), "voice_id": c["voice_id"],
+                                                     "voice_rate": c["voice_rate"], "voice_pitch": c["voice_pitch"]})
+            if changed:
+                log.info("episode %s: voices made clearly different for %s", ep_num, ", ".join(changed))
+        except Exception as e:  # noqa: BLE001
+            log.warning("could not keep the voices apart: %s", e)
 
     # Produce: voices, shots, motion, grade, captions, stitching, music, short (studio/production.py)
     series = memory.get_series(series_id) or series

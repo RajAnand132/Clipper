@@ -3985,6 +3985,106 @@
       width: 100%
     }
 
+    .mu-sel {
+      height: 36px;
+      padding: 0 32px 0 12px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--card, #fff);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      max-width: 100%;
+    }
+
+    .mu-sel:focus {
+      outline: none;
+      border-color: var(--brand, #f97316);
+      box-shadow: 0 0 0 3px var(--brand-soft, rgba(249, 115, 22, .14));
+    }
+
+    .mu-card {
+      padding: 12px 16px;
+      border-radius: 14px;
+      border: 1px solid var(--line);
+      background: var(--card, #fff);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transition: border-color .15s ease, box-shadow .15s ease;
+    }
+
+    .mu-card:hover {
+      border-color: var(--line-2, #cfc6be);
+    }
+
+    .mu-card.is-off {
+      background: var(--muted);
+    }
+
+    .mu-card.is-off .mu-title {
+      color: var(--dim);
+    }
+
+    .mu-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: var(--accent-soft, #fff7ed);
+      color: var(--accent, #ea580c);
+      border: 1px solid rgba(249, 115, 22, .25);
+      text-transform: capitalize;
+    }
+
+    .mu-off-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: #fee2e2;
+      color: #b91c1c;
+    }
+
+    .mu-toggle {
+      height: 36px;
+      padding: 0 14px;
+      border-radius: 10px;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      opacity: 1 !important;
+      filter: none !important;
+    }
+
+    .mu-toggle.is-on {
+      background: var(--card, #fff);
+      border: 1px solid var(--line);
+      color: var(--text);
+    }
+
+    .mu-toggle.is-on:hover {
+      border-color: #ef4444;
+      color: #b91c1c;
+      background: #fef2f2;
+    }
+
+    .mu-toggle.is-off {
+      background: var(--brand, #f97316);
+      border: 1px solid var(--brand, #f97316);
+      color: #fff;
+    }
+
+    .mu-toggle.is-off:hover {
+      filter: brightness(0.95) !important;
+    }
+
     .ai-form .with {
       display: flex;
       gap: 8px
@@ -18317,6 +18417,70 @@
       font-size: 13px;
     }
 
+    /* the shows search: a magnifier inside, and room to type (3 December) */
+    .ser-hub-search {
+      position: relative;
+      flex: 1 1 320px;
+      min-width: 220px;
+      max-width: 440px;
+    }
+
+    .ser-hub-search svg {
+      position: absolute;
+      left: 12px;
+      top: 50%;
+      width: 16px;
+      height: 16px;
+      margin-top: -8px;
+      color: var(--faint);
+      pointer-events: none
+    }
+
+    .ser-hub-search input {
+      width: 100%;
+      height: 38px;
+      border-radius: 10px;
+      border: 1px solid var(--line-2);
+      background: #fff;
+      font: inherit;
+      font-size: 13.5px;
+      padding: 0 12px 0 36px;
+      outline: none;
+      transition: border-color .15s ease
+    }
+
+    .ser-hub-search input:focus {
+      border-color: var(--brand)
+    }
+
+    /* every search box: the colourful magnifier inside it, on the left (3 December) */
+    .sq-wrap {
+      position: relative;
+      display: block
+    }
+
+    .sq-ico {
+      position: absolute;
+      left: 12px;
+      top: 50%;
+      transform: translateY(-50%);
+      font-size: 14px;
+      line-height: 1;
+      pointer-events: none;
+      z-index: 1
+    }
+
+    .ser-hub-pager {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 16px;
+      padding-top: 12px;
+      border-top: 1px solid var(--line)
+    }
+
     @media (max-width: 1120px) {
       .ser-hub-filter {
         flex-wrap: wrap;
@@ -18327,7 +18491,8 @@
         max-width: 100%;
       }
 
-      .ser-hub-search-inp {
+      .ser-hub-search-inp,
+      .ser-hub-search {
         flex: 1 1 100%;
         max-width: 100%;
       }
@@ -19371,7 +19536,7 @@
       }).join("")}</table></div></div>`;
     }
     function discoverPage() {
-      return `<div class="dz-bar"><label class="dz-search">${ic("search")}<input id="dz_q" type="search" autocomplete="off" placeholder="Search any streamer: Kai Cenat, IShowSpeed, Marlon…" aria-label="Search streamers"></label>
+      return `<div class="dz-bar"><label class="dz-search"><span class="sq-ico" aria-hidden="true">🔍</span><input id="dz_q" type="search" autocomplete="off" placeholder="Search any streamer: Kai Cenat, IShowSpeed, Marlon…" aria-label="Search streamers"></label>
       <div class="dz-tools"><span class="dz-tools" id="dz_kinds"></span><select id="dz_lang" aria-label="Language"></select></div></div>
     <section class="dz-sec" id="dz_ressec" hidden><div class="dz-head"><h3 id="dz_resh">Results</h3></div><div id="dz_res"></div></section>
     <section class="dz-sec"><div class="dz-head"><div><h3><span class="live-dot"></span>Trending live now</h3><p>Pick one to watch.</p></div></div>
@@ -19577,7 +19742,7 @@
       const tabs = "";
       if (v === "find") {
         const flow = campFlow();
-        box.innerHTML = `${flow ? `<div class="cf-card">${flow}</div>` : ""}<div class="cp-tools"><label class="cp-search">${ic("search")}<input id="cp_q" type="search" autocomplete="off" placeholder="Search campaigns or brands" aria-label="Search campaigns"></label>
+        box.innerHTML = `${flow ? `<div class="cf-card">${flow}</div>` : ""}<div class="cp-tools"><label class="cp-search"><span class="sq-ico" aria-hidden="true">🔍</span><input id="cp_q" type="search" autocomplete="off" placeholder="Search campaigns or brands" aria-label="Search campaigns"></label>
       <select id="cp_sort" class="cp-sort" aria-label="Sort campaigns"><option value="popular">Most popular</option><option value="rate">Highest pay</option><option value="left">Most budget left</option><option value="new">Newest</option></select>
       <span class="cp-note" id="cp_note"></span></div><div id="cp_grid"></div>`;
         $("#cp_q").value = S.cp.q; $("#cp_sort").value = S.cp.sort;
@@ -19721,7 +19886,7 @@
       if (v === "styles" && !tab) S.tplEdit = null;
       if (v === "campaigns") S.cpv = tab && tab !== "clips" ? tab : S.cpv && !fromHistory ? S.cpv : "find";
       if (v === "discover") S.dzv = tab === "mine" ? "mine" : "find";
-      if (v === "series" && !fromHistory && tab !== "keep") { S.serHub = true; S.queueOpen = false; S.movesOpen = false; }
+      if (v === "series" && !fromHistory && tab !== "keep") { S.serHub = true; S.queueOpen = false; S.movesOpen = false; S.musicOpen = false; }
       if (!fromHistory) remember(v, v.startsWith("c:") ? S.ctab : v === "settings" ? S.stab : v === "campaigns" ? S.cpv : v === "discover" ? S.dzv : v === "styles" ? S.styv : null);
       localStorage.setItem("view", v);
       $("#app").classList.remove("open");
@@ -19868,9 +20033,22 @@
         });
       }
       if (e.target.id === "ser_switcher") { S.serHub = false; S.activeSeriesId = e.target.value; S.activeSeries = null; S.draftScript = null; S.serPitches = null; S.serProdStatus = null; S.epCast = null; S.epNewcomer = false; remember("series", "clips"); loadSeriesData(true).then(drawSeriesStudio); }
-      if (e.target.id === "ser_hub_fmt") { S.serHubFmt = e.target.value; drawSeriesStudio(); }
+      if (e.target.id === "ser_hub_fmt") { S.serHubFmt = e.target.value; S.serHubPage = 1; drawSeriesStudio(); }
       if (e.target.id === "o_creator") setLang(S.creators.find(x => x.id === e.target.value)?.lang || "en");
       if (e.target.id === "loc_ai_lang") S.locLang = e.target.value;   // kept when the Locations tab is drawn again
+      if (e.target.id === "mu_tune_pick") {
+        const sid = e.target.dataset.sid || S.activeSeriesId;
+        S.serTuneDraft = S.serTuneDraft || {};
+        S.serTuneDraft[sid] = e.target.value;
+        drawSeriesStudio();
+      }
+      if (e.target.dataset?.muMove === "1") {
+        const to = e.target.value;
+        if (to) {
+          if (e.target.dataset.kind === "ambient") muMoveAmb(e.target.dataset.from, e.target.dataset.name, to);
+          else muMove(e.target.dataset.from, e.target.dataset.name, to);
+        }
+      }
     });
     const CAP_LOOK = { bounce: { font: "'Archivo Black'", hl: "#FFFF00", up: true }, hype: { font: "Anton", hl: "#FF3C3C", up: true }, clean: { font: "Poppins", hl: "#6BD7FF", up: false, w: 800 } };
     function capPrev(k) {
@@ -19942,7 +20120,7 @@
       <div style="padding:0 2px 8px 2px;border-bottom:1px solid rgba(255,255,255,0.08);margin-bottom:6px">
         <div style="position:relative;display:flex;align-items:center">
           <input type="text" class="ser-pick-search" placeholder="${esc(placeholder || 'Search...')}" style="width:100%;height:32px;padding:0 8px 0 28px;background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.12);border-radius:7px;color:#fff;font-size:12px;outline:none;box-sizing:border-box" autocomplete="off" spellcheck="false">
-          <span style="position:absolute;left:8px;top:50%;transform:translateY(-50%);font-size:11px;color:#9C8A7E;pointer-events:none">🔍</span>
+          <span style="position:absolute;left:8px;top:50%;transform:translateY(-50%);font-size:13px;line-height:1;pointer-events:none">🔍</span>
         </div>
       </div>
       <div class="ser-pick-items">
@@ -21443,7 +21621,7 @@
       }
       d.innerHTML = `<form method="dialog" class="dlg sch-add">${head}
     <div class="sch-ab">
-      <div class="sch-al-pane"><div class="sch-fbar"><input type="search" id="schq" placeholder="Search clips" autocomplete="off"><div id="schfs"></div></div><div class="sch-pick" id="schpick"></div></div>
+      <div class="sch-al-pane"><div class="sch-fbar"><label class="sq-wrap"><span class="sq-ico" aria-hidden="true">🔍</span><input type="search" id="schq" placeholder="Search clips" autocomplete="off" style="width:100%;padding-left:34px"></label><div id="schfs"></div></div><div class="sch-pick" id="schpick"></div></div>
       <div class="sch-side">
         <div id="schsel"></div>
         <div class="sch-sec"><span class="sch-lab">Post to</span><div class="sch-accs">${accs.map(a => `<label class="sch-acc"><input type="checkbox" value="${esc(a.id)}" data-sacc${accs.length === 1 ? " checked" : ""}>${schPlat(a.platform)}<span>${esc(a.name)}</span></label>`).join("")}</div></div>
@@ -22660,7 +22838,7 @@
       const stateWord = st.status === "interrupted" ? "Stopped part-way" : st.status === "failed" ? "Production failed" : "Making the episode";
       const sceneRows = scenes.map(x => {
         const on = !["waiting", "done", "cached", "failed"].includes(x.stage);
-        const t = x.took != null ? `${x.stage === "cached" ? "reused" : serDur(x.took)}` : (on && x.elapsed != null && live ? serTick(serNow() - x.elapsed) : "");
+        const t = x.took != null ? `${x.stage === "cached" ? "reused" : serDur(x.took)}` : (on && live && x.since != null ? serTick(x.since) : on && x.elapsed != null && live ? serTick(serNow() - x.elapsed) : "");   // (from when it began, on the server's clock: a status not rewritten for a while used to set it back to 0)
         const sub = on && x.total ? `<div class="pp-bar sm ${live ? "live" : ""}" style="${serSweep()}"><i style="width:${Math.round((x.frac || 0) * 100)}%"></i></div>` : "";
         // a finished episode's scene videos are deleted (only the episode and short are kept): no watch button then
         const can = (x.stage === "done" || x.stage === "cached") && st.status !== "completed";
@@ -22721,6 +22899,10 @@
       const making = live ? serTabMakingHtml(prod) : esc(stopped ? `Ep ${prod.ep_num} stopped: resume` : "Nothing being made");
       // the step the next episode is at: its script (while another is being made too), else its idea
       const cur = draft || kept ? "script" : live || stopped ? "prod" : "pitches";
+      const muShow = (S.music?.shows || []).find(x => x.id === s.id);
+      const muGroup = muShow ? (S.music?.moods || []).find(x => x.mood === muShow.base) : null;
+      const muCount = muGroup ? muGroup.tracks.filter(t => !t.off).length : null;
+      if (!S.music && !S.musicLoading && !S.musicError) setTimeout(() => serMusicLoad(), 0);
       const tabs = [
         { t: "pitches", icon: "💡", label: "AI Pitches", sub: draft || live ? "Idea chosen" : pitches ? `${pitches} ideas for Ep ${next}` : `Idea for Ep ${next}` },
         { t: "script", icon: "📝", label: "Script Review & Approval", sub: scriptsSub },
@@ -22730,6 +22912,7 @@
         { t: "cast", icon: "👥", label: `Character Vault (${charCount})`, sub: "The cast, looks and voices" },
         { t: "places", icon: "📍", label: `Locations (${(s.locations || []).length})`, sub: "Where the stories happen" },
         { t: "things", icon: "📦", label: `Things (${(s.props || []).length})`, sub: "Objects the stories use" },
+        { t: "music", icon: "🎵", label: muCount === null ? "Music" : `Music (${muCount})`, sub: "Show tune & mood tracks" },
       ];
       const tab = x => {
         if (!x) return `<span class="sep" aria-hidden="true" style="flex-shrink:0;width:1px;margin:6px 6px;background:var(--line-2,#d5cec6)"></span>`;
@@ -23355,6 +23538,12 @@
           <div class="f">Caption letters${modalPick("ss_capscript", "Caption letters", [
             { v: "native", label: "The language's own letters", sub: "Hindi in देवनागरी, Urdu in its script", badge: "अ" },
             { v: "roman", label: "Roman letters (Hinglish)", sub: "chhotu aur dadi ji: the same words, spelled in English letters", badge: "A" }], s.caption_script === "roman" ? "roman" : "native", "Search...")}</div>
+          <div class="f">Hindi caption font${modalPick("ss_capfont", "Hindi caption font", [
+            { v: "noto", label: "Noto Sans (clear)", sub: "The plain, easy-to-read letters, as before", badge: "अ" },
+            { v: "yatra", label: "Yatra One (storybook)", sub: "Warm and round, for stories and family shows", badge: "📖" },
+            { v: "modak", label: "Modak (bubbly)", sub: "Fat and bubbly, for little children's shows", badge: "🫧" },
+            { v: "rozha", label: "Rozha One (bold drama)", sub: "Sharp and bold, for mystery, history and drama", badge: "🎭" },
+            { v: "kalam", label: "Kalam (handwritten)", sub: "Like written by hand in a notebook", badge: "✍️" }], s.caption_font || "noto", "Search...")}</div>
         </div>
         <div class="f" style="margin-bottom:14px">Format (a preset that fills the recipe below)
           ${modalPick("rcp_fmt", "Format preset", fmts.map(f => ({ v: f.id, label: f.name, sub: f.recipe ? rcpLabel("genre", f.recipe.genre) + " · " + rcpLabel("audience", f.recipe.audience) : f.category, badge: f.emoji })), s.format || "kids_3d", "Search formats...")}
@@ -23905,6 +24094,244 @@
       }
       return head + bar + tabBar + body;
     }
+    // ---- the Music page & per-series Music tab: all mood tracks + place ambience, global search, pagination, searchPicker
+    async function serMusicLoad() {
+      S.musicLoading = true; S.musicError = "";
+      try { S.music = await api("/api/studio/music"); }
+      catch (e) { S.musicError = e.message || "Could not load the music"; }
+      S.musicLoading = false;
+      if (S.musicOpen || (S.view === "series" && S.serTab === "music") || (S.view === "series" && S.activeSeriesId)) drawSeriesStudio();
+    }
+    const muMoodName = m => String(m || "").replace(/_/g, " ");
+    const muTitle = m => muMoodName(m).replace(/\b\w/g, c => c.toUpperCase());
+    function serMusicPage() {
+      const head = `<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap;margin-bottom:16px">
+        <div style="flex:1;min-width:240px"><h2 style="font-size:20px;margin:0">🎵 Music &amp; Ambience</h2><p class="sub" style="font-size:12.5px;margin:4px 0 0">Browse every mood track and every place's ambient sounds across all series. Turn tracks off, move them between folders, or upload your own.</p></div>
+        <button type="button" class="btn sm" data-act="mu-close" style="flex-shrink:0;margin-left:auto;height:36px;padding:0 14px;background:var(--accent-soft,#fff7ed);border:1.5px solid var(--accent,#f97316);color:var(--accent,#ea580c);font-weight:700;white-space:nowrap;border-radius:10px">← Back to the studio</button></div>`;
+      const m = S.music;
+      if (!m && S.musicError) return head + `<div class="card" style="padding:32px;text-align:center;background:var(--muted)"><p class="sub">The music could not be loaded: ${esc(S.musicError)}.${S.musicError === "Not Found" ? " The server is older than this page: restart PeakCut (start.bat) and try again." : ""}</p>
+        <button type="button" class="btn sm primary" data-act="mu-retry" style="margin-top:10px">↻ Retry</button></div>`;
+      if (!m) return head + `<div class="card" style="padding:0;background:var(--muted)"><div class="ldr">Loading the music…</div></div>`;
+      const nTracks = (m.moods || []).reduce((a, x) => a + x.tracks.length, 0);
+      const nAmb = (m.ambient || []).reduce((a, x) => a + x.tracks.length, 0);
+      const cur = S.muTab === "ambient" ? "ambient" : "tracks";
+      const curGroups = cur === "ambient" ? (m.ambient || []) : (m.moods || []);
+      const curOff = curGroups.reduce((a, x) => a + x.tracks.filter(t => t.off).length, 0);
+      const onlyOff = !!S.muOnlyOff;
+      const tabs = [
+        { k: "tracks", label: `🎧 Tracks by mood (${nTracks})` },
+        { k: "ambient", label: `🌿 Place ambience (${nAmb})` },
+      ];
+      const tabBar = `<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:14px;border-bottom:1px solid var(--line);padding-bottom:12px">
+        <div style="display:flex;gap:6px;flex-wrap:wrap">${tabs.map(tb => { const on = cur === tb.k;
+          return `<button type="button" class="btn sm" data-act="mu-tab" data-t="${tb.k}" style="height:34px;padding:0 14px;border-radius:999px;font-weight:${on ? "700" : "600"};background:${on ? "var(--accent-soft,#fff7ed)" : "var(--muted)"};border:1px solid ${on ? "var(--accent,#f97316)" : "var(--line)"};color:${on ? "var(--accent,#ea580c)" : "var(--text)"}">${tb.label}</button>`; }).join("")}</div>
+        <div style="display:flex;gap:8px;align-items:center;flex:1 1 360px;max-width:580px;justify-content:flex-end">
+          <button type="button" class="btn sm" data-act="mu-toggle-off-filter" style="height:36px;padding:0 12px;border-radius:10px;font-size:12.5px;white-space:nowrap;font-weight:${onlyOff ? "700" : "600"};background:${onlyOff ? "#fee2e2" : "var(--muted)"};border:1px solid ${onlyOff ? "#ef4444" : "var(--line)"};color:${onlyOff ? "#b91c1c" : "var(--text)"}">Turned off (${curOff})</button>
+          <label class="sq-wrap" style="flex:1;min-width:200px"><span class="sq-ico" aria-hidden="true">🔍</span><input id="mu_search" type="text" value="${esc(S.muSearch || "")}" oninput="event.stopPropagation();S.muSearch=this.value;S.muPage=1;serMusicUpdate()" placeholder="Global search across all songs &amp; ambient sounds..." style="width:100%;height:36px;padding:0 12px 0 34px;border-radius:10px;border:1px solid var(--line);background:var(--card,#fff);font-size:13px" autocomplete="off" spellcheck="false" /></label>
+          <span id="mu_clear_wrap">${S.muSearch ? `<button type="button" class="btn sm ghost" data-act="mu-clear-search" style="height:36px">Clear</button>` : ""}</span>
+        </div></div>`;
+      return head + tabBar + `<div id="mu_body">${serMusicBodyHtml(m)}</div>`;
+    }
+    function serMusicBodyHtml(m) {
+      const cur = S.muTab === "ambient" ? "ambient" : "tracks";
+      return cur === "ambient" ? serMusicCollection(m, "ambient") : serMusicCollection(m, "mood");
+    }
+    function serMusicUpdate() {
+      const m = S.music, el = $("#mu_body");
+      if (!m || !el) return;
+      const cw = $("#mu_clear_wrap");
+      if (cw) cw.innerHTML = S.muSearch ? `<button type="button" class="btn sm ghost" data-act="mu-clear-search" style="height:36px">Clear</button>` : "";
+      el.innerHTML = serMusicBodyHtml(m);
+    }
+    window.serMusicUpdate = serMusicUpdate;
+    function serMusicCollection(m, kind) {
+      const isAmb = kind === "ambient";
+      const groups = isAmb ? (m.ambient || []) : (m.moods || []);
+      const keyField = isAmb ? "kind" : "mood";
+      const q = String(S.muSearch || "").trim().toLowerCase();
+      const onlyOff = !!S.muOnlyOff;
+      const selKey = isAmb ? (S.muAmbKind || "all") : (S.muMood || "all");
+      const activeKey = (selKey === "all" || groups.some(g => g[keyField] === selKey)) ? selKey : "all";
+      const totalAll = groups.reduce((a, g) => a + g.tracks.length, 0);
+      const totalOff = groups.reduce((a, g) => a + g.tracks.filter(t => t.off).length, 0);
+      const actChip = isAmb ? "mu-amb-kind" : "mu-mood";
+      const allChip = `<button type="button" class="btn sm" data-act="${actChip}" data-m="all" style="height:30px;padding:0 12px;border-radius:999px;font-size:12px;font-weight:${activeKey === "all" && !q && !onlyOff ? "700" : "600"};background:${activeKey === "all" && !q && !onlyOff ? "var(--accent-soft,#fff7ed)" : "var(--muted)"};border:1px solid ${activeKey === "all" && !q && !onlyOff ? "var(--accent,#f97316)" : "var(--line)"};color:${activeKey === "all" && !q && !onlyOff ? "var(--accent,#ea580c)" : "var(--text)"}">${isAmb ? "All places" : "All moods"} ${totalAll - totalOff}${totalOff ? `<small style="font-weight:500"> +${totalOff} off</small>` : ""}</button>`;
+      const chips = `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">${allChip}${groups.map(x => {
+        const k = x[keyField], on = !q && !onlyOff && k === activeKey, offN = x.tracks.filter(t => t.off).length;
+        return `<button type="button" class="btn sm" data-act="${actChip}" data-m="${esc(k)}" style="height:30px;padding:0 10px;border-radius:999px;font-size:12px;font-weight:${on ? "700" : "600"};background:${on ? "var(--accent-soft,#fff7ed)" : "var(--muted)"};border:1px solid ${on ? "var(--accent,#f97316)" : "var(--line)"};color:${on ? "var(--accent,#ea580c)" : "var(--text)"}">${esc(muTitle(k))} ${x.tracks.length - offN}${offN ? `<small style="font-weight:500"> +${offN} off</small>` : ""}</button>`;
+      }).join("")}</div>`;
+      const items = [];
+      if (q) {
+        for (const g of (m.moods || [])) {
+          for (const t of g.tracks) {
+            if (onlyOff && !t.off) continue;
+            const hay = `${t.name} ${muMoodName(g.mood)} mood ${t.from || ""}`.toLowerCase();
+            if (hay.includes(q)) items.push({ kind: "mood", k: g.mood, t });
+          }
+        }
+        for (const g of (m.ambient || [])) {
+          for (const t of g.tracks) {
+            if (onlyOff && !t.off) continue;
+            const hay = `${t.name} ${muMoodName(g.kind)} ambient place ${t.from || ""}`.toLowerCase();
+            if (hay.includes(q)) items.push({ kind: "ambient", k: g.kind, t });
+          }
+        }
+      } else {
+        for (const g of groups) {
+          const k = g[keyField];
+          if (!onlyOff && activeKey !== "all" && k !== activeKey) continue;
+          for (const t of g.tracks) {
+            if (onlyOff && !t.off) continue;
+            items.push({ kind, k, t });
+          }
+        }
+      }
+      const pageSize = 20;
+      const totalPages = Math.max(1, Math.ceil(items.length / pageSize));
+      const page = Math.min(totalPages, Math.max(1, Number(S.muPage) || 1));
+      S.muPage = page;
+      const startIdx = (page - 1) * pageSize;
+      const pageItems = items.slice(startIdx, startIdx + pageSize);
+      const addTarget = (activeKey !== "all" && activeKey !== "off") ? activeKey : (groups[0]?.[keyField] || "");
+      const addBar = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+        <small class="sub" style="font-size:12px">${q ? `Global search: <b>${items.length}</b> match${items.length === 1 ? "" : "es"} across all moods &amp; places` : `Showing <b>${items.length ? startIdx + 1 : 0}–${Math.min(startIdx + pageSize, items.length)}</b> of <b>${items.length}</b> · Turned-off tracks stay in their folder and are never picked.`}</small>
+        ${addTarget ? `<button type="button" class="btn sm primary" data-act="${isAmb ? "mu-amb-add" : "mu-add"}" data-m="${esc(addTarget)}" style="height:34px;white-space:nowrap">${ic("plus")} Add files to ${esc(muTitle(addTarget))}</button>` : ""}</div>`;
+      const allMoodKeys = (m.moods || []).map(x => x.mood);
+      const allAmbKeys = (m.ambient || []).map(x => x.kind);
+      const rows = pageItems.length ? pageItems.map((item, idx) => {
+        const itemAmb = item.kind === "ambient", k = item.k, t = item.t;
+        const url = itemAmb
+          ? `/api/studio/music/ambient/${encodeURIComponent(k)}/${encodeURIComponent(t.name)}`
+          : `/api/studio/music/track/${encodeURIComponent(k)}/${encodeURIComponent(t.name)}`;
+        const others = (itemAmb ? allAmbKeys : allMoodKeys).filter(o => o !== k);
+        const moveItems = [{ v: "", label: "Move to...", badge: "📁" }, ...others.map(o => ({ v: o, label: muTitle(o), sub: itemAmb ? "Place ambience" : "Mood folder", badge: itemAmb ? "🌿" : "🎧" }))];
+        const offAct = itemAmb ? "mu-amb-off" : "mu-off";
+        const badgeTxt = q ? `${itemAmb ? "Place" : "Mood"}: ${muTitle(k)}` : muTitle(k);
+        return `<div class="mu-card${t.off ? " is-off" : ""}">
+          <div style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;flex:1 1 260px">
+              <b class="mu-title" style="font-size:13.5px;overflow-wrap:anywhere">${esc(t.name.replace(/\.[^.]+$/, ""))}</b>
+              <span class="mu-pill">${esc(badgeTxt)}</span>
+              ${t.off ? `<span class="mu-off-badge">Off</span>` : ""}
+              <small class="sub" style="font-size:11.5px">${esc(t.from)} · ${(t.size / 1048576).toFixed(1)} MB</small>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:nowrap;flex-shrink:0">
+              <button type="button" class="mu-toggle ${t.off ? "is-off" : "is-on"}" data-act="${offAct}" data-m="${esc(k)}" data-n="${esc(t.name)}" data-off="${t.off ? 0 : 1}">${t.off ? "Turn on" : "Turn off"}</button>
+              ${searchPicker(`mu_mv_${startIdx + idx}`, "📁", `Move to another ${itemAmb ? "place" : "mood"}`, moveItems, "", `Search ${itemAmb ? "places" : "moods"}...`, {
+                align: "right", width: "110px", menuMinW: "220px",
+                attrs: `data-mu-move="1" data-kind="${item.kind}" data-from="${esc(k)}" data-name="${esc(t.name)}"`
+              })}
+            </div>
+          </div>
+          <audio controls preload="none" src="${url}" style="width:100%;height:34px"></audio>
+        </div>`;
+      }).join("") : `<div class="card" style="padding:28px;text-align:center;background:var(--muted)"><p class="sub">${q ? `No songs or ambient sounds match "${esc(q)}".` : `No tracks in this ${isAmb ? "place" : "mood"} yet. Add your own files above.`}</p></div>`;
+      const pager = totalPages > 1 ? `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">
+        <small class="sub">Page <b>${page}</b> of <b>${totalPages}</b> (${items.length} total)</small>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+          <button type="button" class="btn sm ghost" data-act="mu-page" data-p="${page - 1}" ${page <= 1 ? "disabled" : ""}>← Prev</button>
+          ${Array.from({ length: totalPages }, (_, i) => i + 1).filter(p => p === 1 || p === totalPages || Math.abs(p - page) <= 2).map((p, i, arr) => {
+            const gap = i > 0 && p - arr[i - 1] > 1 ? `<span class="sub" style="padding:0 4px">…</span>` : "";
+            return `${gap}<button type="button" class="btn sm ${p === page ? "primary" : "ghost"}" data-act="mu-page" data-p="${p}" style="min-width:34px">${p}</button>`;
+          }).join("")}
+          <button type="button" class="btn sm ghost" data-act="mu-page" data-p="${page + 1}" ${page >= totalPages ? "disabled" : ""}>Next →</button>
+        </div></div>` : "";
+      return chips + addBar + `<div style="display:flex;flex-direction:column;gap:10px">${rows}</div>` + pager;
+    }
+    function serSeriesMusicHtml(s) {
+      if (!S.music && !S.musicLoading && !S.musicError) setTimeout(() => serMusicLoad(), 0);
+      const m = S.music;
+      if (!m && S.musicError) return `<div class="card" style="padding:28px;text-align:center;background:var(--muted)"><p class="sub">Could not load music: ${esc(S.musicError)}</p><button type="button" class="btn sm primary" data-act="mu-retry" style="margin-top:10px">↻ Retry</button></div>`;
+      if (!m) return `<div class="card" style="padding:20px;background:var(--muted)"><div class="ldr">Loading show music…</div></div>`;
+      const sh = (m.shows || []).find(x => x.id === s.id) || { id: s.id, title: s.title, base: "playful", theme: "kids", tune: s.tune_instrument || "", plays: "marimba" };
+      const label = Object.fromEntries((m.instruments || []).map(i => [i.v, i.label]));
+      S.serTuneDraft = S.serTuneDraft || {};
+      const draftTune = Object.prototype.hasOwnProperty.call(S.serTuneDraft, s.id) ? S.serTuneDraft[s.id] : (sh.tune || "");
+      const tuneChanged = draftTune !== (sh.tune || "");
+      const tuneItems = (m.instruments || []).filter(i => i.ready || i.v === draftTune).map(i => ({
+        v: i.v,
+        label: i.v ? i.label : `Chosen for the show (${label[sh.plays] || sh.plays})`,
+        sub: i.v ? (i.ready ? "Ready to preview & save" : "Not downloaded") : "Auto-selected by show theme",
+        badge: "🎹"
+      }));
+      const moodGroup = (m.moods || []).find(x => x.mood === sh.base) || { mood: sh.base, tracks: [] };
+      const allTracks = moodGroup.tracks || [];
+      const activeCount = allTracks.filter(t => !t.off).length;
+      const offCount = allTracks.length - activeCount;
+      const serFilter = ["all", "active", "off"].includes(S.serMuFilter) ? S.serMuFilter : "all";
+      const shownTracks = allTracks.filter(t => serFilter === "all" ? true : serFilter === "off" ? t.off : !t.off);
+      const serFilterBar = `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">${[
+        { k: "all", lbl: `All (${allTracks.length})` },
+        { k: "active", lbl: `Active (${activeCount})` },
+        { k: "off", lbl: `Turned off (${offCount})` },
+      ].map(f => {
+        const on = serFilter === f.k, isOff = f.k === "off";
+        return `<button type="button" class="btn sm" data-act="ser-mu-filter" data-f="${f.k}" style="height:30px;padding:0 12px;border-radius:999px;font-size:12px;font-weight:${on ? "700" : "600"};background:${on ? (isOff ? "#fee2e2" : "var(--accent-soft,#fff7ed)") : "var(--card,#fff)"};border:1px solid ${on ? (isOff ? "#ef4444" : "var(--accent,#f97316)") : "var(--line)"};color:${on ? (isOff ? "#b91c1c" : "var(--accent,#ea580c)") : "var(--text)"}">${f.lbl}</button>`;
+      }).join("")}</div>`;
+      const trackRows = shownTracks.map(t => {
+        const url = `/api/studio/music/track/${encodeURIComponent(moodGroup.mood)}/${encodeURIComponent(t.name)}`;
+        return `<div class="mu-card${t.off ? " is-off" : ""}">
+          <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;flex:1 1 240px">
+              <b class="mu-title" style="font-size:13px">${esc(t.name.replace(/\.[^.]+$/, ""))}</b>
+              ${t.off ? `<span class="mu-off-badge">Off</span>` : ""}
+              <small class="sub" style="font-size:11.5px">${esc(t.from)} · ${(t.size / 1048576).toFixed(1)} MB</small>
+            </div>
+            <button type="button" class="mu-toggle ${t.off ? "is-off" : "is-on"}" data-act="mu-off" data-m="${esc(moodGroup.mood)}" data-n="${esc(t.name)}" data-off="${t.off ? 0 : 1}">${t.off ? "Turn on" : "Turn off"}</button>
+          </div>
+          <audio controls preload="none" src="${url}" style="width:100%;height:34px"></audio>
+        </div>`;
+      }).join("") || `<p class="sub">No tracks in <b>${esc(muTitle(sh.base))}</b> yet.</p>`;
+      return `<div style="display:flex;flex-direction:column;gap:16px">
+        <div class="card" style="padding:20px 24px;border-radius:14px;background:var(--muted);border:1px solid var(--line)">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
+            <div><h3 style="font-size:17px;font-weight:700;margin:0">🎼 Show Tune &amp; Sound Style</h3>
+              <p class="sub" style="font-size:12.5px;margin:4px 0 0">Saved instrument: <b>${esc(sh.tune ? (label[sh.tune] || sh.tune) : `Chosen for the show (${label[sh.plays] || sh.plays})`)}</b> · Base mood: <span class="mu-pill">${esc(muTitle(sh.base))}</span> · Theme: <b>${esc(muTitle(sh.theme))}</b></p></div>
+            <button type="button" class="btn sm ghost" data-act="mu-open-mood" data-m="${esc(sh.base)}">🎵 Open full Music &amp; Ambience library</button>
+          </div>
+          ${m.real ? "" : `<p class="sub" style="font-size:12px;margin:10px 0 0">Real instrument sounds are not downloaded yet, so tunes play on synth. Run <b>python -m studio.fetch_assets instruments</b>.</p>`}
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px">
+            ${searchPicker("mu_tune_pick", "🎼", "The tune's instrument", tuneItems, draftTune, "Search instruments...", {
+              width: "260px", menuMinW: "300px", attrs: `data-sid="${esc(sh.id)}"`
+            })}
+            <button type="button" class="btn sm ghost" data-act="mu-hear" data-sid="${esc(sh.id)}" style="height:36px;white-space:nowrap;border:1px solid var(--line);background:var(--card,#fff)">▶ Hear the tune</button>
+            <button type="button" class="btn sm primary" data-act="mu-save-tune" data-sid="${esc(sh.id)}" style="height:36px;white-space:nowrap" ${tuneChanged ? "" : "disabled"}>💾 ${tuneChanged ? "Save tune" : "Saved"}</button>
+          </div>
+        </div>
+        <div class="card" style="padding:20px 24px;border-radius:14px;background:var(--muted);border:1px solid var(--line)">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">
+            <div><h3 style="font-size:16px;font-weight:700;margin:0">🎧 ${esc(muTitle(sh.base))} Tracks for This Show (${activeCount} active${offCount ? ` · ${offCount} off` : ""})</h3>
+              <p class="sub" style="font-size:12px;margin:3px 0 0">All tracks in this show's base mood. Turned-off tracks stay visible here and are skipped for future episodes.</p></div>
+            <button type="button" class="btn sm primary" data-act="mu-add" data-m="${esc(sh.base)}" style="height:34px">${ic("plus")} Add files to ${esc(muTitle(sh.base))}</button>
+          </div>
+          ${serFilterBar}
+          <div style="display:flex;flex-direction:column;gap:10px">${trackRows}</div>
+        </div>
+      </div>`;
+    }
+    async function muSetTune(sid, v) {
+      try {
+        await send("/api/series/" + encodeURIComponent(sid), { tune_instrument: v }, "PUT");
+        const r = await api("/api/studio/music").catch(() => null); if (r) S.music = r;
+        if (S.activeSeries?.id === sid) S.activeSeries.tune_instrument = v;
+        if (S.serTuneDraft) delete S.serTuneDraft[sid];
+        toast("Saved: the next episodes play the tune on it", "ok");
+        drawSeriesStudio();
+      } catch (e) { toast(e.message || "Could not save it", "bad"); }
+    }
+    async function muMove(mood, name, to) {
+      if (!to) return;
+      try { S.music = { ...S.music, ...await send(`/api/studio/music/track/${encodeURIComponent(mood)}/${encodeURIComponent(name)}`, { move: to }) }; toast(`Moved to ${muTitle(to)}`, "ok"); }
+      catch (e) { toast(e.message || "Could not move it", "bad"); }
+      drawSeriesStudio();
+    }
+    async function muMoveAmb(kind, name, to) {
+      if (!to) return;
+      try { S.music = { ...S.music, ...await send(`/api/studio/music/ambient/${encodeURIComponent(kind)}/${encodeURIComponent(name)}`, { move: to }) }; toast(`Moved to ${muTitle(to)}`, "ok"); }
+      catch (e) { toast(e.message || "Could not move it", "bad"); }
+      drawSeriesStudio();
+    }
+    window.muSetTune = muSetTune; window.muMove = muMove; window.muMoveAmb = muMoveAmb;
     function serMovesPage() {
       const head = `<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap;margin-bottom:16px">
         <div style="flex:1;min-width:240px"><h2 style="font-size:20px;margin:0">🎬 Movements</h2><p class="sub" style="font-size:12.5px;margin:4px 0 0">Everything the characters can do besides the hand-made actions, for every series. A new action a script needs is designed by the AI once and kept here.</p></div>
@@ -23922,7 +24349,7 @@
           <input id="mv_new_sentence" placeholder="A sentence, e.g. The guard salutes the king." style="height:36px;flex:3 1 260px;font-size:13px" />
           <button type="button" class="btn sm primary" data-act="mv-teach" style="height:36px;white-space:nowrap">${ic("sparkle")} Generate</button>
         </div></div>`;
-      const search = `<input id="mv_search" value="${esc(S.moveSearch || "")}" oninput="S.moveSearch=this.value;serMovesLists()" placeholder="Search, e.g. monkey, रोना, drums…" style="height:34px;width:100%;max-width:420px;font-size:13px;margin-bottom:14px" />`;
+      const search = `<label class="sq-wrap" style="max-width:420px;margin-bottom:14px"><span class="sq-ico" aria-hidden="true">🔍</span><input id="mv_search" value="${esc(S.moveSearch || "")}" oninput="S.moveSearch=this.value;serMovesLists()" placeholder="Search, e.g. monkey, रोना, drums…" style="height:34px;width:100%;font-size:13px;padding-left:34px" /></label>`;
       return head + teach + search + `<div id="mv_lists">${serMovesListsHtml(ai, rec, m.builtin || [])}</div>`;
     }
     function serMovesListsHtml(ai, rec, builtin = (S.moves?.builtin || [])) {
@@ -24111,11 +24538,13 @@
         if (r.next_ep) { S.draftNextEp = r.next_ep; S.draftContinuity = r.continuity || "arc"; }
         if (id && S.draftScript?._draft_id === id) (r.scenes || []).forEach((srv, i) => {
           const sn = S.draftScript.scenes?.[i];
-          if (!sn || serSaid(sn) !== srv._said) return;   // (rewritten on the page meanwhile)
+          // (rewritten on the page meanwhile; the words the acting was written for count as the same: writing the
+          // acting may tidy the lines, and the page then still holds the words it was written for)
+          if (!sn || (serSaid(sn) !== srv._said && serSaid(sn) !== srv._acting_for)) return;
           if (sn._acting === "done" && serHasActing(sn)) return;   // (already here, maybe edited: the page's wins)
           if (sn._acting === "cleared" && !serHasActing(sn) && !["queued", "done", "failed"].includes(srv._acting)) return;
           if (srv._acting === sn._acting && srv._acting !== "done") return;
-          ["setup", "lines", "mentions", "_acting", "_act_error", "_act_tries"].forEach(k => { if (k in srv) sn[k] = srv[k]; });
+          ["setup", "lines", "mentions", "_acting", "_act_error", "_act_tries", "_acting_for"].forEach(k => { if (k in srv) sn[k] = srv[k]; });
           serActingRedraw(i);
         });
         serDraftRefreshBits();
@@ -24138,7 +24567,10 @@
       });
       scenes.forEach((sn, i) => { if (!prompt(sn, i)) h.no_prompt.push(i + 1); });
       const said = new Set(scenes.flatMap(sn => (sn.lines || []).map(l => String(l?.speaker || "").trim().toLowerCase())));
-      h.cast_missing = (sc?.cast || []).filter(n => { const w = String(n).trim().toLowerCase(); return !said.has(w) && ![...said].some(x => x.startsWith(w)); });
+      // a name counts in either spelling: a Hindi show's lines say कबीर for Kabeer (the show's saved Hindi spelling)
+      const hiOf = n => String(((S.activeSeries?.characters || []).find(c => String(c.name || "").trim().toLowerCase() === String(n).trim().toLowerCase()) || {}).name_hi || "").trim().toLowerCase();
+      h.cast_missing = (sc?.cast || []).filter(n => { const w = String(n).trim().toLowerCase(), hi = hiOf(n);
+        return !said.has(w) && ![...said].some(x => x.startsWith(w)) && !(hi && (said.has(hi) || [...said].some(x => x.startsWith(hi)))); });
       const why = [];
       if (h.writing.length) why.push(`acting is still being written for scene${h.writing.length > 1 ? "s" : ""} ${h.writing.join(", ")}`);
       if (h.failed.length) why.push(`acting could not be added to scene${h.failed.length > 1 ? "s" : ""} ${h.failed.join(", ")}`);
@@ -24277,6 +24709,17 @@
       </div>
       <div style="flex:1 1 340px;min-width:0;display:grid;gap:12px;align-content:start">
         <div style="background:var(--muted);padding:14px 16px;border-radius:12px;border:1px solid var(--line);display:grid;gap:10px">
+          <div style="font-size:13px"><b>🏷️ Name</b></div>
+          <div style="font-size:12px;color:var(--faint)">Rename the character here. The look, picture and voice stay, and scripts already written with the old name still find them.</div>
+          <label class="f" style="font-size:12px;margin:0">Name
+            <input id="char_name_en" value="${esc(c.name || "")}" maxlength="40" placeholder="e.g. Danny" style="height:36px" /></label>
+          ${String(S.activeSeries?.default_language || "").toLowerCase().startsWith("hi") ? `<label class="f" style="font-size:12px;margin:0">Name in Hindi letters <small class="sub" style="font-weight:500">(how the voice says it and the captions show it)</small>
+            <input id="char_name_hi" value="${esc(c.name_hi || "")}" placeholder="e.g. छोटू — left empty, PeakCut spells it" style="height:36px" /></label>` : ""}
+          <div class="row" style="gap:8px;align-items:center">
+            <button type="button" class="btn sm" data-act="ser-char-rename" data-cid="${esc(charId)}">Save name</button>
+          </div>
+        </div>
+        <div style="background:var(--muted);padding:14px 16px;border-radius:12px;border:1px solid var(--line);display:grid;gap:10px">
           <div style="font-size:13px"><b>🎙️ Voice</b></div>
           <div style="font-size:12px;color:var(--faint)">Pick a voice, set its speed and pitch, press Listen, then Save voice.
             Episodes already made keep their sound until they are made again.</div>
@@ -24295,8 +24738,6 @@
               ${voiceSteps("char_voice_pitch", [-30, -20, -14, -7, 0, 7, 14, 20, 30], c.voice_pitch, " Hz", "Pitch", "deeper", "higher")}
             </div>
           </div>
-          ${String(S.activeSeries?.default_language || "").toLowerCase().startsWith("hi") ? `<label class="f" style="font-size:12px;margin:0">Name in Hindi letters <small class="sub" style="font-weight:500">(how the voice says it and the captions show it)</small>
-            <input id="char_name_hi" value="${esc(c.name_hi || "")}" placeholder="e.g. छोटू — left empty, PeakCut spells it" style="height:36px" /></label>` : ""}
           <div class="row" style="gap:8px;align-items:center">
             <button type="button" class="btn sm ghost" data-act="ser-char-voice-try" data-cid="${esc(charId)}">▶ Listen</button>
             <button type="button" class="btn sm" data-act="ser-char-voice-save" data-cid="${esc(charId)}">Save voice</button>
@@ -24504,14 +24945,14 @@
 
       ${S.libView === 'series' ? `
         <div style="position:relative;flex:1;max-width:440px;min-width:180px">
-          <span style="position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--faint);pointer-events:none;display:inline-flex;align-items:center">${ic("search")}</span>
+          <span class="sq-ico" aria-hidden="true">🔍</span>
           <input id="ser_lib_search" type="text" autocomplete="off" placeholder="Search series, genres, or episode titles..." value="${esc(S.serSearchQuery || '')}"
             style="width:100%;height:38px;padding:0 32px 0 36px;border-radius:10px;border:1px solid var(--line-2);background:#fff;font-size:13.5px;outline:none;transition:border-color .15s ease" />
           ${S.serSearchQuery ? `<button type="button" data-act="ser-clear-search" title="Clear search" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);border:none;background:transparent;cursor:pointer;color:var(--faint);font-size:14px;padding:4px;line-height:1">✕</button>` : ''}
         </div>
       ` : ''}
 
-      ${S.libView === 'series' ? `<button type="button" class="btn sm ghost" data-act="q-open" style="height:38px;flex-shrink:0;display:flex;align-items:center;gap:6px;white-space:nowrap" title="Approved episodes made one after the other, e.g. overnight">🌙 Queue${S.queueCount ? ` (${S.queueCount})` : ""}</button><button type="button" class="btn sm ghost" data-act="mv-open" style="height:38px;flex-shrink:0;display:flex;align-items:center;gap:6px;white-space:nowrap" title="Every movement the characters can do, for all series">🎬 Movements</button><button class="btn sm primary" data-act="ser-new-show-btn" style="white-space:nowrap;flex-shrink:0">${ic("plus")} New Show</button>` : ''}
+      ${S.libView === 'series' ? `<button type="button" class="btn sm ghost" data-act="q-open" style="height:38px;flex-shrink:0;display:flex;align-items:center;gap:6px;white-space:nowrap" title="Approved episodes made one after the other, e.g. overnight">🌙 Queue${S.queueCount ? ` (${S.queueCount})` : ""}</button><button type="button" class="btn sm ghost" data-act="mv-open" style="height:38px;flex-shrink:0;display:flex;align-items:center;gap:6px;white-space:nowrap" title="Every movement the characters can do, for all series">🎬 Movements</button><button type="button" class="btn sm ghost" data-act="mu-open" style="height:38px;flex-shrink:0;display:flex;align-items:center;gap:6px;white-space:nowrap" title="Each show's tune and every mood's tracks: hear, turn off, move, add">🎵 Music</button><button class="btn sm primary" data-act="ser-new-show-btn" style="white-space:nowrap;flex-shrink:0">${ic("plus")} New Show</button>` : ''}
     </div>
     ${S.libView === 'series' ? `
       <div class="ser-organizer" style="display:grid;gap:16px;margin-bottom:24px">
@@ -24647,7 +25088,12 @@
         if (q && !`${x.title || ""} ${x.genre || ""} ${x.format || ""} ${x.default_language || ""}`.toLowerCase().includes(q)) return false;
         return true;
       });
-      const shown = (curTab === "recent" && !q && !fmtVal) ? filtered.slice(0, 6) : filtered;
+      // Recently worked on: the 10 latest. All shows (or a search or a filter): 20 to a page, with page buttons below
+      const RECENT_N = 10, PAGE_N = 20;
+      const paged = !(curTab === "recent" && !q && !fmtVal);
+      const pages = paged ? Math.max(1, Math.ceil(filtered.length / PAGE_N)) : 1;
+      const page = Math.min(Math.max(1, S.serHubPage || 1), pages);
+      const shown = paged ? filtered.slice((page - 1) * PAGE_N, page * PAGE_N) : filtered.slice(0, RECENT_N);
       const kpis = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:12px;margin-bottom:18px">
         <div class="card ser-kpi-card">
           <div class="sub" style="font-size:11.5px;font-weight:600">🎬 Total Shows</div>
@@ -24677,6 +25123,13 @@
             <span class="ser-kpi-pill">Open →</span>
           </div>
         </div>
+        <div class="card ser-kpi-card ser-kpi-btn" data-act="mu-open" role="button" tabindex="0" title="Open the Music page">
+          <div class="sub" style="font-size:11.5px;font-weight:600">🎵 Music</div>
+          <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px">
+            <b style="font-size:18px;line-height:1.2">Tunes & tracks</b>
+            <span class="ser-kpi-pill">Open →</span>
+          </div>
+        </div>
       </div>`;
       const topBar = `<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px">
         <div><h2 style="font-size:20px;margin:0">Your Shows</h2><p class="sub" style="font-size:12.5px;margin:2px 0 0">Pick a show card to open its studio, or create a new show.</p></div>
@@ -24685,7 +25138,7 @@
         </div>
       </div>`;
       const tabs = [
-        { k: "recent", label: `🕒 Recently Worked On (${Math.min(6, sorted.length)})` },
+        { k: "recent", label: `🕒 Recently Worked On (${Math.min(RECENT_N, sorted.length)})` },
         { k: "all", label: `📁 All Shows (${list.length})` }
       ];
       const fmtSelect = `<div style="flex-shrink:0;max-width:100%">${searchPicker("ser_hub_fmt", "🎭", "Filter by format or genre", fmtOpts, fmtVal, "Search formats or genres...")}</div>`;
@@ -24694,7 +25147,7 @@
         const on = curTab === tb.k && !fmtVal;
         return `<button type="button" class="btn sm" data-act="ser-hub-tab" data-t="${tb.k}" style="height:34px;padding:0 12px;border-radius:999px;white-space:nowrap;font-weight:${on ? "700" : "600"};background:${on ? "var(--brand-soft)" : "var(--muted)"};border:1px solid ${on ? "var(--brand-line)" : "var(--line)"};color:${on ? "var(--brand-ink)" : "var(--text)"}">${tb.label}</button>`;
       }).join("")}${fmtSelect}</div>
-        <input id="ser_hub_search" class="ser-hub-search-inp" value="${esc(S.serHubSearch || "")}" oninput="S.serHubSearch=this.value;serHubCards()" placeholder="Search shows, genre, language…" />
+        <label class="ser-hub-search"><span class="sq-ico" aria-hidden="true">🔍</span><input id="ser_hub_search" type="search" autocomplete="off" aria-label="Search shows" value="${esc(S.serHubSearch || "")}" oninput="S.serHubSearch=this.value;S.serHubPage=1;serHubCards()" placeholder="Search shows, genre, language…" /></label>
       </div>`;
       const cards = shown.length ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr));gap:14px">${shown.map(x => {
         const eps = x.episodes_count ?? (x.episodes || []).length ?? 0;
@@ -24732,7 +25185,17 @@
         </div>`;
       }).join("")}</div>`
         : `<div class="card" style="padding:36px;text-align:center;background:var(--muted)"><p class="sub">No shows match your filter.</p></div>`;
-      return topBar + kpis + filterBar + `<div id="ser_hub_cards">${cards}</div>`;
+      const pager = paged && pages > 1 ? `<div class="ser-hub-pager">
+        <small class="sub">Page <b>${page}</b> of <b>${pages}</b> · showing ${(page - 1) * PAGE_N + 1}–${Math.min(page * PAGE_N, filtered.length)} of ${filtered.length} shows</small>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+          <button type="button" class="btn sm ghost" data-act="ser-hub-page" data-p="${page - 1}" ${page <= 1 ? "disabled" : ""}>← Prev</button>
+          ${Array.from({ length: pages }, (_, i) => i + 1).filter(n => n === 1 || n === pages || Math.abs(n - page) <= 2).map((n, i, arr) => {
+        const gap = i > 0 && n - arr[i - 1] > 1 ? `<span class="sub" style="padding:0 4px">…</span>` : "";
+        return `${gap}<button type="button" class="btn sm ${n === page ? "primary" : "ghost"}" data-act="ser-hub-page" data-p="${n}" style="min-width:34px">${n}</button>`;
+      }).join("")}
+          <button type="button" class="btn sm ghost" data-act="ser-hub-page" data-p="${page + 1}" ${page >= pages ? "disabled" : ""}>Next →</button>
+        </div></div>` : "";
+      return topBar + kpis + filterBar + `<div id="ser_hub_cards">${cards}${pager}</div>`;
     }
     function serHubCards() {
       const el = document.getElementById("ser_hub_cards");
@@ -24751,6 +25214,18 @@
       if (S.queueOpen) {   // the overnight queue: one for the whole studio
         box.innerHTML = serQueuePage();
         if (!S.queue && !S.queueLoading) serQueueLoad();
+        return;
+      }
+      if (S.musicOpen) {   // the Music page: one for the whole studio (Step 6 part A4)
+        const wasFocused = document.activeElement?.id === "mu_search";
+        const selStart = wasFocused ? document.activeElement.selectionStart : null;
+        const selEnd = wasFocused ? document.activeElement.selectionEnd : null;
+        box.innerHTML = serMusicPage();
+        if (wasFocused) {
+          const inp = $("#mu_search");
+          if (inp) { inp.focus(); if (selStart != null) inp.setSelectionRange(selStart, selEnd); }
+        }
+        if (!S.music && !S.musicLoading && !S.musicError) serMusicLoad();
         return;
       }
       if (S.movesOpen) {   // the Movements page: one for the whole studio, not for this series
@@ -24785,7 +25260,7 @@
           ]).then(([pr, q]) => {
             S.prodAll = pr.productions || [];
             if (q) { S.queue = q; S.queueCount = q.waiting || 0; }
-            if (S.view === "series" && S.serHub !== false && !S.queueOpen && !S.movesOpen) {
+            if (S.view === "series" && S.serHub !== false && !S.queueOpen && !S.movesOpen && !S.musicOpen) {
               const b = $("#seriesStudio") || $("#view"); if (b) b.innerHTML = serDashboardHtml();
             }
           });
@@ -25196,6 +25671,9 @@
       else if (S.serTab === "places") {
         bodyHtml = serPlacesHtml(s);
       }
+      else if (S.serTab === "music") {
+        bodyHtml = serSeriesMusicHtml(s);
+      }
       else if (S.serTab === "cast") {
         const chars = s.characters || [];
         bodyHtml = `
@@ -25216,6 +25694,7 @@
             <div>
               <div style="position:relative;width:100%;height:160px;border-radius:10px;overflow:hidden;background:#18181b;margin-bottom:12px;border:1px solid var(--line);cursor:pointer" data-act="ser-char-preview" data-cid="${esc(charId)}">
                 <img src="/api/series/${encodeURIComponent(s.id)}/characters/${encodeURIComponent(charId)}/avatar.jpg?v=${S.avatarVer || 1}" alt="${esc(c.name)}" style="width:100%;height:100%;object-fit:cover;display:block" onerror="this.onerror=null;this.src='/brand/favicon.svg'" />
+                <button type="button" class="btn sm icon th-del" data-act="ser-char-delete" data-cid="${esc(charId)}" data-name="${esc(c.name)}" title="Delete this character from the show" aria-label="Delete ${esc(c.name)}">${ic("trash")}</button>
               </div>
               <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:6px">
                 <div>
@@ -25416,6 +25895,7 @@
           <button type="button" class="btn sm ghost" data-act="ser-delete-show" data-sid="${esc(s.id)}" data-title="${esc(s.title)}" style="color:#ef4444;border-color:rgba(239,68,68,0.25);height:36px;display:flex;align-items:center;gap:6px" title="Delete this show">${ic("trash")} Delete</button>
           <button type="button" class="btn sm" data-act="q-open" style="height:36px;padding:0 12px;background:var(--muted);border:1px solid var(--line-2,#d5cec6);color:var(--text);font-weight:600;border-radius:10px;flex-shrink:0;display:flex;align-items:center;gap:6px;white-space:nowrap" title="Approved episodes made one after the other, e.g. overnight">🌙 Queue${S.queueCount ? ` (${S.queueCount})` : ""}</button>
           <button type="button" class="btn sm" data-act="mv-open" style="height:36px;padding:0 12px;background:var(--muted);border:1px solid var(--line-2,#d5cec6);color:var(--text);font-weight:600;border-radius:10px;display:flex;align-items:center;gap:6px;white-space:nowrap" title="Every movement the characters can do, for all series">🎬 Movements</button>
+          <button type="button" class="btn sm" data-act="mu-open" style="height:36px;padding:0 12px;background:var(--muted);border:1px solid var(--line-2,#d5cec6);color:var(--text);font-weight:600;border-radius:10px;display:flex;align-items:center;gap:6px;white-space:nowrap" title="Each show's tune and every mood's tracks: hear, turn off, move, add">🎵 Music</button>
           <button class="btn sm primary" data-act="ser-new-show-btn" style="height:36px;display:flex;align-items:center;gap:6px">${ic("plus")} New Show</button>
           </div>
         </div>
@@ -26115,8 +26595,12 @@
           S.serPitches = null;
           S.draftScript = null;
           S.serProdStatus = null;
+          // straight into this show's own studio (3 December: it landed on the list of all shows instead, because
+          // opening Series Studio goes to that list unless told to keep what is set here)
+          S.serHub = false; S.serTab = "pitches";
+          S.queueOpen = false; S.movesOpen = false; S.musicOpen = false;
           await loadSeriesData(true);
-          return go("series");
+          return go("series", "keep");   // (the address becomes /app/series/<this show>)
         }
         if (a === "ser-delete-show") {
           const sid = d.sid;
@@ -26217,7 +26701,7 @@
               S.activeSeriesId = d.sid; S.activeSeries = null; S.serPitches = null; S.serProdStatus = null; S.epCast = null;
               await loadSeriesData(true);
             }
-            S.serHub = false; S.queueOpen = false; S.movesOpen = false;
+            S.serHub = false; S.queueOpen = false; S.movesOpen = false; S.musicOpen = false;
             S.draftScript = sc; S.serTab = "script";
             remember("series", "clips");
             if (S.serProdStatus && S.serProdStatus.status !== "rendering") S.serProdStatus = null;   // the editor, not the old panel
@@ -26640,7 +27124,61 @@
           serDraftSaveNow();
           return drawSeriesStudio();
         }
-        if (a === "mv-open") { S.movesOpen = true; S.moves = null; S.movesError = ""; return drawSeriesStudio(); }
+        if (a === "mv-open") { S.movesOpen = true; S.musicOpen = false; S.moves = null; S.movesError = ""; return drawSeriesStudio(); }
+        if (a === "mu-open") { S.musicOpen = true; S.movesOpen = false; S.queueOpen = false; S.music = null; S.musicError = ""; S.muPage = 1; if (S.view !== "series") return go("series", "keep"); return drawSeriesStudio(); }
+        if (a === "mu-open-mood") { S.musicOpen = true; S.movesOpen = false; S.queueOpen = false; S.muTab = "tracks"; S.muMood = d.m || "all"; S.muSearch = ""; S.muPage = 1; return drawSeriesStudio(); }
+        if (a === "mu-close") { S.musicOpen = false; window._muAudio?.pause(); return drawSeriesStudio(); }
+        if (a === "mu-retry") { S.musicError = ""; S.music = null; return drawSeriesStudio(); }
+        if (a === "mu-tab") { S.muTab = d.t; S.muSearch = ""; S.muPage = 1; window._muAudio?.pause(); return drawSeriesStudio(); }
+        if (a === "mu-mood") { S.muMood = d.m; S.muOnlyOff = false; S.muSearch = ""; S.muPage = 1; return drawSeriesStudio(); }
+        if (a === "mu-amb-kind") { S.muAmbKind = d.m; S.muOnlyOff = false; S.muSearch = ""; S.muPage = 1; return drawSeriesStudio(); }
+        if (a === "mu-toggle-off-filter") { S.muOnlyOff = !S.muOnlyOff; S.muPage = 1; return drawSeriesStudio(); }
+        if (a === "ser-mu-filter") { S.serMuFilter = d.f || "all"; return drawSeriesStudio(); }
+        if (a === "mu-clear-search") { S.muSearch = ""; S.muPage = 1; const el = $("#mu_search"); if (el) { el.value = ""; el.focus(); } serMusicUpdate(); return; }
+        if (a === "mu-page") { S.muPage = Math.max(1, +d.p || 1); serMusicUpdate(); $("#mu_body")?.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
+        if (a === "mu-hear") {
+          const tune = (S.serTuneDraft && Object.prototype.hasOwnProperty.call(S.serTuneDraft, d.sid))
+            ? S.serTuneDraft[d.sid]
+            : ($("#mu_tune_pick")?.value ?? "");
+          window._muAudio?.pause();
+          window._muAudio = new Audio(`/api/studio/music/tune/${encodeURIComponent(d.sid)}.wav?tune=${encodeURIComponent(tune)}&t=${Date.now()}`);
+          window._muAudio.play().catch(() => toast("The tune could not be played", "bad"));
+          return;
+        }
+        if (a === "mu-save-tune") {
+          const tune = (S.serTuneDraft && Object.prototype.hasOwnProperty.call(S.serTuneDraft, d.sid))
+            ? S.serTuneDraft[d.sid]
+            : ($("#mu_tune_pick")?.value ?? "");
+          return muSetTune(d.sid, tune);
+        }
+        if (a === "mu-off" || a === "mu-amb-off") {
+          const turningOff = d.off === "1";
+          if (turningOff && !await ask(`Turn off "${d.n.replace(/\.[^.]+$/, "")}"?`, "It stays in its folder and will not be picked for future episodes. You can turn it back on any time.", "Turn off", true)) return;
+          const ep = a === "mu-amb-off"
+            ? `/api/studio/music/ambient/${encodeURIComponent(d.m)}/${encodeURIComponent(d.n)}`
+            : `/api/studio/music/track/${encodeURIComponent(d.m)}/${encodeURIComponent(d.n)}`;
+          try { S.music = { ...S.music, ...await send(ep, { off: turningOff }) }; toast(turningOff ? "Turned off: it is not picked any more" : "Turned on", "ok"); }
+          catch (e) { toast(e.message || "Could not change it", "bad"); }
+          return drawSeriesStudio();
+        }
+        if (a === "mu-add" || a === "mu-amb-add") {
+          const target = d.m, isAmb = a === "mu-amb-add", pick = document.createElement("input");
+          pick.type = "file"; pick.multiple = true; pick.accept = "audio/*,.mp3,.wav,.m4a,.ogg,.flac";
+          pick.onchange = async () => {
+            const files = [...pick.files]; if (!files.length) return;
+            const done = busy(b, "Adding…"); let ok = 0;
+            for (const f of files) {
+              if (f.size > 60 * 1024 * 1024) { toast(`${f.name} is over 60 MB`, "bad"); continue; }
+              const fd = new FormData(); fd.append("file", f);
+              const ep = isAmb ? `/api/studio/music/ambient/${encodeURIComponent(target)}/add` : `/api/studio/music/${encodeURIComponent(target)}/add`;
+              try { const r = await api(ep, { method: "POST", body: fd }); S.music = { ...S.music, moods: r.moods, ambient: r.ambient }; ok++; }
+              catch (e) { toast(`${f.name}: ${e.message || "could not be added"}`, "bad"); }
+            }
+            done(); if (ok) toast(`Added ${ok} track${ok > 1 ? "s" : ""} to ${muMoodName(target)}`, "ok");
+            drawSeriesStudio();
+          };
+          return pick.click();
+        }
         if (a === "mv-close") { S.movesOpen = false; return drawSeriesStudio(); }
         if (a === "mv-retry") { S.movesError = ""; S.moves = null; return drawSeriesStudio(); }
         if (a === "mv-preview") { S.movePrev = S.movePrev || {}; S.movePrev[d.n] = !S.movePrev[d.n]; return serMovesLists(); }
@@ -26854,6 +27392,28 @@
           S.narrativeEp = S.narrativeEp === epNum ? null : epNum;
           return drawSeriesStudio();
         }
+        if (a === "ser-char-rename") {
+          // a new name (and its Hindi spelling); the character's look, picture and voice stay
+          const name = $("#char_name_en")?.value?.trim() || "";
+          if (!name) return toast("Write a name", "warn");
+          const body = { name };
+          if ($("#char_name_hi")) body.name_hi = $("#char_name_hi").value.trim();
+          const done = busy(b, "Saving…");
+          try { await send(`/api/series/${encodeURIComponent(S.activeSeriesId)}/characters/${encodeURIComponent(d.cid)}/rename`, body); }
+          catch (err) { done(); return toast(err.message || "Could not rename", "bad"); }
+          done();
+          toast("Name saved", "ok");
+          $("#formdlg")?.close();
+          await loadSeriesData(true);
+          return drawSeriesStudio();
+        }
+        if (a === "ser-char-delete") {
+          if (!await ask(`Delete “${d.name}”?`, "They are taken out of this show: new scripts and episodes no longer use them. Episodes already made keep them.", "Delete", true)) return;
+          try { await send(`/api/series/${encodeURIComponent(S.activeSeriesId)}/characters/${encodeURIComponent(d.cid)}`, {}, "DELETE"); toast("Deleted", "ok"); }
+          catch (err) { return toast(err.message || "Could not delete", "bad"); }
+          await loadSeriesData(true);
+          return drawSeriesStudio();
+        }
         if (a === "ser-char-voice-try" || a === "ser-char-voice-save") {
           // Listen: a short line in the voice as set now (nothing saved); Save voice: the character keeps it
           const body = {
@@ -27043,7 +27603,8 @@
               ...($("#ss_lang")?.value ? { default_language: $("#ss_lang").value } : {}),
               ...($("#ss_ratio")?.value ? { aspect_ratio: $("#ss_ratio").value } : {}),
               ...($("#ss_cont")?.value ? { continuity: $("#ss_cont").value } : {}),
-              ...($("#ss_capscript")?.value ? { caption_script: $("#ss_capscript").value } : {})
+              ...($("#ss_capscript")?.value ? { caption_script: $("#ss_capscript").value } : {}),
+              ...($("#ss_capfont")?.value ? { caption_font: $("#ss_capfont").value } : {})
             }, "PUT");
             $("#formdlg").close();
             toast("Show settings saved: the next episodes follow them", "ok");
@@ -27271,7 +27832,7 @@
           return;
         }
         if (a === "q-open-ep") {   // a made episode: its show, at the Episodes tab
-          S.queueOpen = false; S.movesOpen = false; clearTimeout(_queueTimer);
+          S.queueOpen = false; S.movesOpen = false; S.musicOpen = false; clearTimeout(_queueTimer);
           if (d.sid !== S.activeSeriesId) {
             S.activeSeriesId = d.sid; S.activeSeries = null; S.draftScript = null; S.serPitches = null; S.epCast = null;
             await loadSeriesData(true);
@@ -27282,7 +27843,7 @@
           return drawSeriesStudio();
         }
         if (a === "q-open-prod") {   // an episode being made: its series, at the production panel
-          S.queueOpen = false; S.movesOpen = false; clearTimeout(_queueTimer);
+          S.queueOpen = false; S.movesOpen = false; S.musicOpen = false; clearTimeout(_queueTimer);
           if (d.sid !== S.activeSeriesId) {
             S.activeSeriesId = d.sid; S.activeSeries = null; S.draftScript = null; S.serPitches = null; S.epCast = null;
             await loadSeriesData(true);
@@ -27295,11 +27856,12 @@
           serWatchProduction(d.sid, +d.ep);
           return drawSeriesStudio();
         }
-        if (a === "q-open") { S.queueOpen = true; S.movesOpen = false; S.queue = null; S.queueError = ""; if (S.view !== "series") return go("series", "keep"); return drawSeriesStudio(); }
+        if (a === "q-open") { S.queueOpen = true; S.movesOpen = false; S.musicOpen = false; S.queue = null; S.queueError = ""; if (S.view !== "series") return go("series", "keep"); return drawSeriesStudio(); }
         if (a === "q-close") { S.queueOpen = false; clearTimeout(_queueTimer); return drawSeriesStudio(); }
         if (a === "q-tab") { S.qTab = d.t; return drawSeriesStudio(); }
         if (a === "mv-tab") { S.mvTab = d.t; serMovesLists(); return; }
-        if (a === "ser-hub-tab") { S.serHubTab = d.t; S.serHubFmt = ""; return drawSeriesStudio(); }
+        if (a === "ser-hub-tab") { S.serHubTab = d.t; S.serHubFmt = ""; S.serHubPage = 1; return drawSeriesStudio(); }
+        if (a === "ser-hub-page") { S.serHubPage = Math.max(1, +d.p || 1); serHubCards(); $("#ser_hub_cards")?.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
         if (a === "ser-hub-back") { S.serHub = true; remember("series", "clips"); return drawSeriesStudio(); }
         if (a === "ser-hub-open") {
           S.serHub = false; S.activeSeriesId = d.sid; S.serTab = d.t || "pitches";

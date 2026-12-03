@@ -161,7 +161,7 @@ check("stage directions are read from brackets only", blocking.directions("(рдкр
 
 
 # ---------------------------------------------------------------- a real render
-def fake_lines(lines, out_audio, gap=0.35):
+def fake_lines(lines, out_audio, gap=0.35, on_line=None):
     t, words, spans = 0.0, [], []
     for ln in lines:
         d = max(0.8, min(2.5, len(ln["text"]) * 0.05))

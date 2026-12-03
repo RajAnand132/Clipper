@@ -3,6 +3,7 @@
 // (falling stars, fireworks, rain, lightning…) play, and the camera and the characters look at them.
 // Everything is a function of t, like the rest of the runtime.
 import * as THREE from "three";
+import { makeAnimal, poseAnimal } from "./animals.js";
 import { hasModel, modelFit } from "./models.js";
 
 const clamp01 = x => Math.max(0, Math.min(1, x));
@@ -16,6 +17,24 @@ export const rideYaw = p => p.seat_thing ? 0 : p.away ? Math.PI / 2 : (p.side ||
 const VEHICLES = new Set(["car", "bicycle", "auto", "bus", "tractor", "cart", "scooter"]);
 // the height a thing put on these rests at, for the ones built before `rim` (the seat, the stew, the lid)
 const SURFACE = { pot: 0.6, box: 0.7, treasure: 0.55, bench: 0.44, chair: 0.48, stool: 0.5, sofa: 0.44, charpai: 0.45, log: 0.42 };
+// how big a thing is in a hand (its longest side, in set units; a character is about 2 tall, a hand about 0.25).
+// Things are built at the size they stand on the ground in a scene; held like that a ball was as big as the head of
+// the boy holding it (3 December). In a hand a thing is this size, and it grows or shrinks back as it is picked up,
+// put down or given. Anything not named here is held at most 0.42 (as a character's own thing in the hand, parts.js).
+export const HELD = {
+  ball: 0.2, football: 0.3, apple: 0.18, orange: 0.18, mango: 0.2, egg: 0.14, coin: 0.09, marble: 0.07, key: 0.18,
+  ring: 0.09, phone: 0.24, letter: 0.3, book: 0.4, cup: 0.18, tea: 0.18, glass: 0.2, bottle: 0.34, kettle: 0.4,
+  pot: 0.45, lantern: 0.42, lamp: 0.3, candle: 0.28, flower: 0.32, banana: 0.24, sweet: 0.12, laddoo: 0.12,
+  icecream: 0.28, ice_cream: 0.28, bat: 1.0, stick: 1.05, umbrella: 1.0, kite: 0.6, bag: 0.5, box: 0.42, gift: 0.4,
+  cake: 0.42, torch: 0.32, sword: 0.95, wand: 0.45, map: 0.42, camera: 0.26, watch: 0.12, pen: 0.2, pencil: 0.2,
+  bread: 0.26, roti: 0.26, carrot: 0.26, chocolate: 0.2, toy: 0.3, doll: 0.38, trophy: 0.45, cap: 0.3, hat: 0.34,
+  feather: 0.3, shell: 0.16, stone: 0.16, leaf: 0.22, basket: 0.5, bucket: 0.45, net: 0.8, rope: 0.5, brush: 0.3,
+};
+export function heldSize(name, size) {
+  const n = String(name || "").toLowerCase();
+  const k = HELD[n] ?? HELD[n.split(/[\s_]+/).pop()] ?? HELD[n.split(/[\s_]+/)[0]];
+  return k ?? Math.min(size || 0.5, 0.42);
+}
 const ROLLS = new Set(["ball", "coconut", "apple", "orange", "mango", "coin", "egg", "melon", "watermelon", "pumpkin", "football", "marble", "orb"]);
 const backOut = x => { x = clamp01(x); const c = 1.9; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
 const bounceOut = x => { x = clamp01(x); const n = 7.5625, d = 2.75;
@@ -208,8 +227,10 @@ export const PROPS = {
     for (const [x, z] of [[0.3, 0.15], [0.3, -0.15], [-0.3, 0.15], [-0.3, -0.15]]) ox.add(mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.6, 6), M(0xf0ece2, 0.8), x, 0.3, z));
     return { g, size: 2.6, wheels, ox };
   },
-  ball() { const g = grp(mesh(new THREE.SphereGeometry(0.35, 24, 16), M(0xffffff, 0.4), 0, 0.35, 0),
-      mesh(new THREE.TorusGeometry(0.35, 0.05, 8, 28), M(0xe74c3c, 0.4), 0, 0.35, 0)); return { g, size: 0.7 }; },
+  // (a play ball for our characters' size: it was 70 cm across, a beach ball beside the children, and filled the
+  // screen when the camera cut in on it; 2 December)
+  ball() { const g = grp(mesh(new THREE.SphereGeometry(0.17, 24, 16), M(0xffffff, 0.4), 0, 0.17, 0),
+      mesh(new THREE.TorusGeometry(0.17, 0.028, 8, 28), M(0xe74c3c, 0.4), 0, 0.17, 0)); return { g, size: 0.34 }; },
   cake() {
     const g = grp(mesh(new THREE.CylinderGeometry(0.6, 0.6, 0.45, 28), M(0xf6a5c0, 0.5), 0, 0.225, 0),
       mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.32, 28), M(0xfff3e0, 0.5), 0, 0.61, 0),
@@ -599,7 +620,9 @@ function bubbleCloud() {   // a thought bubble: a white cloud with two small puf
   const m = M(0xffffff, 0.9, { emissive: 0xffffff, emissiveIntensity: 0.25 });
   const g = new THREE.Group();
   for (const [x, y, r] of [[0, 0, 0.75], [-0.6, -0.05, 0.5], [0.6, -0.05, 0.5], [-0.3, 0.32, 0.5], [0.32, 0.3, 0.52]]) { const s = new THREE.Mesh(new THREE.SphereGeometry(r, 18, 12), m); s.position.set(x, y, -0.25); s.scale.z = 0.45; g.add(s); }
-  for (const [x, y, r] of [[-0.55, -0.85, 0.16], [-0.8, -1.2, 0.1]]) { const s = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 8), m); s.position.set(x, y, 0); g.add(s); }
+  // (3 December: the first puff, a round 0.16 ball, read as a white ball floating beside the cloud) three small flat
+  // puffs, getting smaller, leading down to the head, flat like the cloud
+  for (const [x, y, r] of [[-0.5, -0.8, 0.11], [-0.68, -1.02, 0.075], [-0.82, -1.22, 0.05]]) { const s = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 8), m); s.position.set(x, y, -0.1); s.scale.z = 0.45; g.add(s); }
   return g;
 }
 
@@ -858,6 +881,8 @@ export function buildStory(scene, spec, cast, world = {}, makeChar = null) {   /
       built.spin = spin; built.spinR = Math.max(0.05, (box.max.y - box.min.y) / 2);
     }
     if (real) built = { g: real, size: built.size };
+    const beast = p.animal ? makeAnimal(p.animal) : null;   // a real animal that moves (animals.js), when downloaded
+    if (beast) built = beast;
     // its height, for a thing put in or on it (or for it put in or on another): measured once, as built
     { const bb = new THREE.Box3().setFromObject(built.g, true); built.h = Math.max(0.05, bb.max.y - Math.max(0, bb.min.y)); built.top = bb.max.y; }
     const g = built.g; g.visible = false;
@@ -876,6 +901,14 @@ export function buildStory(scene, spec, cast, world = {}, makeChar = null) {   /
     return c ? new THREE.Vector3(c.root.position.x, c.headY * c.scale + 0.3, c.root.position.z + 0.3) : new THREE.Vector3(0, 2.2, 1);
   };
   return story;
+}
+
+// the hand a story thing is held in: the right one, or the left when the right already holds the character's own
+// thing (a batsman's bat: the story's ball was drawn into the bat in the same hand)
+function freeHand(c, name) {
+  if (!c || !c.arms) return null;
+  const own = c.holding && c.holdName && c.holdName !== name && !String(name || "").split(/[\s_]+/).includes(c.holdName);
+  return (own ? c.arms[0] : c.arms[1]) || c.arms[1] || null;
 }
 
 export function updateStory(story, t) {
@@ -920,13 +953,17 @@ export function updateStory(story, t) {
         y += p.on_how === "in" ? Math.max(rim * 0.45, rim - my * 0.55) : rim;
       }
     }
+    // its size: as built on the ground, or its size in a hand while someone holds it (HELD above)
+    const ground = p.scale || 1, inHand = heldSize(p.name, b.size) / Math.max(0.05, b.size || 0.5);
+    let sizeK = p.how === "hand" ? Math.min(ground, inHand) : ground;
     if (p.how === "hand") {   // held: in the hand of who holds it, wherever they walk
-      const c = story.cast[p.who], arm = c && c.arms && c.arms[1];
-      if (arm) { const v = handPoint(arm); x = v.x; y = v.y - (b.size || 0.5) * 0.35 * (p.scale || 1); z = v.z; }
+      const arm = freeHand(story.cast[p.who], p.name);
+      if (arm) { const v = handPoint(arm); x = v.x; y = v.y - (b.size || 0.5) * 0.35 * sizeK; z = v.z; }
     }
     if (p.states && p.states.length) {
-      const hand = who => { const c = story.cast[who], arm = c && c.arms && c.arms[1];
-        if (!arm) return null; const v = handPoint(arm); return [v.x, v.y - (b.size || 0.5) * 0.3 * (p.scale || 1), v.z]; };
+      const kOf = q => q && q.how === "hand" ? Math.min(ground, inHand) : !q && p.how === "hand" ? Math.min(ground, inHand) : ground;
+      const hand = who => { const arm = freeHand(story.cast[who], p.name);
+        if (!arm) return null; const v = handPoint(arm); return [v.x, v.y - (b.size || 0.5) * 0.3 * Math.min(ground, inHand), v.z]; };
       const at = q => !q ? [x, y, z] : q.how === "hand" ? (hand(q.who) || [x, y, z]) : [q.x, q.y || 0, q.z];
       let i = -1; p.states.forEach((q, k) => { if (t >= q.t) i = k; });
       if (i >= 0) {
@@ -934,6 +971,8 @@ export function updateStory(story, t) {
         const k = ease(clamp01((t - q.t) / (q.how === "throw" ? 0.9 : 0.4)));
         x = lerp(from[0], to[0], k); y = lerp(from[1], to[1], k) + (q.how === "throw" ? Math.sin(Math.PI * k) * 1.6 : 0); z = lerp(from[2], to[2], k);
         g.rotation.z = q.how === "throw" ? k * 6 : 0;
+        // thrown it stays its in-hand size in the air; picked up, put down or given it changes size on the way
+        sizeK = q.how === "throw" ? kOf(p.states[i - 1]) : lerp(kOf(p.states[i - 1]), kOf(q), k);
       }
     }
     let gone = false;
@@ -970,10 +1009,25 @@ export function updateStory(story, t) {
       else if (ev.do === "break") { const u = clamp01(e / 0.35); g.scale.y = 1; s *= 1 - 0.15 * u; g.rotation.z = u * 0.9; if (e > 0.35) { g.scale.set(1.25, 0.25, 1.25); } }
     }
     if (gone) { g.visible = false; continue; }
+    // the same kind of thing in the hand of someone who carries one already (a batsman and the story's bat): theirs is
+    // shown, the story's copy not (two bats were drawn into one another, the story's standing up in front of the body)
+    let holder = p.how === "hand" ? p.who : null;
+    for (const q of p.states || []) if (t >= q.t) holder = q.how === "hand" ? q.who : null;
+    const own = holder && story.cast[holder];
+    if (own && own.holding && own.holdName && (own.holdName === p.name || String(p.name || "").split(/[\s_]+/).includes(own.holdName))) {
+      g.visible = false; continue;
+    }
+    if (b.anim) {   // a real animal (animals.js): standing it faces the middle; coming in or running off it runs that way
+      let how = "idle", dir = x > 0.3 ? -1 : 1;
+      if (p.how === "drive" && dt < 1.7) { how = "run"; dir = -(p.side || 1); }
+      for (const ev of p.events || []) if (["drive", "sail"].includes(ev.do) && t >= ev.t) { how = "run"; dir = p.away ? 0 : (p.side || 1); }
+      poseAnimal(b, how, t);
+      g.rotation.y = dir === 0 ? -Math.PI / 2 : dir > 0 ? 0 : Math.PI;
+    }
     g.visible = true; g.position.set(x, y, z);
     if (p.ridden || p.seat_thing) g.rotation.y = rideYaw(p);   // a vehicle faces the way it will go, a seat faces us
-    if ((p.events || []).some(ev => ev.do === "break" && t - ev.t > 0.35)) g.scale.set(1.25 * s * (p.scale || 1), 0.25 * s * (p.scale || 1), 1.25 * s * (p.scale || 1));
-    else g.scale.setScalar(Math.max(0.001, s * (p.scale || 1)));
+    if ((p.events || []).some(ev => ev.do === "break" && t - ev.t > 0.35)) g.scale.set(1.25 * s * sizeK, 0.25 * s * sizeK, 1.25 * s * sizeK);
+    else g.scale.setScalar(Math.max(0.001, s * sizeK));
     if (b.light) b.light.intensity = (b.light.userData.base ??= b.light.intensity) * (0.8 + 0.25 * Math.sin(t * 17) * Math.sin(t * 7.3));
     if (b.flames) b.flames.forEach((f, i) => { f.scale.set(1, 0.85 + 0.25 * Math.sin(t * (11 + i * 3) + i), 1); });
     if (b.glow) b.glow.scale.setScalar(1 + 0.15 * Math.sin(t * 4));
@@ -1040,9 +1094,21 @@ export function storyCamera(story, sh, u, cam, cx, cast) {
   }
   if (sh.kind === "insert") {
     const pp = propPoint(story, sh.target); if (!pp) return false;
-    const d = 2.0 + pp.size * 1.7, side = pp.p.side || 1;
-    cam.position.set(pp.v.x - side * d * 0.35, pp.v.y + 0.45 + pp.size * 0.45, pp.v.z + d - u * 0.4);
-    cam.lookAt(pp.v.x, pp.v.y + pp.size * 0.42, pp.v.z);
+    const side = pp.p.side || 1;
+    // the thing with its place, never alone filling the picture (3 December: a ball on the ground, seen from the
+    // floor at arm's length, was as big as the screen). From a child's eye height and a step back; with the one
+    // nearest it in the picture too, when someone stands close by, so it is clear whose it is and where it is.
+    let near = null, nd = 3.6;
+    for (const id in cast) { const c = cast[id]; if (!c.root.visible) continue;
+      const dd = Math.hypot(c.root.position.x - pp.v.x, c.root.position.z - pp.v.z); if (dd < nd) { nd = dd; near = c; } }
+    let lx = pp.v.x, ly = pp.v.y + pp.size * 0.42, lz = pp.v.z, d = Math.max(3.0, 2.0 + pp.size * 1.7);
+    if (near) {
+      const hy = near.headY * near.scale + near.root.position.y;
+      lx = lerp(pp.v.x, near.root.position.x, 0.4); lz = lerp(pp.v.z, near.root.position.z, 0.4); ly = lerp(ly, hy * 0.6, 0.5);
+      d = Math.max(d, 2.6 + nd * 1.1);
+    }
+    cam.position.set(lx - side * d * 0.35, Math.max(1.1, ly + 0.5), lz + d - u * 0.4);
+    cam.lookAt(lx, ly, lz);
     return true;
   }
   if (sh.kind === "bubble") {

@@ -350,6 +350,26 @@ def bass_note(kind, f, n, rng):
     return band(x, 0, 900) * env(n, 0.004, 0.25, 0.2, 0.04)
 
 
+# real instruments for the melody when the VCSL download is there (studio/instruments.py; Step 6 part A4): the
+# electric piano is a real piano, the bells a glockenspiel (a vibraphone in jazz), the pizzicato a marimba
+REAL_LEAD = {"keys": "piano", "bell": "glock", "musicbox": "glock", "pizz": "marimba"}
+
+
+def real_lead(lead: str, mood: str, f: float, n: int) -> np.ndarray | None:
+    from studio import instruments
+    inst = "vibes" if mood == "jazz_noir" and lead == "keys" else REAL_LEAD.get(lead)
+    if not inst or not instruments.have(inst):
+        return None
+    midi = 69 + 12 * np.log2(max(f, 1.0) / 440.0)
+    return instruments.note(inst, midi, n / SR)
+
+
+def uses_real() -> bool:
+    """Whether made-here music now plays real instruments (its cached tracks are then made again, once)."""
+    from studio import instruments
+    return all(instruments.have(i) for i in set(REAL_LEAD.values()) | {"vibes"})
+
+
 # ---------------------------------------------------------------- the whole track
 # each version of a mood is its own track: another key, a little faster or slower, the chords in another order
 VERSION_KEY = [0, 3, -2, 5, -4, 2, -5, 7]
@@ -431,7 +451,10 @@ def compose(mood: str, seed: int = 0) -> np.ndarray:
                     m = tones[pick] + (12 if sec == "break" else 0)
                     f = hz(m)
                     nlen = int(step * (16 - at if j == len(rhythm) - 1 else (rhythm[j + 1] - at if j + 1 < len(rhythm) else 4)) * SR) + int(0.6 * SR)
-                    if lead == "pluck":
+                    real = real_lead(lead, mood, f, nlen + int(1.2 * SR))
+                    if real is not None:
+                        x, g = real, {"keys": 0.34, "pizz": 0.4}.get(lead, 0.26)
+                    elif lead == "pluck":
                         x, g = pluck(f, nlen, rng), 0.32
                     elif lead == "arp":
                         x, g = pluck(f, int(step * 2 * SR), rng, 0.6), 0.28

@@ -368,10 +368,12 @@ def pause_after(lines: list[dict], i: int, gap: float = 0.35) -> float:
     return gap
 
 
-def synthesize_lines(lines: list[dict], out_audio: Path, gap: float = 0.35) -> tuple[list[dict], list[tuple[float, float]]]:
+def synthesize_lines(lines: list[dict], out_audio: Path, gap: float = 0.35,
+                     on_line=None) -> tuple[list[dict], list[tuple[float, float]]]:
     """Speak a scene line by line, each in its own voice, joined with short natural pauses.
 
     lines: [{"text", "voice_id", "rate"?, "pitch"?, "emotion"?}]
+    on_line(done, total): told after each line (the progress panel: "Recording voices · 4 / 15")
     Returns (words with times on the joined track, [(start, end) of every line]).
     """
     from studio.concat import NO_WINDOW, _get_duration
@@ -417,6 +419,11 @@ def synthesize_lines(lines: list[dict], out_audio: Path, gap: float = 0.35) -> t
                 t += dur + g
         if t > start:
             spans.append((round(start, 3), round(t - g, 3)))
+        if on_line:
+            try:
+                on_line(i + 1, len(lines))
+            except Exception:  # noqa: BLE001  (a progress report never stops the voices)
+                pass
     if not parts:
         return [], []
     cmd = ["ffmpeg", "-y", "-v", "error"]
@@ -510,11 +517,69 @@ def cast_voice(lang: str, hint: str = "", used: list | None = None, preferred_vo
         rate += 5
         pitch += 6
 
-    taken = {(u.get("voice_id"), _pct(u.get("voice_rate", "+0%")), _hz(u.get("voice_pitch", "+0Hz"))) for u in used}
+    # every character must sound clearly different from the others and from the narrator (2 December: three
+    # children on one voice 6-8 Hz apart sounded the same). Two characters on one voice need at least
+    # MIN_PITCH_GAP between them; the voice that suits them is tried at its own pitch first, then clearly higher or
+    # lower, and only then (when that voice has no clear room left) another voice of the same kind: the offline
+    # voices (Kokoro) when they are downloaded, which gives Hindi four more.
     base_rate, base_pitch = rate, pitch
-    offsets = [(0, 0), (8, 4), (-8, -3), (15, 6), (-15, -5), (22, 8), (-22, -7), (12, -4), (-12, 5)]
-    for dp, dr in offsets:
-        cand = (voice, _pct(base_rate + dr), _hz(base_pitch + dp))
-        if cand not in taken:
-            return {"voice_id": voice, "voice_rate": cand[1], "voice_pitch": cand[2]}
-    return {"voice_id": voice, "voice_rate": _pct(base_rate + 6), "voice_pitch": _hz(base_pitch + 18)}
+    pool = [voice]
+    if not preferred_voice:
+        pool += [v["id"] for v in list_voices(lang, extras=True)
+                 if v.get("extra") and v["id"] != voice and v["gender"] == next((x["gender"] for x in voices if x["id"] == voice), want)]
+    for vid in pool:
+        for dp, dr in VOICE_STEPS:
+            cand = {"voice_id": vid, "voice_rate": _pct(max(-30, min(30, base_rate + dr))),
+                    "voice_pitch": _hz(max(-30, min(40, base_pitch + dp)))}
+            if not any(voices_close(cand, u) for u in used):
+                return cand
+    # still none: any free pitch of those voices (nearest to the suiting one), then the language's other voices
+    others = [v["id"] for v in voices if v["id"] not in pool]
+    for vid in pool + others:
+        for p_ in sorted(range(-30, 41, 2), key=lambda x: abs(x - base_pitch)):
+            cand = {"voice_id": vid, "voice_rate": _pct(max(-30, min(30, base_rate + (p_ - base_pitch) // 3))),
+                    "voice_pitch": _hz(p_)}
+            if not any(voices_close(cand, u) for u in used):
+                return cand
+    return {"voice_id": voice, "voice_rate": _pct(base_rate + 6), "voice_pitch": _hz(base_pitch + 18)}   # (a crowd)
+
+
+MIN_PITCH_GAP = 12   # Hz: two characters on one voice closer than this sound like the same person
+VOICE_STEPS = [(0, 0), (14, 6), (-14, -6), (28, 10), (-28, -10)]   # (pitch Hz, speed %) away from the suiting sound
+
+
+def voices_close(a: dict, b: dict) -> bool:
+    """Whether two characters' voices would be hard to tell apart: the same voice, pitched less than MIN_PITCH_GAP
+    apart."""
+    if not a or not b or a.get("voice_id") != b.get("voice_id"):
+        return False
+    return abs(_hz_num(a.get("voice_pitch")) - _hz_num(b.get("voice_pitch"))) < MIN_PITCH_GAP
+
+
+def _hz_num(v) -> int:
+    try:
+        return int(re.sub(r"[^\d+-]", "", str(v or "0")) or 0)
+    except ValueError:
+        return 0
+
+
+def spread_voices(chars: list, lang: str, narrator: str) -> list:
+    """A show's characters, each made clearly different from the ones before it and from the narrator (in order:
+    the first keeps theirs). A character too close to someone keeps their voice when it has clear room, else gets
+    the nearest clearly different one. Returns the names changed; the characters are changed in place."""
+    used = [{"voice_id": narrator, "voice_rate": "+0%", "voice_pitch": "+0Hz"}]
+    changed = []
+    for c in chars:
+        if not isinstance(c, dict) or not c.get("name"):
+            continue
+        mine = {"voice_id": c.get("voice_id"), "voice_rate": c.get("voice_rate") or "+0%", "voice_pitch": c.get("voice_pitch") or "+0Hz"}
+        if not c.get("voice_id") or any(voices_close(mine, u) for u in used):
+            hint = " ".join(str(c.get(k) or "") for k in ("name", "species", "gender", "age", "visual_anchor", "personality"))
+            v = cast_voice(lang, hint, used, preferred_voice=str(c.get("voice_id") or ""))
+            if any(voices_close(v, u) for u in used):   # that voice has no clear room left: any suiting one
+                v = cast_voice(lang, hint, used)
+            c.update(v)
+            mine = v
+            changed.append(c["name"])
+        used.append(mine)
+    return changed

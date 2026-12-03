@@ -6,7 +6,7 @@ The data folder is never published, so a new computer starts without any of it. 
     python -m studio.fetch_assets            everything that is missing (about 5 GB downloaded, 6 GB kept, the first time)
     python -m studio.fetch_assets status     what is there, what is missing, and the programs
     python -m studio.fetch_assets 3d         only one group (speech, 3d, voices, motions, sounds, music, ambient, piper,
-                                             lipsync)
+                                             lipsync, photoreal, animals, fonts, instruments, walks)
     python -m studio.fetch_assets cmu        only the big CMU motion-capture collection (about 1 GB, 3 GB unpacked)
 
 Groups:
@@ -40,6 +40,32 @@ Groups:
 - lipsync: Rhubarb Lip Sync 1.14.0 (MIT, github.com/DanielSWolf/rhubarb-lip-sync; about 87 MB, for this computer's
   system): reads each scene's voice and gives the mouth shapes moment by moment, so the 3D mouths move with the real
   sounds, in any language (studio/lipsync.py; plan 20 part N). Part of the full download.
+
+- photoreal: real photo skies (31, by time of day and weather) and real ground and floor surfaces (32: grass, leaves,
+  sand, snow, stone, planks, tiles...) from Poly Haven (CC0, no credit needed). The skies are made 4096 wide on the
+  way (about 700 MB downloaded, 80 MB kept in all). The film look's skies and ground (studio/anim3d/photoreal.py;
+  plan 20 part I). Part of the full download.
+
+- animals: animated animals from Quaternius (CC0, opengameart.org: Farm Animals and Animal Pack Vol.2): cow, horse,
+  zebra, pig, sheep, a pug for "dog" and a cat, with their own walk, run and idle. A dog, cow or horse the story names
+  is then a real animal that breathes, walks and runs (studio/anim3d/animals.py; plan 20 part G). Part of the full
+  download.
+
+- fonts: four Hindi caption fonts (Yatra One, Rozha One, Modak, Kalam; OFL, Google Fonts) for Show settings'
+  caption font, and Noto Color Emoji (OFL) so the emoji in headings are drawn on any computer (about 27 MB, into the
+  data folder's fonts; studio/render.py HINDI_FONTS, EMOJI_FONTS). Part of the full download.
+
+- instruments: real instrument notes from VCSL, the Versilian Community Sample Library (CC0, no credit needed,
+  github.com/sgossner/VCSL): piano, glockenspiel, marimba, harp, kalimba, vibraphone and xylophone, one loudness of
+  each recorded note (about 140 MB downloaded, 12 MB kept in data/assets/instruments). Each show's tune and the
+  made-here music play on them (studio/instruments.py; Step 6 part A4). Part of the full download.
+
+- walks: 18 walking styles of real people from the 100STYLE dataset (CC BY 4.0: free to use, with a credit line
+  in the videos' description or an About page; data/assets/motions/WALKS_CREDIT.txt has the line): plain, old,
+  proud, sad, happy, angry, creeping, hurried, heavy, robot, zombie, march, monk, hands in pockets, skipping,
+  tiptoe, penguin and chicken. Only the 18 forward walks are read out of the 1.5 GB zip on Zenodo (about 45 MB
+  downloaded) and only their measured steps are kept (walks.json, 50 KB). A king then walks proudly, an old man
+  slowly, a sad child with the head down (studio/anim3d/walks.py; Step 6 part A5). Part of the full download.
 
 Programs that cannot come from pip are checked and, if missing, how to get them is shown: ffmpeg (video and sound)
 and Chrome or Edge (draws the 3D videos).
@@ -570,7 +596,8 @@ def status() -> dict:
     return {"speech": have_speech(), "3d": not have_3d() and not have_kaykit(), "voices": have_voices(),
             "motions": not have_motions(), "sounds": not have_sounds(), "music": not have_music(),
             "ambient": not have_ambient() and not have_ambient_places(), "cmu": have_cmu(), "piper": have_piper(),
-            "lipsync": have_lipsync()}
+            "lipsync": have_lipsync(), "photoreal": have_photoreal(), "animals": have_animals(), "fonts": not have_fonts(),
+            "instruments": have_instruments(), "walks": have_walks()}
 
 
 # ---------------------------------------------------------------- getting them
@@ -831,12 +858,89 @@ def fetch_lipsync() -> None:
     print("  ready" if lipsync.program() else "  unpacked, but the program was not found inside", flush=True)
 
 
+def have_photoreal() -> bool:
+    from studio.anim3d import photoreal
+    return not photoreal.missing()
+
+
+def fetch_photoreal() -> None:
+    from studio.anim3d import photoreal
+    if have_photoreal():
+        return
+    print(f"  real skies and surfaces from Poly Haven ({len(photoreal.all_skies())} skies, about 22 MB each to "
+          f"download and 2 MB kept; {len(photoreal.all_surfaces())} surfaces, about 2 MB each)", flush=True)
+    photoreal.fetch(_download)
+
+
+GF = "https://raw.githubusercontent.com/google/fonts/main/ofl/"
+# extra caption fonts (OFL, Google Fonts): Hindi display fonts for Show settings' caption font (render.HINDI_FONTS),
+# and Noto Color Emoji, so emoji in headings are drawn on any computer (render.EMOJI_FONTS)
+FONT_DOWNLOADS = {
+    "YatraOne-Regular.ttf": GF + "yatraone/YatraOne-Regular.ttf", "OFL-yatraone.txt": GF + "yatraone/OFL.txt",
+    "RozhaOne-Regular.ttf": GF + "rozhaone/RozhaOne-Regular.ttf", "OFL-rozhaone.txt": GF + "rozhaone/OFL.txt",
+    "Modak-Regular.ttf": GF + "modak/Modak-Regular.ttf", "OFL-modak.txt": GF + "modak/OFL.txt",
+    "Kalam-Bold.ttf": GF + "kalam/Kalam-Bold.ttf", "OFL-kalam.txt": GF + "kalam/OFL.txt",
+    "NotoColorEmoji.ttf": GF + "notocoloremoji/NotoColorEmoji-Regular.ttf", "OFL-notocoloremoji.txt": GF + "notocoloremoji/OFL.txt",
+}
+
+
+def have_fonts() -> list[str]:
+    return [n for n in FONT_DOWNLOADS if not (config.FONTS_DIR / n).is_file()]
+
+
+def fetch_fonts() -> None:
+    for n in have_fonts():
+        print(f"  font {n}", flush=True)
+        _download(FONT_DOWNLOADS[n], config.FONTS_DIR / n)
+
+
+def have_animals() -> bool:
+    from studio.anim3d import animals
+    return not animals.missing()
+
+
+def fetch_animals() -> None:
+    from studio.anim3d import animals
+    if have_animals():
+        return
+    print("  animals that really move (Quaternius, about 9 MB downloaded, 4 MB kept)", flush=True)
+    animals.fetch(_download)
+
+
+def have_instruments() -> bool:
+    from studio import instruments
+    return instruments.have()
+
+
+def fetch_instruments() -> None:
+    from studio import instruments
+    if instruments.have():
+        return
+    print("  real instrument notes (VCSL, about 140 MB downloaded, 12 MB kept)", flush=True)
+    instruments.fetch(_download)
+
+
+def have_walks() -> bool:
+    from studio.anim3d import walks
+    return walks.have()
+
+
+def fetch_walks() -> None:
+    from studio.anim3d import walks
+    if walks.have():
+        return
+    print("  walking styles (100STYLE, CC BY 4.0: 18 walks read out of the zip, about 45 MB)", flush=True)
+    walks.fetch()
+
+
 GROUPS = {"speech": fetch_speech, "3d": fetch_3d, "voices": fetch_voices, "motions": fetch_motions,
           "sounds": fetch_sounds, "music": fetch_music, "ambient": fetch_ambient, "cmu": fetch_cmu,
-          "piper": fetch_piper, "lipsync": fetch_lipsync}
+          "piper": fetch_piper, "lipsync": fetch_lipsync, "photoreal": fetch_photoreal,
+          "animals": fetch_animals, "fonts": fetch_fonts, "instruments": fetch_instruments,
+          "walks": fetch_walks}
 # cmu is part of it too (owner's decision, 1 December): its acted movements are used by the episodes, so a computer
 # set up without it would act them more plainly than this one
-EVERYTHING = ["speech", "3d", "voices", "motions", "sounds", "music", "ambient", "piper", "cmu", "lipsync"]
+EVERYTHING = ["speech", "3d", "voices", "motions", "sounds", "music", "ambient", "piper", "cmu", "lipsync", "photoreal", "animals", "fonts", "instruments", "walks"]
 OPTIONAL: tuple = ()
 
 

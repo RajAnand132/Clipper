@@ -86,7 +86,7 @@ check("a real encode through the helper makes the video", p.returncode == 0 and 
 made = []
 
 
-def fake_lines(lines, out_audio, gap=0.35):
+def fake_lines(lines, out_audio, gap=0.35, on_line=None):
     made.append(str(out_audio))
     time.sleep(0.5)   # the voice service takes a while
     t, words, spans = 0.0, [], []

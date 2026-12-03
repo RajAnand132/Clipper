@@ -24,9 +24,11 @@ import math
 import random
 import re
 
-SPEED = 2.6           # an easy walk, in set units a second (a character is about 2 units tall)
+OFF_SET = 24.0         # how far to the side someone walks off in an open place before they are gone
+SPEED = 2.6          # an easy walk, in set units a second (a character is about 2 units tall)
 STEP_SPEED = 1.6      # a step or two on the spot
-AUTO_REST = 7.0       # seconds a character rests between the steps PeakCut adds itself (never fidgeting)
+AUTO_REST = 14.0      # seconds a character rests between the steps PeakCut adds itself (never fidgeting; 7 s still
+                      # looked like shuffling to and fro in a long talk, 2 December)
 
 AISLE = {"train_interior"}                 # in by the coach door at the far end, down the aisle
 BUS = {"bus_interior"}                     # in by the side door at the front of the picture
@@ -231,7 +233,7 @@ def plan(cast: list[dict], lines: list[dict], total: float, world: dict, seed: i
         # (not someone the script moves early on: the script's own moves come first)
         moved_early = {x for l in lines for m in l.get("moves") or [] if float(m.get("t", l["s"])) < 6.0
                        for x in (m.get("who"), m.get("near"))}   # (and whoever they go to: already there)
-        pool = [c["id"] for c in cast if c["id"] not in arrivals and c["id"] not in moved_early]
+        pool = [c["id"] for c in cast if c["id"] not in arrivals and c["id"] not in moved_early and not c.get("stays")]
         if first_talker in pool:
             pool.remove(first_talker)
             pool.insert(0, first_talker)
@@ -313,7 +315,7 @@ def plan(cast: list[dict], lines: list[dict], total: float, world: dict, seed: i
     moved = [0.0]
     last_auto: dict = {}   # who -> when their last automatic step ended
 
-    def go(c, t0, to, back_at=None, speed=STEP_SPEED, auto=False):
+    def go(c, t0, to, back_at=None, speed=STEP_SPEED, auto=False, flinch=False):
         """Walk to `to` at t0; come back at back_at (or stay there).
         auto: a step PeakCut adds itself (a feeling, a flinch, keeping the picture alive), not one the script asks for.
         Such a step waits AUTO_REST seconds after the character's last one, and stays where it arrives (a quick hop
@@ -322,8 +324,9 @@ def plan(cast: list[dict], lines: list[dict], total: float, world: dict, seed: i
         if auto:
             if t0 - last_auto.get(c["id"], -99.0) < AUTO_REST:
                 return False
-            if back_at is not None and back_at - t0 < 3.0:
-                back_at = None   # (too quick to be worth coming back: it stays)
+            if back_at is not None and (back_at - t0 < 3.0 or not flinch):
+                back_at = None   # it stays where it arrived: a step in and back again, over and over, read as
+                # shuffling left and right; only a flinch steps back (after a real pause)
         a = spot(c, t0)
         to = (max(-6.5, min(6.5, to[0])), max(-3.0, min(2.5, to[1])))
         if preset in EDGE_Z:   # a place whose floor ends behind them (a station platform): not past its edge
@@ -369,8 +372,8 @@ def plan(cast: list[dict], lines: list[dict], total: float, world: dict, seed: i
             pts = [h, [round(h[0] * 0.5 + 1.2, 2), 1.5], [5.2, 2.0]]
         elif kind == "room":
             pts = [h, [h[0], 2.0], [s * 10.6, 3.3]]
-        else:
-            pts = [h, [s * 12.5, round(h[1] + 0.8, 2)]]
+        else:   # on and on past the edge of the set: gone at 12.5 they were still in a wide shot and simply
+            pts = [h, [s * OFF_SET, round(h[1] + 0.8, 2)]]   # vanished (3 December); this far they are long out of it
         d = _len(pts) / SPEED
         c["walk"].append({"t0": round(t0, 2), "t1": round(t0 + d, 2), "pts": [[round(p[0], 2), round(p[1], 2)] for p in pts], "kind": "out"})
         c["hide"] = round(t0 + d, 2)
@@ -473,7 +476,8 @@ def plan(cast: list[dict], lines: list[dict], total: float, world: dict, seed: i
                 if o is not c and present(o["id"], t) and rng.random() < 0.45:
                     away = toward_of(c, o, t)
                     h = spot(o, t)
-                    go(o, t + 0.35, (h[0] + away * 0.4, h[1] - 0.35), back_at=max(t + 3.5, min(l["e"] + 0.4, t + 4.5)), speed=2.2, auto=True)
+                    go(o, t + 0.35, (h[0] + away * 0.4, h[1] - 0.35), back_at=max(t + 3.5, min(l["e"] + 0.4, t + 4.5)), speed=2.2, auto=True,
+                       flinch=True)
         # the narrator talks, or nobody has moved for a while: someone shifts to a new spot, so the picture lives
         if (not who and dur > 3.0 and rng.random() < 0.5) or t - moved[0] > 12:
             pool = [o for o in cast if o["id"] != who and present(o["id"], t + 0.4)]

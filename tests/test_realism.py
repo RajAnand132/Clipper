@@ -455,9 +455,9 @@ check("shots tidied: no 0.3 s flash at the start, no cut to a tiny or shapeless 
       and _sh[2]["t1"] - _sh[2]["t0"] == 5.0 and all(a["t1"] == b["t0"] for a, b in zip(_sh, _sh[1:])))
 _blk = Path("studio/anim3d/blocking.py").read_text(encoding="utf-8")
 _rt = Path("web/studio3d/runtime.js").read_text(encoding="utf-8")
-check("calm movement: automatic steps rest 7 s, never lurch, do not hop out and straight back; people keep apart; "
+check("calm movement: automatic steps rest 14 s, never lurch, do not hop out and straight back; people keep apart; "
       "the view is never blocked and the fog never whites out a high shot",
-      "AUTO_REST = 7.0" in _blk and "(_half(c) + _half(o)) * 0.9" in _blk and _blk.count("auto=True") >= 7
+      "AUTO_REST = 14.0" in _blk and "(_half(c) + _half(o)) * 0.9" in _blk and _blk.count("auto=True") >= 7
       and "function clearView()" in _rt and "function fogForCamera()" in _rt and "const hidden = clearView();" in _rt)
 check("the word being said is yellow in episode captions",
       'EPISODE_WORD_COLOUR = "FFD21F"' in Path("studio/production.py").read_text(encoding="utf-8"))
@@ -626,7 +626,7 @@ from studio import soundtrack as _st  # noqa: E402
 from unittest.mock import patch as _patch  # noqa: E402
 _seen = []
 _real_motif = _st._motif
-with _patch.object(_st, "_motif", side_effect=lambda th, sd: (_seen.append(sd), _real_motif(th, sd))[1]):
+with _patch.object(_st, "_motif", side_effect=lambda th, sd, tune="": (_seen.append(sd), _real_motif(th, sd, tune))[1]):
     _th = _st.theme_for(formats.get("kids_3d"))
     _st.build_score([(0, 40, "calm", 2)], 40, 111, _th, show_seed=7)
     _st.build_score([(0, 40, "calm", 2)], 40, 222, _th, show_seed=7)
@@ -718,4 +718,196 @@ check("the script writer is told how each name is written in Hindi; the voice pr
       and "hindi_names.fix_script(script, names)" in Path("studio/server.py").read_text(encoding="utf-8")
       and "hindi_names.to_devanagari(m.group(0))" in Path("studio/production.py").read_text(encoding="utf-8")
       and 'id="char_name_hi"' in Path("web/index.html").read_text(encoding="utf-8"))
+from studio.anim3d import photoreal as _pr  # noqa: E402
+_sk0, _su0 = _pr.skies, _pr.surfaces
+_pr.skies = lambda: {i: {"file": i + ".jpg", "sun_u": 0.5, "sun_v": 0.2, "lum": 0.3, "horizon": "#aabbcc", "top": "#5588cc"}
+                     for i in _pr.all_skies()}
+_pr.surfaces = lambda: {i: {"size": 2.0, "avg": [0.2, 0.2, 0.2]} for i in _pr.all_surfaces()}
+try:
+    _w1 = _pr.pick({"preset": "village", "time": "dusk", "weather": "clear", "seed": 11, "mood": "sunset"})
+    _w2 = _pr.pick({"preset": "village", "time": "dusk", "weather": "clear", "seed": 11, "mood": "sunset"})
+    _wr = _pr.pick({"preset": "village", "time": "noon", "weather": "rain", "seed": 11})
+    _wi = _pr.pick({"preset": "kitchen", "time": "noon", "weather": "clear", "seed": 3})
+    _wd = _pr.pick({"preset": "graveyard", "time": "night", "weather": "fog", "seed": 3, "mood": "dark"})
+    _ws = _pr.pick({"preset": "studio_plain", "seed": 3})
+    check("real skies and ground: the same place gets the same sky; by time and weather; rooms a real floor, no sky; "
+          "the studio and horror's dark scenes stay as they were",
+          _w1 == _w2 and _w1["sky"]["id"] in _pr.SKIES["dusk"] and _w1["ground"]["id"] in _pr.SURFACES["grass"]
+          and _wr["sky"]["id"] in _pr.SKIES["overcast"] and "sky" not in _wi and _wi["floor"]["id"] in _pr.SURFACES["tiles"]
+          and "sky" not in _wd and _ws == {})
+finally:
+    _pr.skies, _pr.surfaces = _sk0, _su0
+_pjs = Path("web/studio3d/photo.js").read_text(encoding="utf-8")
+from studio import fetch_assets as _fa2  # noqa: E402
+check("the photo sky and surfaces: only in the film look, in the scene's own colours, fading as the light changes; "
+      "in the full download",
+      '=== "toon"' in _pjs and "lk * pow(ck, vec3(uGrade))" in _pjs and "c / Math.max(0.01, avg[i])" in _pjs
+      and "photo *= 1 - u" in Path("web/studio3d/runtime.js").read_text(encoding="utf-8")
+      and "photoreal" in _fa2.EVERYTHING and "photoreal" in _fa2.status()
+      and '("/skies/", photoreal.SKY_DIR)' in Path("studio/anim3d/worker.py").read_text(encoding="utf-8"))
+from studio.anim3d import animals as _an, story as _sty, props as _prp  # noqa: E402
+_fs0 = _an.for_story
+try:
+    _an.for_story = lambda n: None   # without the download: the new animal words mean nothing, a dog is the old shape
+    _no = (_sty._match("गाय"), _sty._match("कुत्ता"), _prp.look_of(None, "dog"))
+    _an.for_story = lambda n: {"url": f"/animals/{n}.fbx", "height": 1.0} if n in _an.ANIMALS else None
+    _yes = (_sty._match("गाय"), _sty._match("भेड़ें"), _prp.look_of(None, "dog"))
+finally:
+    _an.for_story = _fs0
+_ajs = Path("web/studio3d/animals.js").read_text(encoding="utf-8")
+check("animals that really move: only with the download (else as before); idle, walk or run worked out from the time; "
+      "two things never put in one spot; in the full download",
+      _no[0] is None and _no[1] and _no[1][0] == "dog" and "animal" not in _no[2]
+      and _yes[0] and _yes[0][0] == "cow" and _yes[1] and _yes[1][0] == "sheep" and _yes[2].get("animal")
+      and "want.time = ((t % d) + d) % d" in _ajs and "cloneSkinned(src)" in _ajs
+      and "if not any(abs(x - tx) < half + th for tx, th in taken)" in Path("studio/anim3d/director.py").read_text(encoding="utf-8")
+      and "animals" in _fa2.EVERYTHING and "animals" in _fa2.status()
+      and '("/animals/", animals.DIR)' in Path("studio/anim3d/worker.py").read_text(encoding="utf-8"))
+from studio import render as _rd  # noqa: E402
+_w3 = [{"w": "चलो", "s": 0.1, "e": 0.4}, {"w": "दादी", "s": 0.45, "e": 0.8}]
+_a_noto = _rd.build_ass(_w3, 0, 2, "", "bounce", [], 0, 600, show_hook=False, script="hi")
+_a_odd = _rd.build_ass(_w3, 0, 2, "", "bounce", [], 0, 600, show_hook=False, script="hi", script_font="no-such-font")
+_rd_has = lambda k: _rd.hindi_font(k)[0] == _rd.HINDI_FONTS[k][0]  # noqa: E731
+check("a Hindi show's caption font from Show settings (Noto when not chosen, unknown or not downloaded); "
+      "emoji drawn from the downloaded Noto Color Emoji on any computer; in the full download",
+      "Noto Sans Devanagari" in _a_noto and "Noto Sans Devanagari" in _a_odd
+      and all((_rd_has(k) or _rd.hindi_font(k)[0] == "Noto Sans Devanagari") for k in _rd.HINDI_FONTS)
+      and any("NotoColorEmoji.ttf" in f for f in _rd.EMOJI_FONTS) and "fonts" in _fa2.EVERYTHING
+      and "caption_font" in Path("studio/memory.py").read_text(encoding="utf-8")
+      and 'script_font=str(series.get("caption_font") or "")' in Path("studio/production.py").read_text(encoding="utf-8")
+      and 'modalPick("ss_capfont"' in Path("web/index.html").read_text(encoding="utf-8"))
+from studio import instruments as _ins, soundtrack as _snd, music_library as _ml  # noqa: E402
+_m0 = _ins._meta
+try:
+    _ins._meta = lambda: {}   # without the download: the tune is the old synth, every instrument "not there"
+    _t_none = _snd._motif({"base": "calm", "name": "kids"}, 7, "piano")
+finally:
+    _ins._meta = _m0
+_t_synth = _snd._motif({"base": "calm", "name": "kids"}, 7, "synth")
+check("each show's tune on a real instrument (the show's choice, else one fitting its music; the old synth without "
+      "the download or when chosen); the same notes either way; tracks turned off on the Music page are never picked; "
+      "in the full download",
+      len(_t_none) == len(_t_synth) and abs(float(abs(_t_none - _t_synth).max())) < 1e-6
+      and _ins.tune_for("lullaby") == "glock" and _ins.tune_for("synth") == "" and _ins.tune_for("calm", "noir") == "piano"
+      and _ins.tune_for("xyz", "noir") == "vibes" and _ml.track_file("calm", "../x.mp3") is None
+      and _ml.track_file("nope", "a.mp3") is None and _ml.safe_name("a/b?c*.MP3").endswith(".mp3")
+      and "music_library.off()" in Path("studio/soundtrack.py").read_text(encoding="utf-8")
+      and "tune_instrument" in Path("studio/memory.py").read_text(encoding="utf-8")
+      and 'tune=str(series.get("tune_instrument") or "")' in Path("studio/production.py").read_text(encoding="utf-8")
+      and "function serMusicPage()" in Path("web/index.html").read_text(encoding="utf-8")
+      and "instruments" in _fa2.EVERYTHING and "instruments" in _fa2.status())
+from studio.anim3d import walks as _wk  # noqa: E402
+_hum = {"type": "human", "age": "adult"}
+check("walking styles from real people: who they are first (a king proud, a guard marching, a robot a robot), then "
+      "how they feel (sad, happy, angry, scared; a happy child skips), a hurry rushes; animals keep their walk; "
+      "only with the download (else the cartoon walk); a narrated run keeps its run; in the full download",
+      _wk.style_for("the king of the village", _hum) == "Proud" and _wk.style_for("a police officer", _hum, "sad") == "March"
+      and _wk.style_for("Robo", {"type": "robot"}, "happy") == "Robot" and _wk.style_for("Raju", _hum, "sad") == "Depressed"
+      and _wk.style_for("Meera", {"type": "human", "age": "child"}, "happy") == "Skip"
+      and _wk.style_for("Dadaji", {"type": "human", "age": "old"}, "happy") == "Old"
+      and _wk.style_for("Raju", _hum, "", 2.5) == "Rushed" and _wk.style_for("a thief", _hum) == "Tiptoe"
+      and _wk.style_for("Chiki the monkey", {"type": "animal"}, "sad") == "" and _wk.style_for("Raju", _hum) == "Neutral"
+      and "if not _walks.have():" in Path("studio/anim3d/director.py").read_text(encoding="utf-8")
+      and "P.last.run ? null : P.last.style" in Path("web/studio3d/runtime.js").read_text(encoding="utf-8")
+      and "export function styledWalk" in Path("web/studio3d/motion.js").read_text(encoding="utf-8")
+      and "walks" in _fa2.EVERYTHING and "walks" in _fa2.status() and "CC BY 4.0" in _wk.CREDIT)
+from studio import drafts as _dr  # noqa: E402
+_page = {"scenes": [{"lines": [{"speaker": "Meera", "text": "(runs) चलो!"}]}]}   # the page's copy, before the acting
+_srv = {"scenes": [{"lines": [{"speaker": "Meera", "text": "चलो!", "do": [{"act": "run"}]}], "_acting": "done",
+                    "_acting_for": "(runs) चलो!", "setup": {"things": ["ball"]}}]}   # the acting tidied the line
+_saved = {"scenes": [dict(_page["scenes"][0])]}
+_dr._keep_server_acting(_srv, _saved)
+_edited = {"scenes": [{"lines": [{"speaker": "Meera", "text": "चलो, घर चलें!"}]}]}   # really rewritten on the page
+_dr._keep_server_acting(_srv, _edited)
+_ix = Path("web/index.html").read_text(encoding="utf-8")
+check("acting written while a script is open reaches the page even when it tidied the lines (the words it was written "
+      "for count as the same scene), and the page's next save never wipes it; a scene really rewritten keeps the page's",
+      _dr.has_acting(_saved["scenes"][0]) and _saved["scenes"][0]["lines"][0]["text"] == "चलो!"
+      and not _dr.has_acting(_edited["scenes"][0]) and "_acting_for" in _dr.ACTING_KEYS
+      and 'sc["_acting_for"] = _said(sc)' in Path("studio/drafts.py").read_text(encoding="utf-8")
+      and "serSaid(sn) !== srv._acting_for" in _ix)
+_hs = {"cast": ["Kabeer", "Rustam Bhai", "Meera"], "scenes": [{"lines": [{"speaker": "कबीर", "text": "चलो!"},
+       {"speaker": "रुस्तम भाई", "text": "शाबाश!"}], "visual_prompt": "x"}]}
+_st_src = Path("studio/storyteller.py").read_text(encoding="utf-8")
+check("a Hindi show's cast counts in either spelling (Kabeer speaks as कबीर: not 'missing'); a scene added with "
+      "Generate Next Scene gets its lines (one per speaker) and so its acting, also when retried",
+      _dr.health(_hs)["cast_missing"] == ["Meera"] and "_parse_dialogue" not in _st_src
+      and "scene = dict(scene, lines=lines_from_dialogue(series_id, scene))" in _st_src
+      and "hiOf(n)" in Path("web/index.html").read_text(encoding="utf-8"))
+import inspect as _insp  # noqa: E402
+from studio import progress as _pg, tts as _tts2  # noqa: E402
+check("a scene's timer on the production panel counts from when it began (server clock), never back to 0 between "
+      "updates; recording voices shows line by line (4 / 15) with its bar",
+      "since" in _insp.getsource(_pg) and "serTick(x.since)" in Path("web/index.html").read_text(encoding="utf-8")
+      and "on_line" in _insp.signature(_tts2.synthesize_lines).parameters
+      and 'on_line=lambda k, n: at("voice", frac=k / max(1, n), done=k, total=n)' in Path("studio/production.py").read_text(encoding="utf-8"))
+from studio.anim3d import director as _dir5, blocking as _blk5  # noqa: E402
+_ser5 = {"characters": [{"name": "Kabeer", "name_hi": "कबीर", "visual_anchor": "a boy batsman"},
+                        {"name": "Pappu", "species": "dog", "visual_anchor": "a puppy"}]}
+_sc5 = {"lines": [{"speaker": "कबीर", "text": "चलो!"}, {"speaker": "Narrator", "text": "x"}],
+        "characters": ["Kabeer", "कबीर", "पप्पू", "Pappu"]}
+_c5 = _dir5._cast_for(_sc5, _ser5, {"id": "kids_3d"})
+_rt5 = Path("web/studio3d/runtime.js").read_text(encoding="utf-8")
+check("one person once, in their own look, whatever spelling the script uses (कबीर is Kabeer, पप्पू is Pappu the dog), "
+      "and their lines are theirs (not the narrator's), in their own voice",
+      [c["name"] for c in _c5] == ["Kabeer", "Pappu"] and _dir5._canon_name("कबीर", _ser5) == "Kabeer"
+      and "_canon_name(ln.get(\"speaker\"), series)" in Path("studio/anim3d/director.py").read_text(encoding="utf-8")
+      and "_same_name(sp, str(x.get(\"name\") or \"\"))" in Path("studio/production.py").read_text(encoding="utf-8"))
+check("the shot's character is the one in focus (a medium shot of the dog had the street behind him sharp); a batsman "
+      "with the story's bat shows one bat; PeakCut's own small steps rest 14 s and do not step back and forth; "
+      "a long narration shows the people, not only the place",
+      "else if (tgt && tgt.root.visible) fp = headPos(tgt);" in _rt5
+      and "own.holdName === p.name" in Path("web/studio3d/story.js").read_text(encoding="utf-8")
+      and _blk5.AUTO_REST >= 14 and "or not flinch" in Path("studio/anim3d/blocking.py").read_text(encoding="utf-8")
+      and "a long narration: the place first, then the story's people" in Path("studio/anim3d/director.py").read_text(encoding="utf-8"))
+from studio import tts as _tts6  # noqa: E402
+_kids6 = [{"name": n, "species": "Little Boy", "visual_anchor": "a little boy"} for n in ("A", "B", "C", "D", "E", "F")]
+_tts6.spread_voices(_kids6, "hi", "hi-IN-MadhurNeural")
+_all6 = [{"voice_id": "hi-IN-MadhurNeural", "voice_rate": "+0%", "voice_pitch": "+0Hz"}] + _kids6
+_br6 = _dir5._break_long([{"kind": "two", "target": "a", "other": "b", "t0": 0.0, "t1": 20.0},
+                          {"kind": "scenic", "t0": 20.0, "t1": 40.0}])
+check("every character's voice is clearly different from the others and from the narrator (six boys in Hindi, which "
+      "has two voices: pitched 12 Hz or more apart, then the offline voices); kept apart whenever an episode starts "
+      "fresh, and a voice the AI suggests is only used when it is clearly different",
+      not any(_tts6.voices_close(a, b) for i, a in enumerate(_all6) for b in _all6[i + 1:])
+      and "tts.spread_voices(chars, lang" in Path("studio/series.py").read_text(encoding="utf-8")
+      and "if not any(tts.voices_close(tried, u) for u in used):" in Path("studio/series.py").read_text(encoding="utf-8"))
+check("a long speech is cut into views of about 6 s (a two-shot is not held 15 s; places stay as they are); a first "
+      "line under the opening gets its own shot; the holding hand gestures little (no pot before the face); a ball "
+      "is a play ball, not a beach ball",
+      len(_br6) == 4 and max(x["t1"] - x["t0"] for x in _br6[:3]) <= 7.0 and _br6[-1]["kind"] == "scenic"
+      and "if len(shots) == 1 and shots[0].get(\"t1\")" in Path("studio/anim3d/director.py").read_text(encoding="utf-8")
+      and "(c.holding ? 0.3 : 1)" in _rt5 and "SphereGeometry(0.17, 24, 16)" in Path("web/studio3d/story.js").read_text(encoding="utf-8"))
+# ---------------------------------------------------------------- 3 December: vanishing, things in hands, scene links
+_rt7 = Path("web/studio3d/runtime.js").read_text(encoding="utf-8")
+_st7 = Path("web/studio3d/story.js").read_text(encoding="utf-8")
+from studio.anim3d import blocking as _blk7  # noqa: E402
+check("nobody blinks out mid-shot: whoever is in the camera's way is left out of the whole shot (decided once, from "
+      "poses through the shot); walking off they go far past the edge of the set before they are gone",
+      "function shotBlockers(sh)" in _rt7 and "for (const o of shotBlockers(sh))" in _rt7 and _blk7.OFF_SET >= 20)
+_L7 = [{"who": "meera", "text": "Raju, did you see the old lamp near the window today?"},
+       {"who": "kabeer", "text": "देखो, मेरी नई गेंद!"},
+       {"who": None, "text": "मीरा के हाथ में गेंद है।"},
+       {"who": "meera", "text": "(गेंद हाथ में घुमाते हुए) अब मेरी बारी है!"}]
+check("a small thing shown as one's own is in the hand (not on the ground beside them); one said to be somewhere "
+      "else is not; the narrator's goes to who talks next when their direction names it",
+      director._carrier(_L7, 0, "meera", "lamp") is None and director._carrier(_L7, 1, "kabeer", "ball") == "kabeer"
+      and director._carrier(_L7, 2, None, "ball") == "meera")
+check("a thing in a hand is hand-sized (a ball a fist, not a head), in the free hand when the right holds the "
+      "character's own thing; its close-up stands back with the place and who is near it; the bubble's puffs are small "
+      "and flat; people in front of the focus are blurred less",
+      "export const HELD" in _st7 and "ball: 0.2," in _st7 and "function freeHand(c, name)" in _st7
+      and "Math.max(1.1, ly + 0.5)" in _st7 and "s.scale.z = 0.45; g.add(s); }" in _st7
+      and "if (front) S.look.aperture *= 0.4;" in _rt7)
+from studio import production as _prod7  # noqa: E402
+_dup7 = _prod7.normalize_scene({"lines": [{"speaker": "Meera", "text": "Hello there!"},
+                                          {"speaker": "Meera", "text": "Hello there!"},
+                                          {"speaker": "Raju", "text": "Hi!"}]}, series, formats.get("kids_3d"), "en")
+check("scene changes are told: a new place opens with them arriving (who works there is already there), a card "
+      "names the place or the later time, the script writer must link scenes, and a line written twice is said once",
+      len(_dup7["lines"]) == 2
+      and _prod7._place_card({"set": {"place": "market"}}, "hi", "place") == "बाज़ार"
+      and _prod7._place_card({"set": {"time": "dusk"}}, "en", "time") == "Evening, a little later"
+      and "elif carry and not same_place and len(cast):" in Path("studio/anim3d/director.py").read_text(encoding="utf-8")
+      and "SCENES CONNECT" in Path("studio/storyteller.py").read_text(encoding="utf-8"))
 print("ALL PASS")

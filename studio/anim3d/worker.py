@@ -76,11 +76,14 @@ class _Quiet(http.server.SimpleHTTPRequestHandler):
         """/models/<pack>/<file> comes from the model library in the data folder (studio/anim3d/models.py), the
         rest from web/studio3d. Nothing outside the library can be reached through /models/."""
         clean = path.split("?", 1)[0].split("#", 1)[0]
-        if clean.startswith("/models/"):
-            from studio.anim3d import models
-            lib = models.LIB.resolve()
-            f = (lib / clean[len("/models/"):].replace("\\", "/")).resolve()
-            return str(f) if f.is_relative_to(lib) else str(lib / "_none_")
+        from studio.anim3d import animals, models, photoreal
+        # /skies/ and /surfaces/: the real photo skies and ground (photoreal.py); /animals/: animals.py; the same way
+        for prefix, root in (("/models/", models.LIB), ("/skies/", photoreal.SKY_DIR), ("/surfaces/", photoreal.SURF_DIR),
+                             ("/animals/", animals.DIR)):
+            if clean.startswith(prefix):
+                lib = root.resolve()
+                f = (lib / clean[len(prefix):].replace("\\", "/")).resolve()
+                return str(f) if f.is_relative_to(lib) else str(lib / "_none_")
         return super().translate_path(path)
 
 

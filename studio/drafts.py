@@ -155,7 +155,7 @@ def listing(sid: str) -> list[dict]:
 
 
 # ---------------------------------------------------------------- how complete a script is
-ACTING_KEYS = ("setup", "lines", "mentions", "_acting", "_act_error", "_act_tries", "_act_uid")
+ACTING_KEYS = ("setup", "lines", "mentions", "_acting", "_act_error", "_act_tries", "_act_uid", "_acting_for")
 
 
 def has_acting(sc: dict) -> bool:
@@ -196,8 +196,9 @@ def health(script: dict, sid: str | None = None, did: str | None = None, ep: int
             missing.append(i)
     no_prompt = [i for i, sc in enumerate(scenes) if not str(sc.get("visual_prompt") or "").strip()]
     said = {str(ln.get("speaker") or "").strip().lower() for sc in scenes for ln in sc.get("lines") or [] if isinstance(ln, dict)}
+    from studio.anim3d.director import _same_name   # (Kabeer and कबीर are one person: a Hindi show's lines use the latter)
     cast_missing = [n for n in script.get("cast") or [] if str(n).strip().lower() not in said
-                    and not any(w.startswith(str(n).strip().lower()) for w in said)]
+                    and not any(w.startswith(str(n).strip().lower()) or _same_name(w, str(n)) for w in said)]
     short = list((script.get("length_check") or {}).get("short_scenes") or [])
     blocking = {"no_lines": no_lines, "acting_writing": writing, "acting_failed": failed, "acting_missing": missing,
                 "no_prompt": no_prompt, "cast_missing": cast_missing}
@@ -340,7 +341,8 @@ def _keep_server_acting(old: dict, new: dict) -> None:
         if i >= len(olds) or not isinstance(sc, dict) or not isinstance(olds[i], dict):
             continue
         was = olds[i]
-        if _said(sc) != _said(was) or sc.get("_acting") in ("done", "cleared"):
+        same = _said(sc) == _said(was) or (was.get("_acting_for") is not None and _said(sc) == was["_acting_for"])
+        if not same or sc.get("_acting") in ("done", "cleared"):
             continue   # (rewritten on the page, or its acting edited/cleared there: the page's wins)
         if has_acting(was) or was.get("_acting") in ("failed", "queued"):
             for k in ACTING_KEYS:
@@ -398,6 +400,9 @@ def keep(sid: str, how: str, idx: int, result: dict, sent: dict | None = None, b
             sc = scenes[idx]
             if sent is not None and _said(sc) != _said(sent):
                 return False   # the scene was rewritten meanwhile: this acting is for lines that are gone
+            # the words the acting was written for: the acting may tidy the lines (an action moved into brackets),
+            # and the page still holding those words is the same scene, not one rewritten meanwhile
+            sc["_acting_for"] = _said(sc)
             for f in ("setup", "lines", "mentions"):
                 if f in result:
                     sc[f] = result[f]

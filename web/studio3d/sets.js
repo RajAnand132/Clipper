@@ -31,6 +31,7 @@ function prop(K, name, x, z, rotY = 0, s = 1) {
 }
 function walls(K, wallC, floorC, opts = {}) {   // an indoor room: floor, back and side walls, a window
   const floor = plane(K, 30, 30, floorC, 0, 0, 0, 0.8);
+  floor.userData.surface = "floor";   // (a real floor surface: photo.js)
   const back = new THREE.Mesh(new THREE.PlaneGeometry(30, 9), K.mat(wallC, 0.95)); back.position.set(0, 4.5, -5); back.receiveShadow = true; K.scene.add(back);
   for (const s of [-1, 1]) { const side = new THREE.Mesh(new THREE.PlaneGeometry(20, 9), K.mat(wallC, 0.95)); side.position.set(s * 11, 4.5, 3); side.rotation.y = -s * Math.PI / 2; K.scene.add(side); }
   const skirting = box(K, 30, 0.25, 0.08, opts.trim || 0x8a6a4a, 0, 0.12, -4.95);
@@ -304,11 +305,11 @@ KITS.ruins_temple = KITS.ruins;
 export const INDOOR_KITS = new Set(Object.entries(KITS).filter(([, k]) => k.indoor).map(([n]) => n));
 
 // ---------------------------------------------------------------- sky: clouds, sun or moon, stars
-export function buildSky(K, T) {
+export function buildSky(K, T, photo = false) {   // photo: a real photo sky is behind (photo.js): only the moon
   const w = K.w, weather = w.weather || "clear", time = w.time || "";
   const night = ["night", "midnight"].includes(time) || ["night", "dark"].includes(w.mood);
   const grey = ["overcast", "rain", "storm", "snow"].includes(weather);
-  const n = grey ? 22 : weather === "fog" ? 8 : night ? 4 : 9;
+  const n = photo ? 0 : grey ? 22 : weather === "fog" ? 8 : night ? 4 : 9;
   const cm = K.mat(grey ? (weather === "storm" ? 0x5a6270 : 0xa9b2bd) : (night ? 0x3a4270 : 0xffffff), 1, { transparent: true, opacity: night ? 0.55 : 0.92 });
   for (let i = 0; i < n; i++) {
     const g = new THREE.Group(), x = (K.R() - 0.5) * 150, y = 22 + K.R() * 14, z = -60 - K.R() * 30;
@@ -318,8 +319,8 @@ export function buildSky(K, T) {
   if (!grey && weather !== "fog") {
     if (night) {
       const moon = new THREE.Mesh(new THREE.SphereGeometry(3, 24, 16), glow(0xfff6d5)); moon.position.set(28, 34, -90); K.scene.add(moon);
-      for (let i = 0; i < 160; i++) { const s = new THREE.Mesh(new THREE.SphereGeometry(0.12 + K.R() * 0.15, 6, 4), glow(0xffffff)); s.position.set((K.R() - 0.5) * 220, 14 + K.R() * 60, -95 - K.R() * 10); K.scene.add(s); }
-    } else if (["dawn", "golden", "dusk"].includes(time) || w.mood === "sunset") {
+      for (let i = 0; i < (photo ? 0 : 160); i++) { const s = new THREE.Mesh(new THREE.SphereGeometry(0.12 + K.R() * 0.15, 6, 4), glow(0xffffff)); s.position.set((K.R() - 0.5) * 220, 14 + K.R() * 60, -95 - K.R() * 10); K.scene.add(s); }
+    } else if (!photo && (["dawn", "golden", "dusk"].includes(time) || w.mood === "sunset")) {
       const p = new THREE.Vector3(...T.sunPos).normalize();
       const sun = new THREE.Mesh(new THREE.SphereGeometry(5, 24, 16), glow(time === "dawn" ? 0xffc79a : 0xffb05a)); sun.position.set(p.x * 90, Math.max(5, p.y * 90 * 0.35), -85); K.scene.add(sun);
       const halo = new THREE.Mesh(new THREE.SphereGeometry(9, 24, 16), new THREE.MeshBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: 0.25, depthWrite: false })); halo.position.copy(sun.position); K.scene.add(halo);

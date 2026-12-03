@@ -116,6 +116,10 @@ def look_of(series: dict | None, name: str) -> dict:
         if e.get("recipe"):
             return {"recipe": e["recipe"], "size": float(e.get("size") or 0.8)}
         return {}
+    from studio.anim3d import animals   # an animal that really moves (animals.py), when downloaded
+    beast = animals.for_story(name)
+    if beast:
+        return {"animal": beast}
     mid = _models.prop_model(name)
     return {"model": mid} if mid else {}
 

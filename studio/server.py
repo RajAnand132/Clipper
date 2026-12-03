@@ -2923,6 +2923,116 @@ def _studio_motions():
     return {"motions": motions.listing(), "builtin": sorted(acting.ACTS), "handmade": hand}
 
 
+# ---- the Music page (Step 6 part A4): every mood's tracks (hear, turn off, move, add) and each show's tune
+def _show_tune(s: dict) -> dict:
+    from studio import instruments, soundtrack
+    fmt = video_formats.resolve(s)
+    th = soundtrack.theme_for(fmt)
+    chosen = str(s.get("tune_instrument") or "")
+    auto = instruments.tune_for(th["base"], th["name"])
+    return {"id": s.get("id"), "title": s.get("title") or "", "base": th["base"], "theme": th["name"],
+            "tune": chosen, "plays": chosen or auto or "synth"}
+
+
+@app.get("/api/studio/music")
+def _studio_music():
+    from studio import instruments, music_library
+    shows = []
+    for item in memory.list_series():
+        s = memory.get_series(item.get("id", "")) or {}
+        if s.get("id"):
+            shows.append(_show_tune(s))
+    return {**music_library.listing(), "shows": shows,
+            "instruments": [{"v": k, "label": lbl, "ready": k in ("", "synth") or instruments.have(k)}
+                            for k, lbl in instruments.TUNE_CHOICES],
+            "real": instruments.have()}
+
+
+@app.get("/api/studio/music/track/{mood}/{name}")
+def _studio_music_track(mood: str, name: str):
+    from studio import music_library
+    f = music_library.track_file(mood, name)
+    if not f:
+        raise HTTPException(404, "No such track")
+    kind = {".mp3": "audio/mpeg", ".wav": "audio/wav", ".m4a": "audio/mp4", ".ogg": "audio/ogg", ".flac": "audio/flac"}
+    return FileResponse(f, media_type=kind.get(f.suffix.lower(), "application/octet-stream"),
+                        headers={"Cache-Control": "private, max-age=3600"})
+
+
+@app.post("/api/studio/music/track/{mood}/{name}")
+def _studio_music_change(mood: str, name: str, body: dict = Body(...)):
+    """{"off": true|false} turns a track off or on; {"move": "<mood>"} moves it to another mood."""
+    from studio import music_library
+    if "off" in body:
+        if not music_library.set_off(mood, name, bool(body["off"])):
+            raise HTTPException(404, "No such track")
+    elif body.get("move"):
+        if not music_library.move(mood, name, str(body["move"])):
+            raise HTTPException(400, "It could not be moved there (no such mood, or a track of that name is there)")
+    return music_library.listing()
+
+
+@app.post("/api/studio/music/{mood}/add")
+def _studio_music_add(mood: str, file: UploadFile = File(...)):
+    from studio import music_library
+    try:
+        name = music_library.add(mood, file.filename or "track", file.file)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    return {"name": name, **music_library.listing()}
+
+
+@app.get("/api/studio/music/ambient/{kind}/{name}")
+def _studio_music_ambient_track(kind: str, name: str):
+    from studio import music_library
+    f = music_library.ambient_file(kind, name)
+    if not f:
+        raise HTTPException(404, "No such ambient sound")
+    kind_mt = {".mp3": "audio/mpeg", ".wav": "audio/wav", ".m4a": "audio/mp4", ".ogg": "audio/ogg", ".flac": "audio/flac"}
+    return FileResponse(f, media_type=kind_mt.get(f.suffix.lower(), "application/octet-stream"),
+                        headers={"Cache-Control": "private, max-age=3600"})
+
+
+@app.post("/api/studio/music/ambient/{kind}/{name}")
+def _studio_music_ambient_change(kind: str, name: str, body: dict = Body(...)):
+    from studio import music_library
+    if "off" in body:
+        if not music_library.set_ambient_off(kind, name, bool(body["off"])):
+            raise HTTPException(404, "No such ambient sound")
+    elif body.get("move"):
+        if not music_library.move_ambient(kind, name, str(body["move"])):
+            raise HTTPException(400, "It could not be moved there (no such place, or a file of that name is there)")
+    return music_library.listing()
+
+
+@app.post("/api/studio/music/ambient/{kind}/add")
+def _studio_music_ambient_add(kind: str, file: UploadFile = File(...)):
+    from studio import music_library
+    try:
+        name = music_library.add_ambient(kind, file.filename or "ambient", file.file)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    return {"name": name, **music_library.listing()}
+
+
+@app.get("/api/studio/music/tune/{sid}.wav")
+def _studio_music_tune(sid: str, tune: str = ""):
+    """A show's tune alone (tune: an instrument to try; empty: the show's own choice)."""
+    import io
+
+    import soundfile as sf
+
+    from studio import soundtrack
+    s = memory.get_series(sid)
+    if not s:
+        raise HTTPException(404, "Series not found")
+    info = _show_tune(s)
+    x = soundtrack.tune_preview(info["base"], info["theme"], gen_providers.stable_seed(sid, 0), tune or info["tune"])
+    buf = io.BytesIO()
+    sf.write(buf, x, soundtrack.SR, format="WAV", subtype="PCM_16")
+    return Response(buf.getvalue(), media_type="audio/wav", headers={"Cache-Control": "no-store"})
+
+
 # ---- the series' own things (Prop Vault, studio/anim3d/props.py): the Things page
 def _thing_out(sid: str, p: dict) -> dict:
     from studio.anim3d import props as _p
@@ -3428,6 +3538,39 @@ def _set_character_voice(sid: str, cid: str, body: dict | None = Body(None)):
     memory.add_character(sid, upd)
     ctx.bump()
     return {"voice_id": voice, "voice_rate": rate, "voice_pitch": pitch, "name_hi": upd.get("name_hi")}
+
+
+@app.post("/api/series/{sid}/characters/{cid}/rename")
+def _rename_character(sid: str, cid: str, body: dict | None = Body(None)):
+    """A new name for a character (its look, picture and voice stay; the old name still finds them in scripts
+    already written). The name in Hindi letters can be saved with it."""
+    if not memory.get_series(sid):
+        raise HTTPException(404, "Series not found")
+    body = body or {}
+    typed = str(body.get("name_hi") or "").strip()[:40]
+    if typed:
+        from studio import hindi_names
+        if not hindi_names.DEVANAGARI.search(typed) or hindi_names.LATIN_RUN.search(typed):
+            raise HTTPException(400, "Write the Hindi name in Hindi letters only (for example छोटू)")
+    try:
+        c = memory.rename_character(sid, cid, str(body.get("name") or ""))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    if not c:
+        raise HTTPException(404, "Character not found")
+    if "name_hi" in body:
+        c = memory.add_character(sid, {"id": cid, "name_hi": typed}) or c
+    ctx.bump()
+    return {"name": c.get("name"), "name_hi": c.get("name_hi"), "aka": c.get("aka") or []}
+
+
+@app.delete("/api/series/{sid}/characters/{cid}")
+def _delete_character(sid: str, cid: str):
+    """Take a character out of the show: new scripts no longer use them. Episodes already made keep them."""
+    if not memory.remove_character(sid, cid):
+        raise HTTPException(404, "Character not found")
+    ctx.bump()
+    return {"ok": True}
 
 
 @app.get("/api/series/{sid}/episodes/{ep_num}/master")

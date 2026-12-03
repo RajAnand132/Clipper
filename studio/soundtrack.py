@@ -255,7 +255,9 @@ def music_track(mood: str, seed: int = 0, avoid: set | None = None) -> Path | No
         return None
     lib = MUSIC_DIR / mood
     if lib.is_dir():
-        tracks = sorted(p for p in lib.iterdir() if p.suffix.lower() in AUDIO_EXT)
+        from studio import music_library
+        offs = music_library.off()   # tracks turned off on the Music page are never picked (Step 6 part A4)
+        tracks = sorted(p for p in lib.iterdir() if p.suffix.lower() in AUDIO_EXT and f"{mood}/{p.name}" not in offs)
         used = {a.name.lower() for a in (avoid or set())}   # (by name: one track may sit in two mood folders)
         fresh = [p for p in tracks if p.name.lower() not in used]
         if tracks:
@@ -264,10 +266,11 @@ def music_track(mood: str, seed: int = 0, avoid: set | None = None) -> Path | No
                 avoid.add(pick)
             return pick
     v = seed % MUSIC_VERSIONS   # each mood has several different tracks; the episode and scene pick one
-    out = CACHE_DIR / f"music2_{mood}_{v}.wav"   # music2: the arranged tracks of studio/music.py
+    from studio import music
+    kind = "music3" if music.uses_real() else "music2"   # music3: played on real instruments (Step 6 part A4)
+    out = CACHE_DIR / f"{kind}_{mood}_{v}.wav"   # music2: the arranged tracks of studio/music.py
     if not out.is_file():
         try:
-            from studio import music
             _write_wav(music.compose(mood, v), out)
         except Exception as e:  # noqa: BLE001
             log.warning("music synth %s failed: %s", mood, e)
@@ -300,6 +303,14 @@ def _recordings(kind: str) -> tuple[list[Path], list[Path]]:
     if name and AMBIENT_DIR.is_dir():
         own += sorted(p for p in AMBIENT_DIR.iterdir() if p.is_file() and p.stem.lower() == name
                       and p.suffix.lower() in AUDIO_EXT)
+    try:
+        from studio import music_library
+        offs = music_library.off()
+    except Exception:  # noqa: BLE001
+        offs = set()
+    if offs:
+        own = [p for p in own if f"ambient/{kind}/{p.name}" not in offs]
+        got = [p for p in got if f"ambient/{kind}/{p.name}" not in offs]
     return own, got
 
 
@@ -443,8 +454,10 @@ def _loop(mood: str, seed: int, avoid: set | None = None) -> np.ndarray | None:
     return sfx._decode(f)
 
 
-def _motif(theme: dict, seed: int) -> np.ndarray:
-    """The series tune: five notes from the theme's base chords, the same in every episode of the series."""
+def _motif(theme: dict, seed: int, tune: str = "") -> np.ndarray:
+    """The series tune: five notes from the theme's base chords, the same in every episode of the series.
+    tune: the instrument it is played on (studio/instruments.py; Step 6 part A4): the show's choice, else one that
+    fits its music ("" in Show settings); "synth" or no instrument download: the old synth sound."""
     r = _RECIPES.get(theme["base"], _RECIPES["calm"])
     rng = np.random.default_rng(seed)
     tones = sorted({n + 12 for c in r["chords"][:2] for n in c})
@@ -452,18 +465,40 @@ def _motif(theme: dict, seed: int) -> np.ndarray:
     notes[-1] = r["chords"][0][0] + 12
     step = max(0.22, min(0.42, 60.0 / r["bpm"] * 0.5))
     out = np.zeros(int((step * 5 + 1.6) * SR))
+    inst = ""
+    if tune != "synth":
+        from studio import instruments
+        inst = tune if tune in instruments.INSTRUMENTS else instruments.tune_for(theme["base"], theme.get("name", ""))
+        if inst and not instruments.have(inst):
+            inst = ""
     for k, m in enumerate(notes):
         a0 = int(k * step * SR)
-        t = np.arange(int((1.6 if k == 4 else step * 2.2) * SR)) / SR
-        f = _hz(m)
-        y = (np.sin(2 * np.pi * f * t) + 0.3 * np.sin(4 * np.pi * f * t)) * np.exp(-t * (2.0 if k == 4 else 4.0))
-        y *= np.clip(t / 0.005, 0, 1)
+        sec = 1.6 if k == 4 else step * 2.2
+        y = None
+        if inst:
+            from studio import instruments
+            y = instruments.note(inst, m + (12 if inst == "glock" and m < 72 else 0), sec)
+            if y is not None:
+                y = y * np.exp(-np.arange(len(y)) / SR * (0.8 if k == 4 else 1.6))   # each note rings, then makes room
+        if y is None:
+            t = np.arange(int(sec * SR)) / SR
+            f = _hz(m)
+            y = (np.sin(2 * np.pi * f * t) + 0.3 * np.sin(4 * np.pi * f * t)) * np.exp(-t * (2.0 if k == 4 else 4.0))
+            y *= np.clip(t / 0.005, 0, 1)
         out[a0:a0 + len(y)] += y[: len(out) - a0]
     return out / (np.max(np.abs(out)) + 1e-9)
 
 
+def tune_preview(base: str, theme_name: str, seed: int, tune: str = "") -> np.ndarray:
+    """A show's tune alone, to hear on the Music page: its base music and theme, its own notes, its instrument."""
+    th = dict(THEMES.get(theme_name) or THEMES["drama"], name=theme_name, base=base if base in MOODS else "calm")
+    m = _motif(th, seed, tune)
+    tail = np.zeros(int(0.4 * SR))
+    return (np.concatenate([m, tail]) * 0.8).astype(np.float32)
+
+
 def build_score(segments: list[tuple[float, float, str, int]], total: float, seed: int, theme: dict,
-                dips: list[float] = (), motif: bool = True, show_seed: int | None = None) -> np.ndarray | None:
+                dips: list[float] = (), motif: bool = True, show_seed: int | None = None, tune: str = "") -> np.ndarray | None:
     """The music for the whole episode: [(start, end, mood, level)] per scene → one track as long as the episode.
     The same mood carries on across scenes without restarting; a change of mood cross-fades over 1.5 s."""
     n = int(total * SR)
@@ -514,7 +549,7 @@ def build_score(segments: list[tuple[float, float, str, int]], total: float, see
     if motif:   # the show's own tune, the same in every episode (show_seed: the show's, not the episode's; plan 20
         # part H): as the episode opens, and again under its ending (it was made from the episode's number, so every
         # episode had a different one)
-        m = _motif(theme, seed if show_seed is None else show_seed) * 0.55
+        m = _motif(theme, seed if show_seed is None else show_seed, tune) * 0.55
         a0 = int(0.4 * SR)
         out[a0:a0 + len(m)] += m[: n - a0]
         a1 = n - len(m) - int(0.8 * SR)

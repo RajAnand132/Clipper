@@ -97,6 +97,11 @@ LEXICON = [
     ("parrot", r"parrots?|sparrows?|tota|तोता|तोते|गौरैया", "prop", "fly"),
     ("snake", r"snakes?|saanp|साँप|सांप", "prop", "pop"),
     ("horse", r"horses?|ghoda|ghode|घोड़ा|घोड़े", "prop", "drive"),
+    # only with the real animals downloaded (studio/anim3d/animals.py): no shape of their own without it
+    ("cow", r"cows?|gaay|gaai|gai|गाय|गायें|गायों|गैया", "prop", "pop"),
+    ("pig", r"pigs?|suar|suwar|सुअर|सूअर|सुअरों", "prop", "pop"),
+    ("sheep", r"sheep|lamb|bhed|bhedein|भेड़|भेड़ें|भेड़ों|मेमना", "prop", "pop"),
+    ("zebra", r"zebras?|ज़ेबरा|जेब्रा|जेबरा", "prop", "pop"),
     ("sword", r"swords?|talwar|तलवार|तलवारें", "prop", "pop"),
     ("wand", r"wands?|chhadi|छड़ी", "prop", "pop"),
     ("broom", r"brooms?|jhadu|झाड़ू", "prop", "pop"),
@@ -185,9 +190,20 @@ def _key(w: str) -> str:
     return _STRIP.sub("", str(w)).lower()
 
 
+ONLY_WITH_ANIMALS = {"cow", "pig", "sheep", "zebra"}
+
+
+def _usable(name: str) -> bool:
+    """An animal named only for the real animals is a thing in the story only when it is downloaded."""
+    if name not in ONLY_WITH_ANIMALS:
+        return True
+    from studio.anim3d import animals
+    return animals.for_story(name) is not None
+
+
 def _match(word: str):
     for name, rx, kind, how in _RX:
-        if rx.match(word):
+        if rx.match(word) and _usable(name):
             return name, kind, how
     # Hindi plural and "of the" forms: केलों → केला / केले, किताबों → किताब, गेंदें → गेंद
     for end in ("ों", "ें", "ियों", "ियाँ"):
@@ -195,7 +211,7 @@ def _match(word: str):
             base = word[: -len(end)]
             for cand in (base + "ा", base + "े", base, base + "ी"):
                 for name, rx, kind, how in _RX:
-                    if rx.match(cand):
+                    if rx.match(cand) and _usable(name):
                         return name, kind, how
     return None
 

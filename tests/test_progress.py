@@ -31,7 +31,7 @@ def check(name, condition):
     print(f"PASS {name}")
 
 
-def fake_lines(lines, out_audio, gap=0.35):
+def fake_lines(lines, out_audio, gap=0.35, on_line=None):
     t, words, spans = 0.0, [], []
     for ln in lines:
         d = max(0.8, min(3.0, len(ln["text"]) * 0.05))
