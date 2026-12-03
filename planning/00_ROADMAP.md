@@ -162,6 +162,8 @@ turns green and every set stays); **✏️ Show settings** edits the title, genr
 format and recipe after the show is made. Decided differently: the 5 tabs stay (owner), New Show stays one form with
 the recipe in it, editing uses its own dialog (so no characters are made again). Details in plans 15 and 16.
 
+Added 3 December (owner's request, before scripting new episodes): **New Show places** (the Initial Places box, filled by Use This Blueprint and Build series from this, saved and designed on Create, used by the scripts) and **📋 Copy AI prompt** in New Show (Hindi and English, a free AI writes the plan); and the **📚 Story plan** (AI Pitches tab): your own stories, Story 1, 2, 3…, beside the AI's pitch sets. Episode 1 comes from the New Show plan as a 📖 full story, later ones as 💭 short ideas; ✍️ Write the full story grows one with a free AI (📋 Copy AI prompt carries the whole show; its pasted answer is read with **no AI call**, several stories at once through a review step) or with PeakCut's AI (one call); 📥 Use this puts a story in the one idea box and ✍️ Write this script writes it. Each story shows what became of it beside its mark (📝 Script written → ⏳ Episode N in production → ✅ Episode N, like the sets); 🎧 Listen reads it out in the show's voice (free, no AI call; starts after the first sentence, with a timeline). Code: `studio/episode_plan.py`, `studio/prompt_templates/episode_story.{en,hi}.txt`; how to use it: project_report/10_HOW_TO_START_GUIDE.md Step 3b. Left: the final render test of an episode written from a story; a "see / edit the prompt" view (later).
+
 The plan as it was agreed:
 - **First, refresh plans 15 and 16** (agreed 30 November) with what each recipe option can show now: Steps 1–2 and
   plan 14 Stage 5b came after they were written (journeys for Travel, Sports and the Mixed world; the 125 recorded
@@ -272,7 +274,7 @@ downloads and their licences, the order).
 | 12 Sets | ✓ (57 kits, all in the picker: Step 5) | UK dressing: **Step 6** |
 | 13 Multiple AI keys | — | independent, waiting for "go" |
 | 14 Show what is said | Stages 1–7, 5b (Stage 7's test episode made and checked); vehicle rides and 13 everyday actions (30 November); Stage 4 leftovers (Step 5) | — |
-| 15 Ideas of every kind | ✓ (Step 5) | live news search (not wanted for now) |
+| 15 Ideas of every kind | ✓ (Step 5); New Show places, 📋 Copy AI prompt and the 📚 Story plan (3 December) | final render test of a story-made episode: next; "see / edit the prompt" view: later; live news search (not wanted for now) |
 | 16 Show recipes | ✓ (Step 5; the 5 tabs kept) | — |
 | 17 Motion Vault | ✓ (as 14 Stage 5b); 135 recorded movements, drivers steer (30 November) | — |
 | 18 Performance, UX & publishing | Phases 1, 2, 5 (Step 4), 3.1 (Step 5) | 4: **Step 6**; 6: **Step 7**; 3.2, 3.3: **Step 8** |

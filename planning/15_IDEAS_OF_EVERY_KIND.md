@@ -177,7 +177,9 @@ To eliminate generic "let's find out!" filler dialogue and make specialized seri
 | Pitches kept and richer (1 December, after review) | each pitch is a story plan (`story`, `roles`, 3-5 `places`, an `outline` of 6-8 moments) that the script writer follows in order; pitches are kept as numbered sets of the show in `pitches.json` (`studio/pitch_store.py`): Refresh AI Ideas adds a set, sets can be switched, edited and deleted, the set an episode was made from turns green and every set stays |
 | Ideas carry their recipe | each idea (AI or built-in) has its whole recipe; Use This Blueprint and AI Suggest Whole Series set the recipe rows from it; ideas are fetched only on Get ideas or More ideas; a batch is always full (several ideas per chosen world when needed) |
 | Length per set | each set keeps the episode length it was made for (scenes × pacing); the outline is planned for it; choosing the set brings the length back |
-| H. Tests | `tests/test_recipes.py` (70 checks) |
+| New Show places and 📋 Copy AI prompt (3 December) | the Initial Places box (Name (kind of place)), filled by Use This Blueprint and Build series from this, saved and designed on Create; 📋 Copy AI prompt gives a free AI a ready-made prompt (`prompt_templates/series_brief.{hi,en}.txt`, a copy in the data folder's `prompts/` overrides it) |
+| 📚 Story plan (3 December) | `series.planned_episodes` `[{num, title, premise, full, used}]` shown as Story 1, 2, 3…; `studio/episode_plan.py`: `episode_prompt` (the whole show for a free AI), `read_pasted` (a pasted answer read with no AI call), `write_episode` (else one AI call via `usage.studio_call`), `merge`, `marks` (what became of each story: `scripts`, `making_ep`, `made_ep`, worked out from Script Review and the episodes' `script.json` `_source.plan`, never stored); 🎧 Listen through `/api/series/{id}/plan-voice` (free voice, streamed, kept) |
+| H. Tests | `tests/test_recipes.py` (70 checks; Story plan checks added 3 December) |
 
 Not built: scene-prompt suggestions given the neighbouring scenes (part of I); a live news search (decision 2).
 

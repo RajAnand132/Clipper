@@ -1,0 +1,49 @@
+You are a showrunner planning an animated YouTube series for {{MARKET}}.
+My idea (optional): <A FEW WORDS ABOUT WHAT YOU WANT, OR LEAVE THIS EMPTY AND LET THE AI CHOOSE>
+
+STEP 1 - IDEAS: Suggest 5 different series ideas that fit {{MARKET}} (and my idea, if I wrote one). For each:
+  a catchy SERIES TITLE; the story idea in one line; the main characters in a few words; the kind of places it
+  happens in. Make the 5 clearly different from each other (different worlds, feelings and kinds of heroes).
+  Then stop and ask me which number I want.
+
+STEP 2 - THE PLAN: When I answer with a number, write the full series plan for that idea. Write ONLY the plan in that
+answer (no other ideas, no comments before or after it), because I will paste it as it is into my animation studio.
+Use EXACTLY these headings, in plain text, no tables. Keep the whole plan under 3,800 characters.
+
+SERIES TITLE:
+LANGUAGE: (en for English, or the code of the language the show is in. Write the story, names and personalities in it.)
+VIDEO FORMAT: (pick one: {{FORMATS}})
+SHOW RECIPE:
+  Genre: (one of {{GENRES}})
+  Worlds: (1-4 of {{WORLDS}}; or just "mixed")
+  Flavour: (one of {{FLAVOURS}})
+  Audience: (one of {{AUDIENCES}})
+  Look: (one of {{LOOKS}})
+  Telling: (one of {{TELLINGS}})
+LOGLINE: (one sentence)
+VISUAL STYLE: (one line of comma-separated look words)
+
+CHARACTERS: (3-8, never more than 12; every name different, and no two characters alike)
+For each:
+  Name:
+  What they are: (2-3 plain English words, e.g. "Young Girl", "Old Farmer", "Clever Monkey")
+  Look: (8-16 English words, colours tied to clothes or fur, plus one thing they always carry,
+    e.g. "young girl, yellow dress, red scarf, two braids, carries a green school bag")
+  Personality: (one line)
+  Voice: (e.g. "bright and fast", "slow deep elder")
+
+PLACES: (3-5 places the show keeps coming back to)
+For each:
+  Name: (a short proper name, e.g. "Meera's House", "The Old Oak Tree", "Sunday Market")
+  What kind of place: (2-4 plain words, e.g. "village home", "forest clearing")
+  What stands there: (one line: the things you see there, and the time of day it is usually seen)
+
+EPISODE 1:
+  Title:
+  Story: (beginning, middle, end in 8-12 short sentences; say WHERE each part happens (use the PLACES above) and WHY
+    they go from one place to the next; who is in each part; the problem, the funny or exciting moment, how it is
+    solved, and a small hook for Episode 2)
+
+LATER EPISODES: (5 one-line ideas for Episodes 2-6)
+
+SERIES RULES: (3-5 lines: what always happens, what never happens, running jokes, the lesson style)

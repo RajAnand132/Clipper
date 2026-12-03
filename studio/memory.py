@@ -81,6 +81,41 @@ def list_series() -> list[dict]:
     return results
 
 
+# a free AI's answer pasted as it is ("EPISODE 2 / Title: ... / Story: ..."): read into its title and story
+_PASTED_TITLE = re.compile(r"(?:^|\n|EPISODE\s*\d+\s*)[ \t*#]*(?:Title|TITLE|नाम)\s*(?:\([^)]{0,20}\))?\s*:\s*(.+?)\s*"
+                           r"(?=(?:^|\n|\s)[ \t*#]*(?:Story|STORY|कहानी)\s*(?:\([^)]{0,20}\))?\s*:)", re.S)
+_PASTED_STORY = re.compile(r"(?:^|\n|\s)[ \t*#]*(?:Story|STORY|कहानी)\s*(?:\([^)]{0,20}\))?\s*:\s*(.+)$", re.S)
+
+
+def split_pasted(title: str, premise: str) -> tuple[str, str, bool]:
+    """A story that still has the free AI's headings in it (Title: ... Story: ...): its own title and the story
+    alone. Returns (title, premise, was it a pasted answer)."""
+    t, s = _PASTED_TITLE.search(premise or ""), _PASTED_STORY.search(premise or "")
+    if t and s and t.start() < s.start() and t.group(1).strip() and s.group(1).strip():
+        return t.group(1).strip().strip("*\"' ")[:100], s.group(1).strip(), True
+    return title, premise, False
+
+
+def clean_plan(raw) -> list[dict]:
+    """Planned episodes made safe: [{num (1, 2...), title, premise, full, used}], one per episode number, in order.
+    full: the premise is a whole episode story (not just a one-line idea still to grow); an old plan without the mark
+    counts as full when its story is long. used: the episode with this number was written from this idea."""
+    out: dict = {}
+    for x in raw if isinstance(raw, list) else []:
+        if not isinstance(x, dict):
+            continue
+        try:
+            n = int(x.get("num") or 0)
+        except (TypeError, ValueError):
+            continue
+        title, premise = str(x.get("title") or "").strip()[:100], str(x.get("premise") or "").strip()[:6000]
+        title, premise, pasted = split_pasted(title, premise)
+        if 1 <= n <= 500 and (title or premise):
+            full = True if pasted else bool(x.get("full")) if "full" in x else len(premise) >= 300
+            out[n] = {"num": n, "title": title, "premise": premise, "full": full, "used": bool(x.get("used"))}
+    return [out[n] for n in sorted(out)][:100]
+
+
 def get_series(series_id: str) -> dict | None:
     """Returns the full series record, including character vault and episode logs."""
     s_file = SERIES_DIR / series_id / "series.json"
@@ -156,7 +191,7 @@ def update_series(series_id: str, updates: dict) -> dict | None:
         return None
     allowed = ["title", "genre", "visual_style", "default_language", "aspect_ratio", "format", "format_overrides", "brief",
                "look", "recipe", "continuity", "caption_script", "caption_font",
-               "tune_instrument"]   # tune_instrument: the instrument the show's tune is played on (studio/instruments.py)   # caption_font: a Hindi show's caption font (render.HINDI_FONTS)   # caption_script: "native" (Hindi letters) or "roman" (Hinglish)   # continuity: "arc" (episodes follow each other) or "standalone"   # look: "real" (the film finish) or "toon"; recipe: the 6 choices (studio/recipes.py)
+               "tune_instrument", "planned_episodes"]   # planned_episodes: [{num, title, premise}], the episodes the owner planned (their own idea, or a pasted plan), shown in the AI Pitches tab until made   # tune_instrument: the instrument the show's tune is played on (studio/instruments.py)   # caption_font: a Hindi show's caption font (render.HINDI_FONTS)   # caption_script: "native" (Hindi letters) or "roman" (Hinglish)   # continuity: "arc" (episodes follow each other) or "standalone"   # look: "real" (the film finish) or "toon"; recipe: the 6 choices (studio/recipes.py)
     for k in allowed:
         if k in updates:
             series[k] = updates[k]
@@ -401,6 +436,11 @@ def get_continuity_context(series_id: str) -> dict:
         "story_threads": next((e["story_threads"] for e in reversed(episodes) if isinstance(e.get("story_threads"), dict)), None),
         "brief": series.get("brief", ""),
         "locations": [loc.get("name") for loc in series.get("locations", []) or []],
+        # the same places with what each is like and what stands there (its design), for pitches and scripts
+        "places": [{"name": loc.get("name"), "about": str(loc.get("description") or "")[:200],
+                    "things": [str(i.get("thing") or "") for i in ((loc.get("design") or {}).get("items") or [])
+                               if i.get("thing")][:6]}
+                   for loc in series.get("locations", []) or [] if loc.get("name")],
         "next_episode_num": len(episodes) + 1
     }
 
@@ -412,11 +452,33 @@ def _loc_id(name: str) -> str:
     return _slugify(str(name or "place"))[:60]
 
 
+def _loose_place(name: str) -> str:
+    """A place name with what doesn't change the place left out: case, "the", "'s", brackets and punctuation
+    ("The Old Banyan Tree" = "old banyan tree"; "Gullu's House" = "gullu house"). Hindi letters are kept whole."""
+    t = str(name or "").lower().replace("’", "'")
+    t = re.sub(r"\([^)]*\)", " ", t)
+    t = re.sub(r"'s\b", "", t)
+    t = re.sub(r"[^\w\sऀ-ॿ]", " ", t)
+    return " ".join(w for w in t.split() if w not in ("the", "a", "an"))
+
+
 def find_location(series: dict, name: str) -> dict | None:
-    """The saved place with this name (or a name it had before)."""
+    """The saved place with this name (or a name it had before). A name written a little differently ("Gullu's
+    House", "the old banyan tree") or one of the words its design keeps for it (English and Hindi) finds it too."""
     key = _loc_id(name)
-    for loc in series.get("locations", []) or []:
+    locs = series.get("locations", []) or []
+    for loc in locs:
         if key in [loc.get("id"), _loc_id(loc.get("name", ""))] + [_loc_id(a) for a in loc.get("aliases", [])]:
+            return loc
+    loose = _loose_place(name)
+    if not loose:
+        return None
+    for loc in locs:
+        # a design's words count only when they name the place ("old banyan tree", "हाट बाज़ार"): a single word
+        # like "boat" or "stairs" is something seen there, and must not pull another place into this one
+        words = [w for w in ((loc.get("design") or {}).get("words") or []) if len(_loose_place(w).split()) >= 2]
+        names = [loc.get("name", ""), *(loc.get("aliases") or []), *words]
+        if loose in {_loose_place(n) for n in names if n}:
             return loc
     return None
 

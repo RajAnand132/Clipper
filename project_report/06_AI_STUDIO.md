@@ -92,6 +92,7 @@ A show is described by **6 choices** (`studio/recipes.py`); the 25 formats are p
   marked `made_ep` in its set (shown green). Each pitch is a story plan: `story` (5–8 sentences), `roles` (who does
   what), 3–5 `places` and an `outline` of 6–8 moments (place, who, what), which the script writer follows in order.
   Routes: `GET/POST /api/series/{id}/pitch-sets`, `PUT .../pitch-sets/{set}/{n}`, `DELETE .../pitch-sets/{set}`.
+- **📚 Story plan** (`studio/episode_plan.py`, 3 December): the owner's own stories (`series.planned_episodes`: num, title, premise, full, used), Story 1, 2, 3…, beside the pitch sets. A free AI's answer is read by `read_pasted` with no AI call; only a few words or an empty box use one AI call (`usage.studio_call`). A script written from a story keeps it (`plan` in the draft's source, `_source.plan` in the episode's `script.json`), and `marks()` works out each story's `scripts` / `making_ep` / `made_ep` every time (never stored), like the sets. 🎧 Listen: `POST /api/series/{id}/plan-voice` → a link the player streams while the free voice is made (two pieces at a time, an empty piece asked again, kept in the show's temp folder). Routes: `POST .../planned-episodes` (one), `.../write`, `.../many`, `.../from-brief`, `GET .../prompt`.
 - **Show settings**: title, genre words, language, aspect, continuity (`series["continuity"]`: arc or standalone),
   format and recipe, all editable after the show is made.
 - **The story so far**: each script also returns `story_threads` (open threads, rivalries, standings); the next

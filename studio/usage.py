@@ -32,18 +32,40 @@ def record(tokens_in: int, tokens_out: int, purpose: str, where: str | None = No
     ctx.bump(uid)
 
 
+MIN_WAIT = 90.0    # the shortest wait for any AI Studio answer (some short questions still take a minute when busy)
+
+
+def _too_slow(e) -> bool:
+    """The service took too long to answer (not a wrong key or a used-up quota)."""
+    import httpx
+    return isinstance(e, (TimeoutError, httpx.TimeoutException)) or "timed out" in str(e).lower()
+
+
 def studio_call(model, prompt, schema, purpose: str, where: str | None = None, **kw):
     """An AI call made by the AI Studio (story ideas, scripts, characters, titles…), recorded like the clip finder's
     calls: it shows in the sidebar's "today" count and on the AI usage page, with its purpose and the series.
-    Returns what ai.call returns."""
+    Returns what ai.call returns.
+
+    Every call waits at least MIN_WAIT seconds, and is asked once more when the answer comes back broken (stuck,
+    cut off) or too slow: the same question asked again usually comes back fine in seconds. A caller that already
+    asks again itself passes retry=False."""
+    again = kw.pop("retry", True)
+    kw["timeout"] = max(float(kw.get("timeout") or 120), MIN_WAIT)
+    retried = False
     for attempt in range(3):
         try:
             out, sent, wrote = ai.call(model, prompt, schema, **kw)
             break
         except ai.Unreadable as e:     # it answered (the tokens count), but the answer could not be used
             record(e.sent, e.wrote, purpose, where)
+            if again and not retried:
+                retried = True
+                continue
             raise
         except Exception as e:  # noqa: BLE001
+            if again and not retried and _too_slow(e):
+                retried = True
+                continue
             # "high demand" (503) or a short per-minute limit passes in seconds: wait a little and ask again.
             # A daily quota does not pass: the caller moves on to the next model straight away.
             busy = "HTTP 503" in str(e) or "HTTP 500" in str(e) or ("HTTP 429" in str(e) and "per day" not in str(e).lower()

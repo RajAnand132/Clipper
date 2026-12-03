@@ -82,7 +82,7 @@ KEYWORDS = [  # first match wins
     (r"panda|पांडा", "panda"), (r"\bbears?\b|भालू|bhalu", "bear"), (r"kitten|\bcats?\b|बिल्ली|billi", "cat"),
     (r"tiger|बाघ|शेरा", "tiger"), (r"\blion|शेर|sher\b", "lion"), (r"puppy|\bdog|कुत्ता|पिल्ला|kutta", "dog"),
     (r"\bfox|लोमड़ी", "fox"), (r"rabbit|bunny|\bhare\b|खरगोश", "rabbit"), (r"mouse|\brat\b|चूहा|chuha", "mouse"),
-    (r"monkey|\bape\b|बंदर|bandar", "monkey"), (r"elephant|हाथी|haathi|hathi", "elephant"), (r"\bpig|piglet|सुअर", "pig"),
+    (r"monkey|\bape\b|बंदर|bandar", "monkey"), (r"elephant|हाथी|haathi|hathi", "elephant"), (r"\bpig(?:s|let|lets|gy)?\b|सुअर", "pig"),
     (r"\bcow|\bbull|calf|गाय|बैल", "cow"), (r"deer|fawn|हिरण", "deer"), (r"\bowl|उल्लू", "owl"), (r"duck|बत्तख", "duck"),
     (r"bird|sparrow|\bcrows?\b|\bchick\b|चिड़िया|कौआ|पक्षी|परिंदा|पंछी|panchhi|pakshi", "bird"), (r"frog|toad|मेंढक", "frog"),
     (r"squirrel|गिलहरी", "squirrel"), (r"wolf|भेड़िया", "wolf"), (r"goat|बकरी", "goat"), (r"dino|t-?rex|डायनासोर", "dino"),
@@ -265,9 +265,12 @@ def design_for(character: dict, fmt: dict | None = None) -> dict:
         fem = tts.guess_gender(f"{species} {look} {name}") == "female"
         child = bool(re.search(r"boy|girl|kid|child|baby|little|student|लड़का|लड़की|बच्चा|बच्ची|छोटा|छोटी", text)) or \
             bool(re.search(r"\byoung\b", text) and not re.search(r"young (?:man|woman|lady|adult)", text))
-        old = bool(re.search(r"grand(?:pa|ma|father|mother|dad|mom)|\bold\b|elder|elderly|aged|दादा|दादी|नाना|नानी|बूढ़ा|बूढ़ी|बुजुर्ग", text))
+        # an age in years ("9 year old boy", "70 years old") says nothing about being old by itself
+        ageless = re.sub(r"\d+\s*-?\s*(?:years?|yrs?|साल)(?:\s*-?\s*old)?|\b(?:years?|yrs?)\s*-?\s*old\b", " ", text)
+        old = bool(re.search(r"grand(?:pa|ma|father|mother|dad|mom)|\bold\b|elder|elderly|aged|दादा|दादी|नाना|नानी|बूढ़ा|बूढ़ी|बुजुर्ग", ageless)) \
+            or bool(re.search(r"(?:[6-9]\d|1\d\d)\s*-?\s*(?:years?|yrs?|साल)", text))
         audience = (fmt or {}).get("audience", "")
-        if not child and not old and "kid" in audience and not re.search(r"man\b|woman|adult|uncle|aunt|mother|father|teacher|king|queen", text):
+        if not child and not old and "kid" in audience and not re.search(r"man\b|woman|adult|uncle|aunt|mother|father|teacher|\bking\b|\bqueen\b", text):
             child = True
         d = {"type": "human", "gender": "f" if fem else "m", "age": "old" if old else ("child" if child else "adult"),
              "skin": SKINS[seed % len(SKINS)], "hair": ["#2a180e", "#3b2414", "#1a1a1a", "#5a3a22"][seed % 4],
@@ -281,7 +284,7 @@ def design_for(character: dict, fmt: dict | None = None) -> dict:
             d["_auto_hat"] = not re.search(r"\bcap\b|टोपी", text)
         if re.search(r"turban|पगड़ी|साफा", text):
             d["hat"] = "turban"
-        if re.search(r"king|queen|prince|princess|राजा|रानी|राजकुमार|राजकुमारी|crown|मुकुट", text):
+        if re.search(r"\b(?:king|queen|prince|princess)\b|राजा|रानी|राजकुमार|राजकुमारी|crown|मुकुट", text):
             d["hat"] = "crown"
         if re.search(r"detective|जासूस|fedora", text):
             d["hat"], d["hatColor"] = "fedora", "#4a3b2e"
@@ -343,9 +346,14 @@ def design_for(character: dict, fmt: dict | None = None) -> dict:
                                                          "accessory", "eyes", "eyeColor")}
             if t["type"] == "critter":
                 d.setdefault("band", False)
-                d["body"] = t.get("top") or t.get("fur") or d.get("body") or "#f4f1ea"
+                # its body takes the colours the description names ("orange and purple body"), not plain white
+                named = _colors(f"{species} {look}")
+                d["body"] = t.get("top") or t.get("fur") or bound.get("fur") or bound.get("top") or \
+                    (named[0] if named else None) or "#f4f1ea"
                 if t.get("bottom"):
                     d["accent"] = t["bottom"]
+                elif len(named) > 1:
+                    d["accent"] = next((c for c in named if c != d["body"]), d.get("accent"))
         if t.get("type") == "robot":
             d["body"], d["accent"] = t.get("top") or d.get("body", "#9fb4c8"), t.get("bottom") or d.get("accent", "#2fb7ff")
         d.update(t)

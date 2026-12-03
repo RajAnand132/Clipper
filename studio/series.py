@@ -132,8 +132,32 @@ def _run_episode_pipeline(series_id: str, ep_num: int, script: dict, keep_finish
     _active_tasks[key] = {"status": "rendering", "progress": 0, "percent": 0, "message": "Getting the cast ready",
                           "started_at": started, "elapsed": 0, "ep_num": ep_num, "title": script.get("title", ""),
                           "scene_count": len(script.get("scenes", []) or []), "scenes_done": 0,
-                          "step": {"label": "Getting the cast ready", "frac": 0, "since": started}}
-    
+                          "step": {"label": "Getting the cast ready", "frac": 0, "since": started}, "prep": []}
+
+    # Getting ready, before the first scene (4 December: five quiet minutes said only "Getting the cast ready"):
+    # each step is a row of the panel's "Getting ready" list, with what it is doing now and how long it took
+    prep_rows: list[dict] = []
+
+    def prep(label, detail="", frac=0.0):
+        now = time.time()
+        cur = prep_rows[-1] if prep_rows and prep_rows[-1]["stage"] == "running" else None
+        if cur and (label is None or cur["label"] != label):   # the step before is finished
+            cur.update(stage="done", took=round(now - cur["since"], 1), detail=cur.get("last") or cur.get("detail", ""))
+            cur = None
+        if label is None:
+            return
+        if cur is None:
+            cur = {"label": label, "stage": "running", "since": now, "detail": ""}
+            prep_rows.append(cur)
+        if detail:
+            cur["detail"] = detail
+            cur["last"] = detail.split(" (")[0] if " of " in detail else detail
+        t = _active_tasks.get(key) or {}
+        if t.get("status") == "rendering" and not t.get("scenes"):   # (the scenes' panel has not taken over yet)
+            _active_tasks[key] = {**t, "message": label,
+                                  "step": {"label": label + (f": {detail}" if detail else ""), "frac": frac, "since": cur["since"]},
+                                  "prep": [dict(r) for r in prep_rows]}
+
     series = memory.get_series(series_id)
     if not series:
         _active_tasks[key] = {"status": "failed", "error": "Series not found"}
@@ -163,8 +187,10 @@ def _run_episode_pipeline(series_id: str, ep_num: int, script: dict, keep_finish
         nc = dict(pitch_or_idea["new_character"], added_for=origin)
         nc_name = nc.get("name", "").strip().lower()
         if nc_name and nc_name not in existing_char_names:
+            prep("Designing the new characters", f"{nc.get('name')}: their 3D look")
             _design(nc, series)
             memory.add_character(series_id, nc)
+            prep("Designing the new characters", f"{nc.get('name')}: drawing their picture")
             try:
                 visuals.generate_character_avatar(series_id, nc, series_style)
             except Exception as ce:
@@ -176,8 +202,10 @@ def _run_episode_pipeline(series_id: str, ep_num: int, script: dict, keep_finish
         nc = dict(nc, added_for=origin)
         nc_name = nc.get("name", "").strip().lower()
         if nc_name and nc_name not in existing_char_names:
+            prep("Designing the new characters", f"{nc.get('name')}: their 3D look")
             _design(nc, series)
             memory.add_character(series_id, nc)
+            prep("Designing the new characters", f"{nc.get('name')}: drawing their picture")
             try:
                 visuals.generate_character_avatar(series_id, nc, series_style)
             except Exception as ce:
@@ -190,12 +218,18 @@ def _run_episode_pipeline(series_id: str, ep_num: int, script: dict, keep_finish
     lang = (series.get("default_language") or "en").lower()
     from studio import anim3d, storyteller, tts
     from studio.anim3d import director as _dir
-    narrator_aliases = {"", "narrator", "कथावाचक", "sutradhar", "सूत्रधार"}
     def _known_char(n: str) -> bool:
         nl = n.strip().lower()
-        if nl in narrator_aliases or nl in existing_char_names:
+        if production.is_narrator(nl) or nl in existing_char_names:
             return True
         return any(_dir._same_name(n, ex) for ex in existing_char_names)
+
+    # the narrator is never one of the people on screen, however the script spells it
+    for sc in scenes:
+        if production.is_narrator(sc.get("speaker")):
+            sc["speaker"] = "Narrator"
+        if isinstance(sc.get("characters"), list):
+            sc["characters"] = [c for c in sc["characters"] if not production.is_narrator(c)]
 
     # Ensure manually added or AI-appended scenes have structured lines[] and acting before rendering
     if anim3d.enabled_for(fmt):
@@ -205,7 +239,7 @@ def _run_episode_pipeline(series_id: str, ep_num: int, script: dict, keep_finish
                     sc["dialogue"], sc.get("speaker", "Narrator"), production._char_index(series))]
             for ln in sc.get("lines") or []:
                 sp = (ln.get("speaker") or "").strip()
-                if sp.lower() in narrator_aliases:
+                if production.is_narrator(sp):
                     ln["speaker"] = "Narrator"
                 else:
                     match = next((c["name"] for c in series.get("characters", []) if _dir._same_name(sp, c.get("name", ""))), None)
@@ -217,6 +251,7 @@ def _run_episode_pipeline(series_id: str, ep_num: int, script: dict, keep_finish
             has_acting = bool(st.get("things") or st.get("start")) or any(
                 ln.get("do") or ln.get("camera") or ln.get("react") for ln in sc.get("lines") or [] if isinstance(ln, dict))
             if sc.get("_acting") != "done" and not has_acting and sc.get("lines"):
+                prep("Writing the missing acting", f"Scene {sc.get('scene_num') or scenes.index(sc) + 1}")
                 try:
                     res = storyteller.write_acting(series_id, sc)
                     if isinstance(res, dict) and not res.get("error"):   # (a failed try leaves the scene as it was)
@@ -256,8 +291,10 @@ def _run_episode_pipeline(series_id: str, ep_num: int, script: dict, keep_finish
                 "personality": "Introduced in this episode",
                 "added_for": origin,
             }
+            prep("Adding new people to the Character Vault", f"{name}: their look and voice")
             _design(new_c, series)
             memory.add_character(series_id, new_c)
+            prep("Adding new people to the Character Vault", f"{name}: drawing their picture")
             try:
                 visuals.generate_character_avatar(series_id, new_c, series_style)
             except Exception as ce:
@@ -270,6 +307,7 @@ def _run_episode_pipeline(series_id: str, ep_num: int, script: dict, keep_finish
         cid = c.get("id") or memory._slugify(c.get("name", "character"))
         c_avatar = config.DATA_DIR / "series" / series_id / "characters" / f"{cid}.jpg"
         if not c_avatar.is_file():
+            prep("Drawing missing character pictures", str(c.get("name") or cid))
             try:
                 visuals.generate_character_avatar(series_id, c, series_style)
             except Exception as ce:
@@ -295,6 +333,7 @@ def _run_episode_pipeline(series_id: str, ep_num: int, script: dict, keep_finish
     series = memory.get_series(series_id) or series
 
     def on_status(st):
+        st = {**st, "prep": [dict(r) for r in prep_rows]}   # (the "Getting ready" list stays, finished, above the scenes)
         if st.get("status") == "rendering":
             if production.stop_asked(ep_dir):   # Stop pressed: say so until it has stopped
                 st = {**st, "stopping": True, "step": {**(st.get("step") or {}), "label": "Stopping… (keeping everything finished)"}}
@@ -302,7 +341,7 @@ def _run_episode_pipeline(series_id: str, ep_num: int, script: dict, keep_finish
 
     try:
         res = production.build_episode(series, ep_num, script, ep_dir, on_status=on_status, started_at=started,
-                                       keep_finished=keep_finished)
+                                       keep_finished=keep_finished, prep=prep)
     except Exception as e:  # noqa: BLE001
         log.exception("Episode %s:%s production failed", series_id, ep_num)
         res = {"ok": False, "error": str(e)}

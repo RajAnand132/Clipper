@@ -427,7 +427,7 @@ check("a new thing's picture arrives without a reload (the stand-in is never cac
       and "n < 30" in page_ and re.search(r"\n\s+\.spin \{", page_) and '<div class="ldr" style="padding:60px 20px">Loading Series Studio' in page_)
 check("an open show has no language picker in its header (chosen in New Show, changed in ✏️ Edit); the button is "
       "'New Show' (a show can be a picture, a video or a series), with no '3D series' left in its labels",
-      'searchPicker("ser_lang_select"' not in page_ and "New 3D Series" not in page_ and '${ic("plus")} New Show</button>' in page_
+      'searchPicker("ser_lang_select"' not in page_ and "New 3D Series" not in page_ and '➕ New Show</button>' in page_
       and 'modalPick("ss_lang", "Language"' in page_)
 # ---------------------------------------------------------------- 2 December: what the first two episodes of a show showed
 from studio.anim3d import props as _pr  # noqa: E402

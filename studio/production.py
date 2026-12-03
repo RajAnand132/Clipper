@@ -69,14 +69,22 @@ def _voice_for(speaker: str, chars: dict, fmt: dict, lang: str, fallback: str = 
 
 _LINE_RE = re.compile(r"^\s*([^\s:][^:\n]{0,40}?)\s*:\s*(.+)$")
 
+# the narrator, however a script writes it (4 December: "नाररेटर" was taken for a new character, got a body and a voice)
+NARRATOR_NAMES = {"", "narrator", "the narrator", "कथावाचक", "sutradhar", "सूत्रधार", "नैरेटर", "नाररेटर", "नरेटर",
+                  "नेरेटर", "नारेटर", "नैरेटर", "कथाकार", "वाचक"}
+
+
+def is_narrator(name) -> bool:
+    return str(name or "").strip().lower() in NARRATOR_NAMES
+
 
 def _split_dialogue(dialogue: str, speaker: str, chars: dict) -> list[tuple[str, str]]:
     """'Roo: Look!\\nBarnaby: Where?' -> [('Roo','Look!'), ('Barnaby','Where?')]. Plain text -> one line."""
     out = []
     for raw in (dialogue or "").splitlines():
         m = _LINE_RE.match(raw)
-        if m and (m.group(1).strip().lower() in chars or m.group(1).strip().lower() == "narrator"):
-            out.append((m.group(1).strip(), m.group(2).strip()))
+        if m and (m.group(1).strip().lower() in chars or is_narrator(m.group(1))):
+            out.append(("Narrator" if is_narrator(m.group(1)) else m.group(1).strip(), m.group(2).strip()))
         elif raw.strip():
             if out and not m:
                 out[-1] = (out[-1][0], f"{out[-1][1]} {raw.strip()}")
@@ -1068,14 +1076,23 @@ def _left_in_place(spec_file: Path) -> list | None:
 
 
 def build_episode(series: dict, ep_num: int, script: dict, ep_dir: Path, progress=None, on_status=None,
-                  started_at: float | None = None, keep_finished: bool = False) -> dict:
+                  started_at: float | None = None, keep_finished: bool = False, prep=None) -> dict:
     """Render every scene, stitch, score and cut the short.
     progress(pct, message) gets a percentage and a line of text; on_status(status) gets the full status from
-    studio/progress.py (every scene's stage, time taken, time left) for the progress panel."""
+    studio/progress.py (every scene's stage, time taken, time left) for the progress panel.
+    prep(label, detail="", frac=0) is told each step of getting ready before the first scene (things, movements and
+    places designed), so the panel says what is happening; prep(None) when it is done."""
+    def say(label, detail="", frac=0.0):
+        if prep:
+            try:
+                prep(label, detail, frac)
+            except Exception:  # noqa: BLE001
+                pass
     fmt = formats.resolve(series)
     lang = (series.get("default_language") or "en").lower()
     aspect = fmt["aspect_ratio"]
     ep_dir.mkdir(parents=True, exist_ok=True)
+    say("Checking the scenes and their places")
     _stops.discard(str(Path(ep_dir).resolve()))   # a Stop pressed for an earlier run is forgotten
     scenes = [normalize_scene(s, series, fmt, lang) for s in script.get("scenes", [])]
     _episode_cast_on_screen(scenes, script, series)
@@ -1084,7 +1101,8 @@ def build_episode(series: dict, ep_num: int, script: dict, ep_dir: Path, progres
         try:
             from studio import memory
             from studio.anim3d import props as _props
-            if _props.prepare(series["id"], {"scenes": scenes}):
+            if _props.prepare(series["id"], {"scenes": scenes},
+                              say=lambda d, f: say("Designing the things in the scenes", d, f)):
                 series = memory.get_series(series["id"]) or series
         except Exception as e:  # noqa: BLE001
             log.warning("preparing the episode's things failed: %s", e)
@@ -1097,7 +1115,8 @@ def build_episode(series: dict, ep_num: int, script: dict, ep_dir: Path, progres
         try:   # actions the acting asks for that are not hand-made: learned once (the Motion Vault), then kept
             from studio.anim3d import motions as _motions
             learned = _motions.prepare({"scenes": scenes}, (series.get("default_language") or "en").lower(),
-                                       series.get("title", ""))
+                                       series.get("title", ""),
+                                       say=lambda d, f: say("Learning new movements", d, f))
             if learned:
                 log.info("learned new movements: %s", ", ".join(learned))
                 for _sc in scenes:   # the ones just learned can now be acted where a line mentions them
@@ -1107,7 +1126,8 @@ def build_episode(series: dict, ep_num: int, script: dict, ep_dir: Path, progres
         try:   # places no set kit fits (a volcano lab, an ice palace): designed once and kept in the Location Vault
             from studio import memory
             from studio.anim3d import places as _places
-            if _places.prepare(series["id"], scenes, (series.get("default_language") or "en").lower()):
+            if _places.prepare(series["id"], scenes, (series.get("default_language") or "en").lower(),
+                               say=lambda d, f: say("Designing new places", d, f)):
                 series = memory.get_series(series["id"]) or series
         except Exception as e:  # noqa: BLE001
             log.warning("designing the episode's new places failed: %s", e)
@@ -1125,6 +1145,7 @@ def build_episode(series: dict, ep_num: int, script: dict, ep_dir: Path, progres
         speeds = prog.speed_key("anim3d", fmt.get("id", ""), look, min(anim3d.render_size(aspect)))
     else:
         speeds = prog.speed_key("pictures", fmt.get("id", ""))
+    say(None)   # ready: the scenes take over the panel
     tr = prog.Tracker(scenes, ep_dir, changed, started_at=started_at, kind=speeds,
                       ep_num=ep_num, title=str(script.get("title") or ""))
     tr.push(force=True)

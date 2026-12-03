@@ -35,6 +35,8 @@ CONCEPT_SCHEMA = {
             "visual_style": {"type": "STRING"},
             "world": {"type": "STRING"},
             "places": {"type": "ARRAY", "items": {"type": "STRING"}},
+            "home_places": {"type": "ARRAY", "items": {"type": "OBJECT", "properties": {
+                "name": {"type": "STRING"}, "kind": {"type": "STRING"}, "kit": {"type": "STRING"}}}},
             "recipe": {"type": "OBJECT", "properties": {"genre": {"type": "STRING"}, "flavour": {"type": "STRING"},
                        "audience": {"type": "STRING"}, "look": {"type": "STRING"}, "telling": {"type": "STRING"}}},
             "character_seed": {
@@ -123,7 +125,10 @@ VARIETY RULE: {f"spread the ideas over these worlds, at most {cap} in any one wo
 {"Worlds the user has already been shown (prefer others): " + ", ".join(seen) if seen else ""}
 Bold combinations are welcome when they fit the audience: time travel (past + future), robots in ancient temples,
 a cricket tournament in 2050, a detective in a future city, a festival in space.
-"places": 3-5 ids of places the stories move through, from the places listed (any world's places may be mixed in).""") + f"""
+"places": 3-5 ids of places the stories move through, from the places listed (any world's places may be mixed in).
+"home_places": the 3-5 places this show keeps coming back to, each with "name" (a short proper name in the show's
+language, tied to the characters where it fits, e.g. "Meera's House", "Old Banyan Tree", "Sunday Market"), "kind"
+(what kind of place, 2-4 plain words in the same language) and "kit" (one of this idea's "places" ids).""") + f"""
 - recipe: the show recipe that suits this idea best, one id each (keep the user's recipe unless the idea really needs
   another): genre ({", ".join(recipes.GENRES)}), flavour ({", ".join(recipes.FLAVOURS)}), audience
   ({", ".join(recipes.AUDIENCES)}), look ({", ".join(recipes.LOOKS)}), telling ({", ".join(recipes.TELLINGS)})."""
@@ -214,6 +219,24 @@ def _varied(ideas: list, cap: int = 1) -> list:
     return out
 
 
+def _home_places(raw, places: list) -> list[dict]:
+    """An idea's named home places (the New Show form's Initial Places box): the AI's, cleaned, each on a set kit the
+    studio builds; without them, the idea's own set kits by their plain names."""
+    out, seen = [], set()
+    for x in raw if isinstance(raw, list) else []:
+        if not isinstance(x, dict):
+            continue
+        name = " ".join(re.sub(r"[(),;\n]+", " ", str(x.get("name") or "")).split())[:60]
+        if not name or name.lower() in seen:
+            continue
+        seen.add(name.lower())
+        kit = str(x.get("kit") or "").strip()
+        kit = kit if kit in recipes.KIT_NAMES else (places[len(out) % len(places)] if places else "village")
+        kind = " ".join(re.sub(r"[(),;\n]+", " ", str(x.get("kind") or "")).split())[:40] or recipes.KIT_NAMES[kit].lower()
+        out.append({"name": name, "kind": kind, "kit": kit})
+    return out[:5] or [{"name": recipes.KIT_NAMES[k], "kind": recipes.KIT_NAMES[k].lower(), "kit": k} for k in places[:5]]
+
+
 def _clean(c: dict, fmt: dict, lang: str, rec: dict | None = None) -> dict:
     cast = []
     for ch in (c.get("character_seed") or [])[:6]:
@@ -240,6 +263,7 @@ def _clean(c: dict, fmt: dict, lang: str, rec: dict | None = None) -> dict:
         "character_seed": cast,
         "world": world,
         "places": places,
+        "home_places": _home_places(c.get("home_places"), places),
         # the whole recipe this idea stands for (Use This Blueprint sets the recipe rows from it): the AI's choice,
         # else the user's recipe, with the idea's own world, made to fit
         "recipe": recipes.clean({**(c.get("recipe") if isinstance(c.get("recipe"), dict) else {}), "worlds": [world]},
@@ -529,7 +553,7 @@ def _builtin(fmt: dict, market: str, lang: str, count: int, rec: dict | None = N
             "target_audience": recipes.AUDIENCES[r["audience"]][2], "logline": logline.format(a=a, b=b, place=place),
             "hook": hook.format(a=a, b=b, place=place),
             "visual_style": fmt["visual"]["style"], "default_language": lang, "format": fmt["id"],
-            "character_seed": seed, "world": world, "places": list(places),
+            "character_seed": seed, "world": world, "places": list(places), "home_places": _home_places(None, list(places)),
             # its recipe: the user's, with the idea's world and (when the user's genre is not one it fits) its genre
             "recipe": recipes.clean({**r, "worlds": [world],
                                      "genre": r["genre"] if r["genre"] in _g else next((g for g in _g if g in recipes.GENRES), r["genre"])}, r),
@@ -825,9 +849,30 @@ BRIEF_SCHEMA = {"type": "OBJECT", "properties": {
         "name": {"type": "STRING"}, "species": {"type": "STRING"}, "visual_anchor": {"type": "STRING"},
         "personality": {"type": "STRING"}}, "required": ["name", "species", "visual_anchor", "personality"]}},
     "first_episode": {"type": "OBJECT", "properties": {"title": {"type": "STRING"}, "premise": {"type": "STRING"}}},
+    "later_episodes": {"type": "ARRAY", "items": {"type": "OBJECT", "properties": {
+        "title": {"type": "STRING"}, "premise": {"type": "STRING"}}}},
+    "places": {"type": "ARRAY", "items": {"type": "OBJECT", "properties": {
+        "name": {"type": "STRING"}, "kind": {"type": "STRING"}, "kit": {"type": "STRING"}, "about": {"type": "STRING"}}}},
     "recipe": {"type": "OBJECT", "properties": {"genre": {"type": "STRING"}, "worlds": {"type": "ARRAY", "items": {"type": "STRING"}},
                "flavour": {"type": "STRING"}, "audience": {"type": "STRING"}, "look": {"type": "STRING"}, "telling": {"type": "STRING"}}}},
-    "required": ["format", "title", "genre", "language", "visual_style", "characters", "first_episode"]}
+    "required": ["format", "title", "genre", "language", "visual_style", "characters", "first_episode", "places"]}
+
+
+def _brief_places(raw, pool: list) -> list[dict]:
+    """The places read from the creator's own idea, cleaned like an idea's home places, each keeping its one-line
+    "about". An idea that gave none gets none (the Initial Places box is left for the creator or Suggest places)."""
+    if not isinstance(raw, list) or not any(isinstance(x, dict) and str(x.get("name") or "").strip() for x in raw):
+        return []
+    abouts: dict[str, str] = {}
+    for x in raw:
+        if isinstance(x, dict):   # named the way _home_places cleans names; the first description of a place is kept
+            key = " ".join(re.sub(r"[(),;\n]+", " ", str(x.get("name") or "")).split())[:60].lower()
+            abouts.setdefault(key, " ".join(str(x.get("about") or "").split())[:200])
+    out = _home_places(raw, pool)
+    for p in out:
+        if abouts.get(p["name"].lower()):
+            p["about"] = abouts[p["name"].lower()]
+    return out
 
 
 def series_from_brief(text: str, market: str = "IN") -> dict:
@@ -857,6 +902,12 @@ Fields:
   English, 8-16 words, colours tied to clothes or kit ("young man, blue India cricket kit, white helmet, holding a
   bat"); the 3D character is built from these words. personality = one line in their language.
 - first_episode: title and premise: Episode 1's story, as complete as their idea gives it, in their language.
+- later_episodes: the ideas their text gives for the next episodes (Episode 2, 3...), in order, each a title and
+  premise in their language, as complete as their text gives them; [] when it gives none. Never invent them.
+- places: the show's home places (where the characters live, meet, work, play), up to 5. EVERY location their idea
+  names, with their names; if it names none, 3-4 that fit the idea. name = a short proper name in their language
+  ("Meera's House", "Old Banyan Tree"). kind = what kind of place, 2-4 plain words in their language. kit = the 3D
+  set it is built on, one of: {", ".join(recipes.KIT_NAMES)}. about = one short sentence: what stands there.
 - recipe: the show's recipe read from their idea, one id each (worlds: 1-4 ids, or ["mixed"] if it travels everywhere):
   genre: {", ".join(recipes.GENRES)}
   worlds: {", ".join(recipes.WORLDS)}
@@ -867,10 +918,12 @@ Fields:
 Market: {MARKETS.get(market, market)}.
 """
     last = None
+    # (usage.studio_call asks again once when an answer comes back broken or too slow; this answer is capped lower
+    # than the usual cap, as a full one is about 4,000 tokens, so a stuck one stops in seconds)
     for m in ai.models() or []:
         try:
             raw = usage.studio_call(m, prompt, BRIEF_SCHEMA, "Studio: series from your idea", text[:60].replace("\n", " "),
-                                    timeout=90, temperature=0.4)
+                                    timeout=120, temperature=0.4, max_out=12000)
             r = raw[0] if isinstance(raw, tuple) else raw
             if not isinstance(r, dict) or not r.get("title"):
                 continue
@@ -883,14 +936,21 @@ Market: {MARKETS.get(market, market)}.
                 if isinstance(c, dict) and str(c.get("name", "")).strip():
                     chars.append({k: str(c.get(k) or "").strip()[:240] for k in ("name", "species", "visual_anchor", "personality")})
             ep = r.get("first_episode") or {}
+            rec = recipes.clean(r.get("recipe") if isinstance(r.get("recipe"), dict) else None, recipes.from_format(fid))
             return {"format": fid, "title": str(r["title"]).strip()[:90], "genre": str(r.get("genre") or "").strip()[:60],
                     "language": lang, "visual_style": str(r.get("visual_style") or formats.get(fid)["visual"]["style"]).strip()[:300],
                     "logline": str(r.get("logline") or "").strip()[:300], "characters": chars[:12],
                     "first_episode": {"title": str(ep.get("title") or "").strip()[:100],
                                       "premise": str(ep.get("premise") or "").strip()[:6000]},
+                    # the plan's next episodes (Episode 2, 3...), kept with the show at Create (planned_episodes)
+                    "later_episodes": [{"title": str(x.get("title") or "").strip()[:100],
+                                        "premise": str(x.get("premise") or "").strip()[:3000]}
+                                       for x in (r.get("later_episodes") or []) if isinstance(x, dict)
+                                       and (str(x.get("premise") or "").strip() or str(x.get("title") or "").strip())][:20],
                     # the recipe the idea reads as (made to fit; what the AI left out comes from the format)
-                    "recipe": recipes.clean(r.get("recipe") if isinstance(r.get("recipe"), dict) else None,
-                                            recipes.from_format(fid))}
+                    "recipe": rec,
+                    # the places the idea names (the New Show form's Initial Places box), each on a set kit
+                    "places": _brief_places(r.get("places"), recipes.place_pool(rec))}
         except Exception as e:  # noqa: BLE001
             last = e
             log.warning("series from brief with %s failed: %s", m, e)
@@ -898,6 +958,102 @@ Market: {MARKETS.get(market, market)}.
         return {"error": "Google says the Gemini free tier is not available for this key's project: set up billing at "
                          "aistudio.google.com/billing, or use another AI service on the AI page."}
     return {"error": ai.explain(last) if last is not None else "The AI could not read this idea right now; try again in a minute"}
+
+
+# ---------------------------------------------------------------- the prompt to copy into another AI (New Show form)
+MARKET_SHORT = {"IN": "India", "US": "the United States and a global English audience", "JP": "Japan",
+                "GB": "the United Kingdom"}
+
+
+def brief_prompt(market: str = "IN", lang: str = "") -> dict:
+    """The ready-made prompt the creator copies into another AI (ChatGPT, Gemini...) to get a whole series written,
+    whose answer is pasted into "Start from your own idea": Hindi for India, English for the other markets.
+    The text is kept in a file anyone can edit: data/prompts/series_brief.<lang>.txt when it exists, else the one that
+    comes with PeakCut (studio/prompt_templates/). {{FORMATS}}, {{GENRES}}... are filled with PeakCut's own choice
+    names, so the answer picks them exactly. Returns {"lang", "text", "file"}."""
+    from pathlib import Path
+    from studio import config
+    # India: Hindi unless English is asked for (both buttons are shown); every other market: English
+    lang = lang if lang in ("hi", "en") else ("hi" if market == "IN" else "en")
+    own = config.DATA_DIR / "prompts" / f"series_brief.{lang}.txt"
+    shipped = Path(__file__).parent / "prompt_templates" / f"series_brief.{lang}.txt"
+    src = own if own.is_file() else shipped
+    try:
+        text = src.read_text(encoding="utf-8")
+    except OSError:
+        text = (Path(__file__).parent / "prompt_templates" / "series_brief.en.txt").read_text(encoding="utf-8")
+    fill = {"MARKET": "भारत" if lang == "hi" else MARKET_SHORT.get(market, market or "India"),
+            "FORMATS": ", ".join(f["id"] for f in formats.list_formats()),
+            "GENRES": ", ".join(recipes.GENRES), "WORLDS": ", ".join(w for w in recipes.WORLDS if w != "mixed"),
+            "FLAVOURS": ", ".join(recipes.FLAVOURS), "AUDIENCES": ", ".join(recipes.AUDIENCES),
+            "LOOKS": ", ".join(recipes.LOOKS), "TELLINGS": ", ".join(recipes.TELLINGS)}
+    for k, v in fill.items():
+        text = text.replace("{{" + k + "}}", v)
+    return {"lang": lang, "text": text.strip() + "\n", "file": "your own (data folder)" if src == own else "PeakCut's"}
+
+
+# ---------------------------------------------------------------- the show's starting places (New Show form)
+START_PLACES_SCHEMA = {"type": "ARRAY", "items": {"type": "OBJECT", "properties": {
+    "name": {"type": "STRING"}, "kind": {"type": "STRING"}, "kit": {"type": "STRING"}, "about": {"type": "STRING"}},
+    "required": ["name", "kind", "kit"]}}
+
+
+def suggest_start_places(format_id: str = "", market: str = "IN", lang: str = "en", title: str = "", genre: str = "",
+                         cast: str = "", recipe: dict | None = None, have: list | None = None, count: int = 4) -> dict:
+    """The places a new show keeps coming back to, before the show exists: the "Initial Places" box of the New Show
+    form, written like the cast ("Name (what kind of place)"). They fit the recipe's World, the cast and the market.
+    Returns {"places": [{"name", "kind", "kit", "about"}], "source": "ai" | "builtin"}."""
+    fid = format_id if format_id in formats.FORMATS else ""
+    rec = recipes.clean(recipe if isinstance(recipe, dict) else None, recipes.from_format(fid))
+    pool = recipes.place_pool(rec)
+    have_low = {str(h).strip().lower() for h in (have or []) if str(h).strip()}
+    count = max(2, min(int(count or 4), 6))
+    lang = (lang or "en").lower()
+    if ai.ready():
+        fmt = formats.get(fid or None)
+        prompt = f"""A new animated YouTube series is being planned. Suggest the {count} places it keeps coming back to
+(its home places: where the characters live, meet, work, play or have adventures).
+Series title: {title[:120] or '-'}. Format: {fmt['name']} ({fmt['category']}). Genre: {genre[:120] or '-'}.
+Characters: {cast[:500] or '-'}
+Market: {MARKETS.get(market, market)}.
+{recipes.brief(rec)}
+Places it already has (do not repeat): {', '.join(sorted(have_low)) or 'none'}
+
+For each place:
+- name: a short, memorable proper name, in {'Hindi (Devanagari)' if lang == 'hi' else 'the show language: ' + lang}
+  (e.g. "Meera's House", "Old Banyan Tree", "Sunday Market"). Tie places to the characters where it fits.
+- kind: what kind of place it is, 2-4 plain words in the same language (e.g. "village home", "jungle clearing").
+- kit: the 3D set it is built on, one of: {', '.join(pool)}.
+- about: one short sentence: what stands there and how it feels.
+Make the places clearly different from each other."""
+        for m in ai.models() or []:
+            try:
+                raw = usage.studio_call(m, prompt, START_PLACES_SCHEMA, "Studio: starting places", title[:60] or "new show",
+                                        timeout=40, temperature=0.8)
+                res = raw[0] if isinstance(raw, tuple) else raw
+                if isinstance(res, dict):
+                    res = res.get("places") or [res]
+                out, seen = [], set(have_low)
+                for x in res or []:
+                    if not isinstance(x, dict):
+                        continue
+                    name = " ".join(re.sub(r"[(),;\n]+", " ", str(x.get("name") or "")).split())[:60]
+                    if not name or name.lower() in seen:
+                        continue
+                    seen.add(name.lower())
+                    kit = str(x.get("kit") or "").strip()
+                    kit = kit if kit in recipes.KIT_NAMES else (pool[0] if pool else "village")
+                    kind = " ".join(re.sub(r"[(),;\n]+", " ", str(x.get("kind") or "")).split())[:40] or recipes.KIT_NAMES[kit]
+                    out.append({"name": name, "kind": kind, "kit": kit, "about": str(x.get("about") or "").strip()[:200]})
+                if out:
+                    return {"places": out[:count], "source": "ai"}
+            except Exception as e:  # noqa: BLE001
+                log.warning("starting places from %s failed: %s", m, e)
+    # no AI: the recipe World's own set kits, ones not in the box yet
+    kits = [k for k in pool if recipes.KIT_NAMES[k].lower() not in have_low]
+    random.shuffle(kits)
+    return {"places": [{"name": recipes.KIT_NAMES[k], "kind": recipes.KIT_NAMES[k].lower(), "kit": k, "about": ""}
+                       for k in (kits or pool)[:count]], "source": "builtin"}
 
 
 LOCATION_SCHEMA = {

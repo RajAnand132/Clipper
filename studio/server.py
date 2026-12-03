@@ -2,6 +2,7 @@
 
 Public pages:  /  /login  /signup          The app:  /app  (signed-in users only)
 Everything under /api, /media and /oauth needs a session, except /api/auth/* and /api/public."""
+import asyncio
 import contextlib
 import hashlib
 import hmac
@@ -21,7 +22,7 @@ import sqlalchemy as sa
 import uvicorn
 from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 
 from . import admin as admins
 from . import campaigns, discover
@@ -2684,6 +2685,113 @@ def _series_ideas(body: dict = Body(...)):
                             seen_worlds=[str(w) for w in (body.get("seen_worlds") or [])][:20])
 
 
+@app.post("/api/series/start-places")
+def _series_start_places(body: dict = Body(...)):
+    """The New Show form's "Suggest places": the show's home places before it exists (studio/concepts.py)."""
+    from studio import concepts
+    return concepts.suggest_start_places(
+        str(body.get("format") or ""), str(body.get("market") or "IN"), str(body.get("lang") or "en"),
+        str(body.get("title") or "")[:200], str(body.get("genre") or "")[:200], str(body.get("cast") or "")[:600],
+        recipe=body.get("recipe") if isinstance(body.get("recipe"), dict) else None,
+        have=[str(h)[:60] for h in (body.get("have") or [])][:20], count=int(body.get("count") or 4))
+
+
+@app.post("/api/series/{sid}/planned-episodes")
+def _series_plan_episode(sid: str, body: dict = Body(...)):
+    """Keep (or change) the owner's own idea for one episode, so it is never lost: the AI Pitches tab shows it until
+    that episode is made. An empty idea removes it."""
+    s = memory.get_series(sid)
+    if not s:
+        raise HTTPException(404, "Series not found")
+    try:
+        n = int((body or {}).get("num") or 0)
+    except (TypeError, ValueError):
+        n = 0
+    if n < 1:
+        raise HTTPException(400, "Which episode is this idea for?")
+    from studio import episode_plan
+    episode_plan.pin_titles(sid)   # (scripts written from a story keep following it if its number changes)
+    plan = [p for p in memory.clean_plan(s.get("planned_episodes")) if p["num"] != n]
+    item = {"num": n, "title": body.get("title"), "premise": body.get("premise")}
+    for k in ("full", "used"):   # a whole story (not a one-line idea) / the episode was written from it
+        if k in body:
+            item[k] = bool(body.get(k))
+    one = memory.clean_plan([item])
+    s = memory.update_series(sid, {"planned_episodes": memory.clean_plan(plan + one)}) or s
+    ctx.bump()
+    return _plan_marked(sid, {"planned_episodes": s.get("planned_episodes") or []})
+
+
+def _plan_num(v) -> int:
+    try:
+        return max(0, int(v or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
+@app.get("/api/series/{sid}/planned-episodes/prompt")
+def _series_plan_prompt(sid: str, num: int = 0, idea: str = ""):
+    """The prompt to copy into a free AI (ChatGPT, Gemini...) for one episode of the plan, with the whole show in it
+    (studio/episode_plan.py)."""
+    from studio import episode_plan
+    if not memory.get_series(sid):
+        raise HTTPException(404, "Series not found")
+    if _plan_num(num) < 1:
+        raise HTTPException(400, "Which episode is this prompt for?")
+    return episode_plan.episode_prompt(sid, _plan_num(num), str(idea or "")[:1500])
+
+
+@app.post("/api/series/{sid}/planned-episodes/write")
+def _series_plan_write(sid: str, body: dict = Body(...)):
+    """One episode of the plan as a whole story, from a few words, from nothing, or read from a free AI's pasted
+    answer (which may hold several episodes). Not saved: the pop-up shows it first."""
+    from studio import episode_plan
+    if not memory.get_series(sid):
+        raise HTTPException(404, "Series not found")
+    n = _plan_num((body or {}).get("num"))
+    if n < 1:
+        raise HTTPException(400, "Which episode is this story for?")
+    res = episode_plan.write_episode(sid, n, str((body or {}).get("text") or "")[:12000])
+    if not res.get("episodes"):
+        raise HTTPException(502, res.get("error") or "The AI sent no episode back. Press again.")
+    return res
+
+
+@app.post("/api/series/{sid}/planned-episodes/many")
+def _series_plan_many(sid: str, body: dict = Body(...)):
+    """Several episodes put into the plan at once (a pasted answer with Episodes 7, 8, 9...): never one already made."""
+    from studio import episode_plan
+    if not memory.get_series(sid):
+        raise HTTPException(404, "Series not found")
+    eps = (body or {}).get("episodes")
+    episode_plan.pin_titles(sid)
+    res = episode_plan.merge(sid, eps if isinstance(eps, list) else [], keep_existing=bool((body or {}).get("keep")))
+    ctx.bump()
+    return _plan_marked(sid, res)
+
+
+@app.post("/api/series/{sid}/planned-episodes/from-brief")
+def _series_plan_from_brief(sid: str):
+    """An older show: the episodes its saved plan has (Episode 1, the later ideas) read into the episode plan.
+    Never invented; ideas already planned are kept."""
+    from studio import episode_plan
+    if not memory.get_series(sid):
+        raise HTTPException(404, "Series not found")
+    res = episode_plan.read_from_brief(sid)
+    if res.get("error"):
+        raise HTTPException(502 if "AI" in res["error"] else 400, res["error"])
+    ctx.bump()
+    return _plan_marked(sid, res)
+
+
+@app.get("/api/series/brief-prompt")
+def _series_brief_prompt(market: str = "IN", lang: str = ""):
+    """The prompt to copy into another AI for a whole series (Hindi or English for India, English otherwise;
+    studio/concepts.py)."""
+    from studio import concepts
+    return concepts.brief_prompt(str(market or "IN")[:4], str(lang or "")[:4])
+
+
 @app.post("/api/series/from-brief")
 def _series_from_brief(body: dict = Body(...)):
     """Everything for a new series read from the creator's own pasted idea (studio/concepts.py)."""
@@ -2692,6 +2800,69 @@ def _series_from_brief(body: dict = Body(...)):
     if res.get("error"):
         raise HTTPException(503, res["error"])
     return res
+
+
+def _start_places(series: dict, raw) -> list[dict]:
+    """The New Show form's Initial Places go into the new show's Location Vault, each on a 3D set and with what it
+    is like, so the first script already knows them. A place typed by hand (no set yet) gets the set its name and
+    kind point to. They count as the owner's choice: a script never moves them to another set."""
+    import hashlib as _h
+    from studio import recipes
+    from studio.anim3d import sets as _sets
+    fmt = video_formats.resolve(series)
+    kept = []
+    for p in (raw if isinstance(raw, list) else [])[:8]:
+        if not isinstance(p, dict):
+            continue
+        name = " ".join(str(p.get("name") or "").replace("(", " ").replace(")", " ").split())[:80]
+        if not name or any(k["name"].lower() == name.lower() for k in kept):
+            continue
+        kind = " ".join(str(p.get("kind") or "").split())[:60]
+        about = " ".join(str(p.get("about") or "").split())[:300]
+        kit = str(p.get("kit") or "").strip()
+        try:
+            if kit not in recipes.KIT_NAMES or kit not in _sets.KITS:
+                kit = _sets.scene_set({"setting": f"{name} {kind}".strip()}, fmt, series, 1).get("preset") or ""
+            loc = memory.register_location(series["id"], {
+                "name": name, "kit": kit, "seed": int(_h.md5(name.lower().encode("utf-8")).hexdigest()[:8], 16)})
+            if loc:
+                desc = about or (f"{name}: {kind}" if kind else "")
+                loc = memory.update_location(series["id"], loc["id"], {"kit": kit, "description": desc}) or loc
+                kept.append(loc)
+        except Exception as e:  # noqa: BLE001
+            log.warning("starting place %s not kept: %s", name, e)
+    return kept
+
+
+def _design_start_places(sid: str, ids: list) -> None:
+    """After Create, in the background: each starting place is designed by the AI from what it is like (what stands
+    there: a banyan with hanging roots, sweet stalls...), so it looks like itself from the first script; then its
+    picture is made (one at a time, by the picture maker). Without an AI a place keeps its plain set."""
+    uid = ctx.uid()
+
+    def work():
+        from studio.anim3d import places as _places
+        with ctx.as_user(uid):
+            s = memory.get_series(sid) or {}
+            lang = (s.get("default_language") or "en").lower()
+            for lid in ids:
+                loc = next((x for x in (memory.get_series(sid) or {}).get("locations", []) if x.get("id") == lid), None)
+                if not loc or loc.get("design"):
+                    continue
+                about = " ".join(x for x in (loc.get("description") or "",
+                                             f"It is built on the {loc.get('kit')} set." if loc.get("kit") else "") if x)
+                try:
+                    _places.design(sid, loc["name"], about, lang)
+                except Exception as e:  # noqa: BLE001
+                    log.warning("designing the starting place %s failed: %s", loc.get("name"), e)
+                loc = next((x for x in (memory.get_series(sid) or {}).get("locations", []) if x.get("id") == lid), None)
+                if loc:
+                    try:
+                        _ask_picture(sid, lid, loc, _location_image_path(sid, loc))
+                    except Exception as e:  # noqa: BLE001
+                        log.warning("the starting place %s has no picture yet: %s", loc.get("name"), e)
+            ctx.bump()
+    threading.Thread(target=work, daemon=True, name="start-places").start()
 
 
 @app.post("/api/series")
@@ -2736,12 +2907,19 @@ def _create_series(body: dict = Body(...)):
         s = memory.update_series(s["id"], {"continuity": body["continuity"]}) or s
     if isinstance(body.get("recipe"), dict):   # a show made from a Show Recipe (its Look sets the 3D look)
         s = memory.update_series(s["id"], _series_recipe_fields(body, fmt_id if fmt else "")) or s
+    plan = memory.clean_plan(body.get("planned_episodes"))   # Episode 1 (and later ones) from the owner's own plan
+    if plan:
+        s = memory.update_series(s["id"], {"planned_episodes": plan}) or s
     from studio import recipes
-    for kit in [k for k in (body.get("places") or []) if k in recipes.KIT_NAMES][:6]:   # the idea's places
-        try:
-            memory.register_location(s["id"], {"name": recipes.KIT_NAMES[kit], "kit": kit})
-        except Exception as e:  # noqa: BLE001
-            log.warning("place %s not kept: %s", kit, e)
+    homes = _start_places(s, body.get("home_places"))
+    if homes:
+        _design_start_places(s["id"], [h["id"] for h in homes])
+    if not homes:   # no Initial Places: the picked idea's set kits, by their plain names (as before)
+        for kit in [k for k in (body.get("places") or []) if k in recipes.KIT_NAMES][:6]:
+            try:
+                memory.register_location(s["id"], {"name": recipes.KIT_NAMES[kit], "kit": kit})
+            except Exception as e:  # noqa: BLE001
+                log.warning("place %s not kept: %s", kit, e)
     s = memory.get_series(s["id"]) or s
     # Generate 3D avatars for initial seeded characters immediately
     for c in s.get("characters", []):
@@ -2768,7 +2946,24 @@ def _get_series(sid: str):
     s = memory.get_series(sid)
     if not s:
         raise HTTPException(404, "Series not found")
+    if s.get("planned_episodes"):   # each story with what became of it (📝 script written, ⏳ in production, ✅ made)
+        from studio import episode_plan
+        try:
+            s = {**s, "planned_episodes": episode_plan.marks(sid)}
+        except Exception as e:  # noqa: BLE001
+            log.warning("story plan marks: %s", e)
     return s
+
+
+def _plan_marked(sid: str, res: dict) -> dict:
+    """A changed Story plan sent back with each story's marks (as the show itself is)."""
+    from studio import episode_plan
+    if isinstance(res, dict) and isinstance(res.get("planned_episodes"), list):
+        try:
+            res = {**res, "planned_episodes": episode_plan.marks(sid, res["planned_episodes"])}
+        except Exception as e:  # noqa: BLE001
+            log.warning("story plan marks: %s", e)
+    return res
 
 
 @app.delete("/api/series/{sid}")
@@ -2869,6 +3064,16 @@ def _ask_made(out: Path, work) -> threading.Event:
         return ev
 
 
+def _location_image_path(sid: str, loc: dict) -> Path:
+    """Where a place's picture is kept. The name changes with its set, layout and design, so a changed place gets a
+    new picture ("_lib": made with the model library; "_d<n>": with its design's n kinds of things)."""
+    from studio.anim3d import models as _models
+    items = len(((loc.get("design") or {}).get("items")) or [])
+    return config.DATA_DIR / "series" / sid / "locations" / (
+        f"{loc.get('id')}_{loc.get('seed', 0)}_{loc.get('kit', '')}_{loc.get('era', '')}_{loc.get('culture', '')}"
+        f"{'_lib' if _models.available() else ''}{f'_d{items}' if items else ''}.jpg")
+
+
 def _ask_picture(sid: str, lid: str, loc: dict, out: Path) -> threading.Event:
     def work(b):
         spec = _location_picture(sid, loc, out)
@@ -2890,8 +3095,7 @@ def _series_location_image(sid: str, lid: str):
     loc = next((x for x in (s or {}).get("locations", []) if x.get("id") == lid), None)
     if not loc:
         raise HTTPException(404, "Place not found")
-    from studio.anim3d import models as _models   # "_lib": made with the model library (older pictures are made again)
-    img = config.DATA_DIR / "series" / sid / "locations" / f"{lid}_{loc.get('seed', 0)}_{loc.get('kit', '')}_{loc.get('era', '')}_{loc.get('culture', '')}{'_lib' if _models.available() else ''}.jpg"
+    img = _location_image_path(sid, loc)
     if not img.is_file():
         from studio.anim3d import worker
         if not worker.available():
@@ -3548,8 +3752,8 @@ def _rename_character(sid: str, cid: str, body: dict | None = Body(None)):
         raise HTTPException(404, "Series not found")
     body = body or {}
     typed = str(body.get("name_hi") or "").strip()[:40]
+    from studio import hindi_names
     if typed:
-        from studio import hindi_names
         if not hindi_names.DEVANAGARI.search(typed) or hindi_names.LATIN_RUN.search(typed):
             raise HTTPException(400, "Write the Hindi name in Hindi letters only (for example छोटू)")
     try:
@@ -3560,6 +3764,14 @@ def _rename_character(sid: str, cid: str, body: dict | None = Body(None)):
         raise HTTPException(404, "Character not found")
     if "name_hi" in body:
         c = memory.add_character(sid, {"id": cid, "name_hi": typed}) or c
+        # the Hindi box left empty in a Hindi show: PeakCut spells the (new) name in Hindi letters now (the AI once,
+        # else its rules), so the voice and captions never keep an old name's spelling
+        if not typed and not hindi_names.DEVANAGARI.search(str(c.get("name") or "")):
+            try:
+                hindi_names.ensure(sid)
+                c = next((x for x in (memory.get_series(sid) or {}).get("characters") or [] if x.get("id") == cid), c)
+            except Exception as e:  # noqa: BLE001  (it is spelled again when the next script is written)
+                log.warning("Hindi spelling of %s not made: %s", c.get("name"), e)
     ctx.bump()
     return {"name": c.get("name"), "name_hi": c.get("name_hi"), "aka": c.get("aka") or []}
 
@@ -3630,6 +3842,87 @@ def _stream_episode_narrative_audio(sid: str, ep_num: int):
 
     headers = {"Accept-Ranges": "bytes", "Cache-Control": "private, max-age=3600"}
     return FileResponse(audio_path, media_type="audio/mpeg", content_disposition_type="inline", headers=headers)
+
+
+# 🎧 Listen in the episode plan: the page hands over the text, gets a link back, and the player plays that link while
+# the voice is still being made (the first sentence plays after a second or two instead of after the whole story).
+# Free voice only, no AI call. A story already heard is kept in the show's temp folder and plays at once.
+_PLAN_VOICE: dict[str, tuple[str, str, str]] = {}   # link id -> (show, text, voice)
+
+
+def _plan_voice_file(sid: str, key: str) -> Path:
+    return config.DATA_DIR / "series" / sid / "temp" / f"plan_voice_{key}.mp3"
+
+
+@app.post("/api/series/{sid}/plan-voice")
+def _plan_voice_ask(sid: str, body: dict = Body(...)):
+    s = memory.get_series(sid)
+    if not s:
+        raise HTTPException(404, "Series not found")
+    text = str(body.get("text") or "").strip()[:8000]
+    if not text:
+        raise HTTPException(400, "There is no story to read")
+    voice = tts.default_voice_for_lang((s.get("default_language") or "en").lower())
+    key = hashlib.sha1(f"{voice}\n{text}".encode("utf-8")).hexdigest()[:16]
+    if len(_PLAN_VOICE) > 300:
+        _PLAN_VOICE.clear()
+    _PLAN_VOICE[key] = (sid, text, voice)
+    return {"url": f"/api/series/{sid}/plan-voice/{key}.mp3", "ready": _plan_voice_file(sid, key).is_file()}
+
+
+@app.get("/api/series/{sid}/plan-voice/{key}.mp3")
+async def _plan_voice_play(sid: str, key: str):
+    if not re.fullmatch(r"[0-9a-f]{16}", key):
+        raise HTTPException(404, "Not found")
+    kept = _plan_voice_file(sid, key)
+    if kept.is_file():
+        return FileResponse(kept, media_type="audio/mpeg", headers={"Cache-Control": "private, max-age=3600"})
+    got = _PLAN_VOICE.get(key)
+    if not got or got[0] != sid:
+        raise HTTPException(404, "Press Listen again")
+    # the browser often asks for the same sound twice (it drops its first ask and asks again): every ask reads the
+    # same voice being made, so it is made once, and it is finished and kept even when the player stopped early
+    live = _PLAN_VOICE_LIVE.get(key)
+    if not live:
+        live = _PLAN_VOICE_LIVE[key] = {"buf": bytearray(), "done": False, "err": None, "news": asyncio.Condition()}
+        asyncio.ensure_future(_plan_voice_make(key, live, got[1], got[2], kept))
+    async with live["news"]:
+        await live["news"].wait_for(lambda: live["buf"] or live["done"])
+    if not live["buf"]:   # (a voice that cannot be made at all is an error, not a silent player)
+        log.warning("plan voice failed: %s", live["err"])
+        raise HTTPException(502, "The narrator's voice could not be made. Check the internet connection and press again.")
+
+    async def rest():
+        at = 0
+        while True:
+            async with live["news"]:
+                await live["news"].wait_for(lambda: len(live["buf"]) > at or live["done"])
+                piece, at = bytes(live["buf"][at:]), len(live["buf"])
+            if piece:
+                yield piece
+            elif live["done"]:
+                return
+    return StreamingResponse(rest(), media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
+
+
+_PLAN_VOICE_LIVE: dict[str, dict] = {}   # link id -> the voice being made right now (what came so far)
+
+
+async def _plan_voice_make(key: str, live: dict, text: str, voice: str, kept: Path):
+    try:
+        async for piece in tts.stream_narration(text, voice, kept):
+            async with live["news"]:
+                live["buf"].extend(piece)
+                live["news"].notify_all()
+    except Exception as e:  # noqa: BLE001
+        live["err"] = e
+    finally:
+        async with live["news"]:
+            live["done"] = True
+            live["news"].notify_all()
+        if live["buf"]:
+            await asyncio.sleep(30)   # (a late second ask still finds it; after that the kept file answers)
+        _PLAN_VOICE_LIVE.pop(key, None)   # (no sound at all: the next Listen tries again)
 
 
 @app.post("/api/series/{sid}/script/narrative/audio")
@@ -3772,6 +4065,11 @@ def _generate_series_script(sid: str, body: dict = Body(...)):
                     "idx": int(ref0["idx"]) if str(ref0.get("idx", "")).lstrip("-").isdigit() else None,
                     "title": str(script.get("title") or (pitch.get("title") if isinstance(pitch, dict) else pitch) or "")[:120],
                     "own": (not isinstance(pitch, dict) and not ref0.get("set_id")) or None,
+                    # written from a story of the 📚 Story plan (Story N): its row then shows 📝 Script written
+                    "plan": int(body["plan_num"]) if str(body.get("plan_num") or "").isdigit() and not ref0.get("set_id") else None,
+                    # and its title, so the tag follows the story when 📥 Use this swaps two stories' numbers
+                    "plan_title": next((str(p.get("title") or "")[:120] for p in memory.clean_plan((memory.get_series(sid) or {}).get("planned_episodes"))
+                                        if str(body.get("plan_num") or "").isdigit() and p["num"] == int(body["plan_num"])), None) if not ref0.get("set_id") else None,
                     "rewrite_of": str(body.get("rewrite_of") or "")[:20] or None})   # (Re-write Script: which one)
         if script.get("_draft_id") and not script.get("fallback"):   # its acting, written on the server meanwhile
             from studio import acting_jobs
@@ -3852,6 +4150,9 @@ def _approve_series_episode(sid: str, ep_num: int, body: dict = Body(...)):
             pitch_store.choose(sid, ep_num, {"title": script["_source"]["title"]}, str(src["set_id"]), src.get("idx"))
         except Exception as e:  # noqa: BLE001
             log.warning("could not record chosen pitch for ep %s: %s", ep_num, e)
+    elif str(src.get("plan") or "").isdigit():   # from a story of the Story plan: the episode remembers which one
+        script = {**script, "_source": {"plan": int(src["plan"]), "plan_title": str(src.get("plan_title") or "")[:120],
+                                        "title": str(src.get("title") or script.get("title") or "")[:120]}}
     # a queued episode can be started by hand too: the queue shows it as being made and does not make it again
     res = series_engine.start_episode_production(sid, ep_num, script)
     drafts.clear(sid, did)   # approved: the episode keeps its own copy now

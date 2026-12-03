@@ -140,7 +140,7 @@ def design(series_id: str, name: str, about: str = "", lang: str = "en") -> dict
     return None
 
 
-def prepare(series_id: str, scenes: list, lang: str = "en", limit: int = 4) -> list[str]:
+def prepare(series_id: str, scenes: list, lang: str = "en", limit: int = 4, say=None) -> list[str]:
     """Before an episode is made: every place its scenes go to that no set kit fits, and that is not designed yet,
     is designed (at most `limit` new ones). Returns the names designed."""
     done: list[str] = []
@@ -156,6 +156,8 @@ def prepare(series_id: str, scenes: list, lang: str = "en", limit: int = 4) -> l
             continue
         if len(done) >= limit:
             break
+        if say:
+            say(name, 0)
         if design(series_id, name, str(sc.get("setting") or ""), lang):
             done.append(name)
     return done

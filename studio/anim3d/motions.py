@@ -405,11 +405,14 @@ def act_mentions(scene: dict) -> int:
     return added
 
 
-def prepare(script: dict, lang: str = "en", where: str = "", limit: int = 8) -> list[str]:
+def prepare(script: dict, lang: str = "en", where: str = "", limit: int = 8, say=None) -> list[str]:
     """Before an episode is made: every action its acting asks for that the studio cannot do yet is learned (at most
-    `limit` new ones). Returns the names learned."""
+    `limit` new ones). Returns the names learned. say(detail, frac) is told each one."""
     learned = []
-    for name, sentence in script_actions(script)[:limit]:
+    todo = script_actions(script)[:limit]
+    for k, (name, sentence) in enumerate(todo):
+        if say:
+            say(f"{k + 1} of {len(todo)} ({str(name).replace('_', ' ')})", k / max(1, len(todo)))
         rec = design(name, sentence, lang, where)
         if rec:
             learned.append(rec["name"])

@@ -346,6 +346,8 @@ def explain(e, about: str = "") -> str:
         return f"{service} doesn't know the model \"{name}\". Open the AI page, press Find models and pick one from the list."
     if "429" in text or "quota" in low or "rate limit" in low or "exhausted" in low:
         return f"{service} says the key has hit its limit or has no credit left. Check the account with {service}, or try again later."
+    if "timed out" in low or "timeout" in low or "took too long" in low:
+        return f"{service} took too long to answer. Press again; it usually answers the next time."
     if "connect" in low or "timed out" in low or "timeout" in low or "getaddrinfo" in low or "refused" in low or "nodename" in low or "servname" in low or "nameresolutionerror" in low or "name resolution" in low:
         return f"PeakCut couldn't reach {service}. Check the internet connection" + (" and that Ollama is running." if who == "ollama" else ".")
     return ""
@@ -457,16 +459,17 @@ def _parse(text):
 
 # ---------------------------------------------------------------- one call
 def call(model: str, prompt: str, schema: dict, timeout: float | None = None, temperature: float = 0.4,
-         images=None, thinking: str = ""):
+         images=None, thinking: str = "", max_out: int = 0):
     """Ask one model. Returns (the parsed JSON answer, tokens sent, tokens written back).
 
     `timeout` is how long one answer may take. A live stream passes a short one, because a slow
     answer must not stop the recording. `images`: pictures shown with the question, as (bytes, type) pairs,
     for the models that can look at them. `thinking` is only understood by Gemini (a number is a thinking
-    budget, a word a thinking level) and is left out for every other service."""
+    budget, a word a thinking level) and is left out for every other service. `max_out` (Gemini only) is the most
+    the answer may write: an answer that gets stuck repeating itself then stops in seconds instead of minutes."""
     how = PROVIDERS[provider()][2]
     if how == "gemini":
-        return _gemini(model, prompt, schema, timeout, temperature, images=images, thinking=thinking)
+        return _gemini(model, prompt, schema, timeout, temperature, images=images, thinking=thinking, max_out=max_out)
     return {"openai": _openai, "anthropic": _anthropic}[how](model, prompt, schema, timeout, temperature, images=images)
 
 
@@ -609,15 +612,24 @@ def _media_parts(images=None, audio=None) -> list:
     return parts
 
 
-def _gemini(model, prompt, schema, timeout=None, temperature=0.4, images=None, audio=None, thinking=""):
+MAX_OUT = 32768    # the most one Gemini answer may write (see _gemini)
+
+
+def _gemini(model, prompt, schema, timeout=None, temperature=0.4, images=None, audio=None, thinking="", max_out=0):
     url = f"{base_url()}/{_gem(model)}:generateContent"
     headers = {"x-goog-api-key": key()}
     media = _media_parts(images, audio)
     gen = {"temperature": temperature, "responseMimeType": "application/json", "responseSchema": schema}
+    # Every answer is capped. The longest real answers (long scripts) are under 20,000 tokens; an answer that gets
+    # stuck repeating itself ran to the model's 65,000 and took minutes before coming back broken.
+    gen["maxOutputTokens"] = int(max_out or MAX_OUT)
     if thinking:                   # a number is a thinking budget (older models), a word a thinking level (newer ones)
         gen["thinkingConfig"] = {"thinkingBudget": int(thinking)} if str(thinking).isdigit() else {"thinkingLevel": str(thinking)}
     body = {"contents": [{"role": "user", "parts": media + [{"text": prompt}]}], "generationConfig": gen}
     r = httpx.post(url, json=body, headers=headers, timeout=timeout or 120)
+    if r.status_code == 400 and "output" in r.text.lower() and "token" in r.text.lower():
+        gen.pop("maxOutputTokens", None)   # an older model that can't write that much: ask without the cap
+        r = httpx.post(url, json=body, headers=headers, timeout=timeout or 120)
     used_plain = False
     if r.status_code in (400, 422) and "api key" not in r.text.lower() and "api_key" not in r.text.lower():
         # Models like Gemma in the Gemini list support generateContent without responseSchema.

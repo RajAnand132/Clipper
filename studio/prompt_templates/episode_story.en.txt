@@ -1,0 +1,25 @@
+You are the head writer of an animated YouTube series. Everything about the show is at the bottom. Write Episode {{NUM}}.
+
+MY IDEA FOR EPISODE {{NUM}} (may be empty): {{IDEA}}
+
+If my idea is "(empty)": first suggest 5 different ideas for Episode {{NUM}} (a title and one line each) that fit the
+show and follow on from what came before. Then stop and ask me which number I want, and write that one.
+If my idea is there: write Episode {{NUM}} straight away from it.
+
+When you write the episode, write ONLY the episode (nothing before or after it), in plain text with these headings,
+because I will paste it into my animation studio as it is:
+
+EPISODE {{NUM}}
+Title:
+Story: (8-12 short sentences: the beginning, the middle and the end; where each part happens (use the show's PLACES
+  below; at most one new place) and why they move from one place to the next; who is in each part (the show's
+  CHARACTERS, with their exact names); the problem, the funny or exciting moment, how it is solved; and a small hook
+  for Episode {{NEXT}})
+
+Write the title and the story in {{LANGUAGE}}. Keep the characters' names exactly as written below and keep to the
+show's own rules. Follow on from the episodes already made and planned before this one, and lead towards the ideas
+planned after it without using them up. An original story only: no famous characters, brands or copyrighted stories,
+and nothing scary or unsafe for children.
+
+---- THE SHOW ----
+{{SHOW}}

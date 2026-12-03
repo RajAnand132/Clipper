@@ -153,9 +153,11 @@ SCRIPT_SCHEMA = {
                         "place": {"type": "STRING"}, "kit": {"type": "STRING"}, "era": {"type": "STRING"},
                         "culture": {"type": "STRING"}, "time": {"type": "STRING"}, "weather": {"type": "STRING"},
                         "mood": {"type": "STRING"}, "landmarks": {"type": "ARRAY", "items": {"type": "STRING"}},
-                        "location_name": {"type": "STRING"}}}
+                        "location_name": {"type": "STRING"}},
+                        # (required: without it a scene's place is only free text, and a saved place is not found)
+                        "required": ["place", "kit", "location_name"]}
                 },
-                "required": ["scene_num", "duration_sec", "setting", "speaker", "dialogue", "visual_prompt"]
+                "required": ["scene_num", "duration_sec", "setting", "speaker", "dialogue", "visual_prompt", "set"]
             }
         },
         "music_mood": {"type": "STRING"},
@@ -179,6 +181,9 @@ SINGLE_SCENE_SCHEMA = {
     },
     "required": ["scene_num", "duration_sec", "setting", "speaker", "dialogue", "visual_prompt"]
 }
+# a scene written on its own names its place the same way a whole script does (so a saved place is found)
+SINGLE_SCENE_SCHEMA["properties"]["set"] = SCRIPT_SCHEMA["properties"]["scenes"]["items"]["properties"]["set"]
+SINGLE_SCENE_SCHEMA["required"] = SINGLE_SCENE_SCHEMA["required"] + ["set"]
 
 
 # ---------------------------------------------------------------- no two episodes alike
@@ -672,7 +677,8 @@ MANDATORY RULES FOR LONG-FORM VIDEO & SCENE LENGTH:
             # (the acting is added afterwards, scene by scene: write_acting.) A 12-scene, 12-minute Hindi episode is
             # one very long answer: 120 s ran out (1 December), so a long script gets up to 5 minutes
             wait = max(150, min(300, round(target_scenes * scene_duration * 0.45)))
-            raw = usage.studio_call(m, prompt, SCRIPT_SCHEMA, "Studio: episode script", ctx.get("title", ""), timeout=wait)
+            raw = usage.studio_call(m, prompt, SCRIPT_SCHEMA, "Studio: episode script", ctx.get("title", ""), timeout=wait,
+                                    retry=False)   # (this loop already asks each model twice)
             res = raw[0] if isinstance(raw, tuple) else raw
             if isinstance(res, dict) and "scenes" in res and len(res["scenes"]) >= 3:
                 # Ensure voice_ids, default camera motions, and target durations
@@ -930,6 +936,9 @@ MANDATORY RULES:
    - Include character visual anchors, camera perspective, lighting, rich textures, and dramatic 3D composition.
 4. CAMERA MOTION:
    - Select the most cinematic camera movement: 'dolly_in', 'dolly_out', 'pan_left', 'pan_right', 'zoom_in', 'zoom_out', or 'orbit'.
+5. PLACE ('set'): {{"place": what the place is, "kit": the closest of {_kit_list()}, "location_name": the place's
+   name}}. When the scene happens in one of the KNOWN PLACES, use its exact name; when it stays where the scene before
+   was, use that scene's place.
 """
 
     models = ai.models() or ["gemini-2.5-flash", "gemini-3.5-flash-lite"]
@@ -959,7 +968,7 @@ MANDATORY RULES:
                         res["lines"] = lines_from_dialogue(series_id, res)
                     for ln in res.get("lines") or []:
                         sp = (ln.get("speaker") or "").strip()
-                        if sp.lower() in ("", "narrator", "कथावाचक", "sutradhar", "सूत्रधार"):
+                        if _prod.is_narrator(sp):
                             ln["speaker"] = "Narrator"
                         else:
                             m_name = next((c["name"] for c in chars if _dir._same_name(sp, c.get("name", ""))), None)
@@ -1566,8 +1575,20 @@ def _threads_rule(ctx: dict) -> str:
 def _places_rule(ctx: dict) -> str:
     """Places the series already has (Location Vault): the story reuses their exact names when it goes back there."""
     names = [n for n in (ctx.get("locations") or []) if n][:30]
-    return ("KNOWN PLACES of this series (when a scene happens in one of them, use its exact name as the set's "
-            "location_name): " + "; ".join(names) + "\n") if names else ""
+    if not names:
+        return ""
+    info = {str(p.get("name") or "").lower(): p for p in (ctx.get("places") or []) if isinstance(p, dict)}
+    rows = []
+    for n in names:
+        p = info.get(str(n).lower()) or {}
+        about = str(p.get("about") or "").strip()
+        things = ", ".join(t for t in (p.get("things") or []) if t)
+        rows.append(f"- {n}" + (f": {about}" if about else "") + (f" (what stands there: {things})" if things else ""))
+    # the show's home places: most scenes happen there, so the show feels like one world; a few new ones are fine
+    return ("KNOWN PLACES of this series (the show's own world; when a scene happens in one of them, use its exact name "
+            "as the set's location_name, and describe it as it is below):\n" + "\n".join(rows) + "\n"
+            "Set most scenes (at least 3 in 4) in these places. Use at most 2 NEW places in this episode, each with a "
+            "short proper name, only where the story truly goes somewhere else.\n")
 
 
 

@@ -281,6 +281,58 @@ def synthesize_scene_voice(text: str, voice_id: str, out_audio: Path, rate: str 
         return []
 
 
+async def stream_narration(text: str, voice_id: str, keep: Path):
+    """Reads a text out and hands the sound over piece by piece, so playing starts after the first sentence instead
+    of after the whole text is made. The next piece is asked for while one plays (it is ready before it is
+    needed); a piece the service sends back empty is asked for once more on its own. When it all came through, the sound is kept in `keep`, so the next listen
+    starts at once. With no internet, an offline voice (when one is downloaded) makes the whole text first."""
+    pieces = _split_into_tts_chunks(text, max_chars=320)
+    # only the piece playing and the next one are asked for at the same time: the free voice service answers
+    # "no audio" when it is asked for many at once
+    jobs: list = [None] * len(pieces)
+    def ask(i):
+        if i < len(pieces) and jobs[i] is None:
+            jobs[i] = asyncio.ensure_future(_stream_tts_chunk(pieces[i], voice_id, retries=3))
+    got = bytearray()
+    try:
+        for i in range(len(pieces)):
+            ask(i); ask(i + 1)
+            try:
+                sound = (await jobs[i])[0]
+            except Exception as e:  # noqa: BLE001
+                if i:   # half of it was already played: ask once more on its own, then skip or stop
+                    try:
+                        await asyncio.sleep(1.0)
+                        sound = (await _stream_tts_chunk(pieces[i], voice_id, retries=3))[0]
+                    except Exception as e2:  # noqa: BLE001
+                        if not re.search(r"\w", pieces[i]):   # (only marks, nothing to say: go on)
+                            continue
+                        log.error("narration stopped after %d of %d pieces: %s", i, len(pieces), e2)
+                        return
+                    got.extend(sound)
+                    yield sound
+                    continue
+                alt = offline_voice(voice_id)
+                if not alt:
+                    raise
+                log.warning("voice service unreachable (%s): the offline voice %s reads it", e, alt)
+                keep.parent.mkdir(parents=True, exist_ok=True)
+                await asyncio.to_thread(synthesize_scene_voice, text, alt, keep)
+                if keep.is_file():
+                    yield keep.read_bytes()
+                return
+            got.extend(sound)
+            yield sound
+        keep.parent.mkdir(parents=True, exist_ok=True)
+        part = keep.with_suffix(".part")
+        part.write_bytes(bytes(got))
+        part.replace(keep)
+    finally:
+        for job in jobs:
+            if job is not None:
+                job.cancel()
+
+
 def synthesize_narrative_audio(text: str, voice_id: str, out_audio: Path) -> Path | None:
     """Synthesizes a director / showrunner context walkthrough into an MP3 audio file."""
     if not text or not text.strip():

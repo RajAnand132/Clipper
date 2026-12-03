@@ -279,7 +279,7 @@ Clipper includes a built-in OAuth2 manager and publishing queue for multi-platfo
 The AI Studio makes whole 3D animated episodes (Hindi or English) on this laptop, free.
 
 1. **Series:** create a series from its **Show Recipe** (below) and an idea. The AI suggests ideas and a cast.
-2. **Characters:** designed once and kept in the series' character vault, each with a chosen voice.
+2. **Characters:** designed once and kept in the series' character vault, each with a chosen voice. Open a character (Edit Look & Voice) to rename it: its look, picture and voice stay, and scripts written with the old name still find it. The bin on a character's card deletes it from the show; episodes already made keep it.
 3. **Episode:** the AI writes the script scene by scene, then the **acting** for each scene: who walks where, who
    picks, gives, eats or opens what, who gets into a boat, where the camera looks. The acting chips under each line
    show it; anything that cannot be shown yet is listed, not faked.
@@ -331,7 +331,7 @@ that don't fit are greyed out (nothing scary for toddlers). **🎲 Surprise me**
   anything chosen when the show was made: title, genre words,
   language, aspect ratio, story continuity, format and recipe. Changes apply to the next episodes; episodes already
   made stay as they are.
-- **Pitches are kept** (`data/series/<show>/pitches.json`). **Refresh AI Ideas** asks the AI once and adds a set
+- **Pitches are kept** (`data/series/<show>/pitches.json`). **✨ Get 3 more ideas (Set N)** (shown once a set exists; before that, the one button in the middle) asks the AI once and adds a set
   (Set 1, Set 2…, listed beside the button) for the episode length chosen on the page (quick pick, number of scenes,
   pacing): the set keeps that length, its outline is planned for it, and clicking the set brings that length back;
   switch between the sets to compare them, see which recipe each was made with, **✏️ Edit** a pitch
@@ -342,6 +342,7 @@ that don't fit are greyed out (nothing scary for toddlers). **🎲 Surprise me**
   to use for later episodes.
 - **Each pitch is a full story plan**: open **📜 The full story** on its card for the whole story, who does what
   (3–5 characters) and a scene-by-scene outline with a place for each moment. The script is written to follow it.
+- **📚 Story plan** (below the pitches): your own stories, Story 1, 2, 3…. ✍️ Write the full story grows a 💭 short idea with a free AI (📋 Copy AI prompt, then paste its answer: read with no AI call) or PeakCut's AI; 🎧 Listen reads a story out with a timeline; 📥 Use this puts it in the idea box; ✍️ Write this script writes it. Each story then shows 📝 Script written · Episode N → ⏳ Episode N · in production → ✅ Episode N. Copy buttons turn green ✅ Copied for a moment. Step-by-step: [10_HOW_TO_START_GUIDE.md](10_HOW_TO_START_GUIDE.md) Step 3b.
 - **Next-episode pitches** happen in different places; one always takes the cast somewhere new, and one picks up
   where the last episode ended. Open story threads, rivalries and scores are remembered from episode to episode.
 - **📦 Things** (on the show page): the show's own things (a magic lamp, a school bag…) with a 3D picture of each.

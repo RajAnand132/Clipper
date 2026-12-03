@@ -855,21 +855,29 @@ def generate_character_avatar(series_id: str, character: dict, visual_style: str
     species = character.get("species", "Character")
     visual = character.get("visual_anchor") or f"3D character {char_name}, expressive eyes, detailed attire"
 
-    # 0. Series made as 3D animation: the card shows the real 3D character that acts in the episodes
-    try:
-        from studio import anim3d, formats, memory
-        s = memory.get_series(sid) or {}
-        fmt = formats.resolve(s)
-        if anim3d.enabled_for(fmt) and anim3d.portrait(character, fmt, out_file, s):   # in the show's own world
-            return out_file
-    except Exception as e:  # noqa: BLE001
-        log.warning("3D portrait for %s failed: %s", char_name, e)
+    # 0. Series made as 3D animation: the card shows the real 3D character that acts in the episodes. A render that
+    # fails (the 3D browser busy or slow to start) is tried once more: a flat AI-drawn picture of someone else is
+    # never used for a 3D show, as it doesn't show the character that will act
+    is_3d = False
+    for attempt in range(2):
+        try:
+            from studio import anim3d, formats, memory
+            s = memory.get_series(sid) or {}
+            fmt = formats.resolve(s)
+            is_3d = anim3d.enabled_for(fmt)
+            if not is_3d:
+                break
+            if anim3d.portrait(character, fmt, out_file, s):   # in the show's own world
+                return out_file
+        except Exception as e:  # noqa: BLE001
+            log.warning("3D portrait for %s failed (try %d): %s", char_name, attempt + 1, e)
+        time.sleep(2)
 
-    # 1. Try real AI image generation for true 3D character design portrait
+    # 1. Try real AI image generation for true 3D character design portrait (only for shows not made in 3D)
     from studio import providers
     prompt = f"Character portrait of {char_name}, {species}, {visual}. {visual_style}. Character design sheet, centered close-up portrait, plain background"
     # real image services only: when none answers, the drawn cartoon avatar below beats a drawn landscape
-    chain = [n for n in providers.image_chain() if n != "procedural"]
+    chain = [n for n in providers.image_chain() if n != "procedural"] if not is_3d else []
     ok = bool(chain) and providers.generate_image(prompt, out_file, "1:1", seed=providers.stable_seed(sid, cid),
                                                   chain=chain) is not None
     if ok and out_file.is_file() and out_file.stat().st_size > 5000:
