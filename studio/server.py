@@ -2718,8 +2718,22 @@ def _series_plan_episode(sid: str, body: dict = Body(...)):
             item[k] = bool(body.get(k))
     one = memory.clean_plan([item])
     s = memory.update_series(sid, {"planned_episodes": memory.clean_plan(plan + one)}) or s
+    if not (body or {}).get("keep_numbers"):   # numbered 1, 2, 3... again (📥 Use this's first half of a swap waits)
+        episode_plan.renumber(sid)
+        s = memory.get_series(sid) or s
     ctx.bump()
     return _plan_marked(sid, {"planned_episodes": s.get("planned_episodes") or []})
+
+
+def _plan_renumbered(sid: str, res: dict) -> dict:
+    """Stories just put into the plan, numbered 1, 2, 3... again (studio/episode_plan.py renumber), with the numbers
+    they were saved under as they are now."""
+    from studio import episode_plan
+    moved = episode_plan.renumber(sid)
+    if not moved:
+        return res
+    return {**res, "planned_episodes": (memory.get_series(sid) or {}).get("planned_episodes") or [],
+            "added": sorted(moved.get(n, n) for n in res.get("added") or [])}
 
 
 def _plan_num(v) -> int:
@@ -2765,7 +2779,8 @@ def _series_plan_many(sid: str, body: dict = Body(...)):
         raise HTTPException(404, "Series not found")
     eps = (body or {}).get("episodes")
     episode_plan.pin_titles(sid)
-    res = episode_plan.merge(sid, eps if isinstance(eps, list) else [], keep_existing=bool((body or {}).get("keep")))
+    res = _plan_renumbered(sid, episode_plan.merge(sid, eps if isinstance(eps, list) else [],
+                                                   keep_existing=bool((body or {}).get("keep"))))
     ctx.bump()
     return _plan_marked(sid, res)
 
@@ -2780,6 +2795,7 @@ def _series_plan_from_brief(sid: str):
     res = episode_plan.read_from_brief(sid)
     if res.get("error"):
         raise HTTPException(502 if "AI" in res["error"] else 400, res["error"])
+    res = _plan_renumbered(sid, res)
     ctx.bump()
     return _plan_marked(sid, res)
 
@@ -2952,6 +2968,13 @@ def _get_series(sid: str):
             s = {**s, "planned_episodes": episode_plan.marks(sid)}
         except Exception as e:  # noqa: BLE001
             log.warning("story plan marks: %s", e)
+    # the number the next episode gets: after the made ones AND the ones being made or waiting in the queue (the page
+    # used to count only the made ones: while Episode 1 was rendering it still offered "Episode 1")
+    try:
+        from studio import episode_queue
+        s = {**s, "next_ep": episode_queue.next_episode_number(sid)}
+    except Exception as e:  # noqa: BLE001
+        log.warning("next episode number: %s", e)
     return s
 
 
@@ -3947,13 +3970,14 @@ def _synthesize_draft_narrative_audio(sid: str, body: dict = Body(...)):
 
 
 def _pitch_ep(sid: str, ep) -> int:
-    """The episode the pitches are for: the one asked for, else the next one."""
+    """The episode the pitches are for: the one asked for, else the next one (after the ones being made too)."""
     try:
         if ep is not None and int(ep) > 0:
             return int(ep)
     except (TypeError, ValueError):
         pass
-    return len((memory.get_series(sid) or {}).get("episodes") or []) + 1
+    from studio import episode_queue
+    return episode_queue.next_episode_number(sid)
 
 
 @app.get("/api/series/{sid}/pitches")
@@ -4031,12 +4055,29 @@ def _generate_series_script(sid: str, body: dict = Body(...)):
     else:
         target_scenes = int(body.get("target_scenes") or 12)
     cast = [str(n)[:60] for n in (body.get("cast") or []) if str(n).strip()][:8]
+    ref0 = body.get("pitch_ref") if isinstance(body.get("pitch_ref"), dict) else {}
+    plan_num = int(body["plan_num"]) if str(body.get("plan_num") or "").isdigit() and not ref0.get("set_id") else None
+    src0 = {"set_id": str(ref0.get("set_id") or ""),
+            "idx": int(ref0["idx"]) if str(ref0.get("idx", "")).lstrip("-").isdigit() else None,
+            "own": (not isinstance(pitch, dict) and not ref0.get("set_id")) or None,
+            # written from a story of the 📚 Story plan (Story N): its row then shows 📝 Script written
+            "plan": plan_num,
+            # and its title, so the tag follows the story when 📥 Use this swaps two stories' numbers
+            "plan_title": next((str(p.get("title") or "")[:120] for p in memory.clean_plan((memory.get_series(sid) or {}).get("planned_episodes"))
+                                if p["num"] == plan_num), None) if plan_num else None,
+            "rewrite_of": str(body.get("rewrite_of") or "")[:20] or None}   # (Re-write Script: which one)
+    try:   # Take 2, 3...: the takes written before from the same idea, so this one goes a different way
+        from studio import drafts
+        others = drafts.earlier_takes(sid, src0, also=src0["rewrite_of"])
+    except Exception as e:  # noqa: BLE001
+        log.warning("earlier takes of this idea: %s", e)
+        others = []
     script = storyteller.generate_episode_script(
         sid, pitch,
         target_scenes=target_scenes,
         scene_duration=scene_duration,
         target_duration_min=float(target_dur_min) if target_dur_min else None,
-        cast=cast, newcomer=bool(body.get("newcomer"))
+        cast=cast, newcomer=bool(body.get("newcomer")), other_takes=others
     )
     if isinstance(script, dict) and script.get("error"):
         raise HTTPException(503, script["error"])
@@ -4059,18 +4100,9 @@ def _generate_series_script(sid: str, body: dict = Body(...)):
         log.warning("direction check of the script failed: %s", e)
     try:   # kept in a file at once, BESIDE the scripts written before (studio/drafts.py): none is ever overwritten
         from studio import drafts
-        ref0 = body.get("pitch_ref") if isinstance(body.get("pitch_ref"), dict) else {}
         drafts.new(sid, script, _pitch_ep(sid, body.get("ep")),
-                   {"set_id": str(ref0.get("set_id") or ""),
-                    "idx": int(ref0["idx"]) if str(ref0.get("idx", "")).lstrip("-").isdigit() else None,
-                    "title": str(script.get("title") or (pitch.get("title") if isinstance(pitch, dict) else pitch) or "")[:120],
-                    "own": (not isinstance(pitch, dict) and not ref0.get("set_id")) or None,
-                    # written from a story of the 📚 Story plan (Story N): its row then shows 📝 Script written
-                    "plan": int(body["plan_num"]) if str(body.get("plan_num") or "").isdigit() and not ref0.get("set_id") else None,
-                    # and its title, so the tag follows the story when 📥 Use this swaps two stories' numbers
-                    "plan_title": next((str(p.get("title") or "")[:120] for p in memory.clean_plan((memory.get_series(sid) or {}).get("planned_episodes"))
-                                        if str(body.get("plan_num") or "").isdigit() and p["num"] == int(body["plan_num"])), None) if not ref0.get("set_id") else None,
-                    "rewrite_of": str(body.get("rewrite_of") or "")[:20] or None})   # (Re-write Script: which one)
+                   {**src0, "title": str(script.get("title") or (pitch.get("title") if isinstance(pitch, dict) else pitch) or "")[:120],
+                    "differs_from": [t["take"] for t in others if t.get("take")] or None})   # (written to differ from these takes)
         if script.get("_draft_id") and not script.get("fallback"):   # its acting, written on the server meanwhile
             from studio import acting_jobs
             acting_jobs.add(sid, script["_draft_id"])
@@ -4124,8 +4156,9 @@ def _generate_series_scene(sid: str, body: dict = Body(...)):
             directions.fix({"scenes": [res]})
         except Exception as e:  # noqa: BLE001
             log.warning("direction check of the scene failed: %s", e)
-    how = body.get("draft_how")   # "scene" (written again) or "add" (a new one), and where: kept in draft.json at once
-    if how in ("scene", "add") and isinstance(res, dict) and (res.get("dialogue") or res.get("visual_prompt")):
+    how = body.get("draft_how")   # "scene": a scene written again, kept in draft.json at once (scenes are not added
+    # after a script is written: 4 December, they landed after the ending and broke the story)
+    if how == "scene" and isinstance(res, dict) and (res.get("dialogue") or res.get("visual_prompt")):
         if body.get("target_scene_num"):
             res.setdefault("scene_num", int(body["target_scene_num"]))
         _keep_in_draft(sid, how, body.get("draft_idx"), res,

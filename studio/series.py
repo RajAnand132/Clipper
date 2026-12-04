@@ -136,19 +136,40 @@ def _run_episode_pipeline(series_id: str, ep_num: int, script: dict, keep_finish
 
     # Getting ready, before the first scene (4 December: five quiet minutes said only "Getting the cast ready"):
     # each step is a row of the panel's "Getting ready" list, with what it is doing now and how long it took
-    prep_rows: list[dict] = []
+    # A resume (or a second go) shows the steps a run before finished as ♻️ Reused, from the episode's prep.json
+    # (production.prep_memo); a step that has to run again takes its row back
+    ep_dir0 = config.DATA_DIR / "series" / series_id / "episodes" / f"ep_{ep_num:03d}"
+    prep_rows: list[dict] = [{"label": str(r.get("label") or ""), "stage": "cached", "detail": str(r.get("detail") or ""),
+                              "took": r.get("took")}
+                             for r in production.prep_memo(ep_dir0).get("rows") or [] if isinstance(r, dict) and r.get("label")]
+    running: list[dict] = []   # (the step working now)
+    _active_tasks[key]["prep"] = [dict(r) for r in prep_rows]   # (shown from the first moment)
+
+    def prep_save():
+        production.prep_memo_save(ep_dir0, rows=[{"label": r["label"], "detail": r.get("detail") or "", "took": r.get("took")}
+                                                 for r in prep_rows if r["stage"] in ("done", "cached")])
 
     def prep(label, detail="", frac=0.0):
         now = time.time()
-        cur = prep_rows[-1] if prep_rows and prep_rows[-1]["stage"] == "running" else None
+        cur = running[0] if running else None
         if cur and (label is None or cur["label"] != label):   # the step before is finished
             cur.update(stage="done", took=round(now - cur["since"], 1), detail=cur.get("last") or cur.get("detail", ""))
+            running.clear()
+            prep_save()
             cur = None
-        if label is None:
+        if label is None:   # all ready: the list shows its last step finished at once
+            t = _active_tasks.get(key) or {}
+            if t.get("status") == "rendering":
+                _active_tasks[key] = {**t, "prep": [dict(r) for r in prep_rows]}
             return
         if cur is None:
-            cur = {"label": label, "stage": "running", "since": now, "detail": ""}
-            prep_rows.append(cur)
+            old = next((r for r in prep_rows if r["stage"] == "cached" and r["label"] == label), None)
+            cur = old if old is not None else {}
+            cur.clear()
+            cur.update({"label": label, "stage": "running", "since": now, "detail": ""})
+            if old is None:
+                prep_rows.append(cur)
+            running.append(cur)
         if detail:
             cur["detail"] = detail
             cur["last"] = detail.split(" (")[0] if " of " in detail else detail

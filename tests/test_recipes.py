@@ -444,11 +444,16 @@ with patch.object(storyteller, "generate_single_scene", return_value={"dialogue"
     client.post(f"/api/series/{sid2}/generate-scene", json={"title": "T", "scenes": [one], "target_scene_num": 1,
                                                            "draft_how": "scene", "draft_idx": 0})
 with patch.object(concepts_, "suggest_scene_prompts", return_value={"prompts": [{"label": "Night", "visual_prompt": "p"}]}):
-    client.post(f"/api/series/{sid2}/scenes/suggest-prompt", json={"scene": one, "idx": 1})
+    client.post(f"/api/series/{sid2}/scenes/suggest-prompt", json={"scene": one, "idx": 0})
 sc_ = client.get(f"/api/series/{sid2}/draft").json()["draft"]["script"]["scenes"]
-check("a scene the AI adds or writes again, and the prompt ideas it suggests, are in draft.json at once",
-      len(sc_) == 2 and sc_[1]["setting"] == "park" and sc_[1]["scene_num"] == 2 and sc_[0]["setting"] == "lake"
-      and sc_[1]["_prompt_ideas"][0]["label"] == "Night")
+check("a scene the AI writes again, and the prompt ideas it suggests, are in draft.json at once; no scene is added "
+      "after the script is written (the old add-a-scene request changes nothing)",
+      len(sc_) == 1 and sc_[0]["setting"] == "lake" and sc_[0]["_prompt_ideas"][0]["label"] == "Night")
+check("Script Review has no buttons that add a scene after the ending (AI Generate Next Scene, Blank Scene, Add Scene "
+      "for a missing character)",
+      not any(k in Path("web/index.html").read_text(encoding="utf-8")
+              for k in ("ser-ai-add-scene", "ser-add-scene", "ser-ai-add-missing", "Blank Scene"))
+      and 'or ✨ AI Write Scene on a scene they could join.' in Path("web/index.html").read_text(encoding="utf-8"))
 client.put(f"/api/series/{sid2}/draft", json={"script": {"title": "T, edited", "scenes": [{"lines": []}]}, "ep": 1})
 with patch.object(series_engine, "start_episode_production", return_value={"ok": True}):
     client.post(f"/api/series/{sid2}/episodes/1/approve", json={"script": {"title": "T, edited", "scenes": []}})
@@ -916,7 +921,7 @@ check("emptying the idea removes only that episode's plan; a bad episode number 
 check("AI Pitches shows your planned story first (Write this script), the AI pitches stay as a second choice, "
       "and the idea box holds your story and is kept when you leave it or write",
       "📝 From your plan · Story" in page and "✍️ Write this script" in page and "✨ Get AI pitches instead" in page
-      and "${esc(S.serSeedIdea || planText)}" in page and "serKeepIdea(promptText, true)" in page
+      and "${esc(planLocked ? planText : S.serSeedIdea || planText)}" in page and "serKeepIdea(promptText, true)" in page
       and "planned_episodes: S.serBriefResult ?" in page)
 
 check("the AI Pitches tab lists your whole episode plan (made, next, later): add, change or remove a coming one "
@@ -924,12 +929,12 @@ check("the AI Pitches tab lists your whole episode plan (made, next, later): add
       "function serPlanPanelHtml" in page and "${serPlanPanelHtml(s, epCount)}" in page and "📚 Story plan" in page
       and "➕ Add a story" in page and 'a === "ser-plan-save"' in page and 'a === "ser-plan-del"' in page
       and 'button[data-act="ser-plan-del"]' in page and 'class="dlg dlg-pinned" id="sp_dlg"' in page
-      and "Pick an episode that is not made yet" in page)
+      and "Pick the story number first" in page)
 
 check("your own ideas (the episode plan, then the idea box holding this episode's planned story) sit below the AI "
       "pitches, and there is only one Write button for the idea box (no second card repeating it)",
       page.index("minmax(280px, 1fr));gap:16px;margin-bottom:32px") < page.index("${serPlanPanelHtml(s, epCount)}")
-      < page.index("Or Enter Your Custom Seed Idea") < page.index("📝 From your plan · Story ${epCount + 1}")
+      < page.index("Or Enter Your Custom Seed Idea") < page.index("📝 From your plan · Story ${plan.num} → Episode ${nextEp}")
       < page.index('id="ser_custom_prompt"') and page.count('data-act="ser-custom-script"') == 1
       and '<div class="card ser-plan-card">' not in page)
 
@@ -1007,28 +1012,28 @@ mn = client.post(f"/api/series/{gsid}/planned-episodes/many", json={"episodes": 
     {"num": 7, "title": "A", "premise": "a", "full": True}]}).json()
 pl2 = {p["num"]: p for p in memory.get_series(gsid)["planned_episodes"]}
 check("several episodes go into the plan at once: never one already made; a short idea is replaced by its full story",
-      mn["added"] == [2, 7] and pl2[1]["title"] == "Kite" and pl2[2]["title"] == "New crow" and pl2[2]["full"]
-      and pl2[7]["full"] and pl2[4]["title"] == "Fair")
+      mn["added"] == [2, 4] and pl2[1]["title"] == "Kite" and pl2[2]["title"] == "New crow" and pl2[2]["full"]
+      and pl2[4]["full"] and pl2[3]["title"] == "Fair" and sorted(pl2) == [1, 2, 3, 4])   # (no gaps: Story 7 is Story 4)
 u = client.post(f"/api/series/{gsid}/planned-episodes", json={"num": 2, "title": "New crow", "premise": "y" * 400, "full": True, "used": True}).json()
 check("writing the script from a plan idea marks it used (so the plan shows ✅ made, not 'made from another idea')",
       [p["used"] for p in u["planned_episodes"] if p["num"] == 2] == [True] and "serKeepIdea(promptText, true)" in page)
 with patch.object(ai, "ready", return_value=True), patch.object(ai, "models", return_value=["m"]), \
         patch.object(episode_plan.usage, "studio_call", side_effect=ep_ai([{"num": 1, "title": "Other", "premise": "o"},
-                                                                          {"num": 3, "title": "Rain", "premise": "rain"},
+                                                                          {"num": 5, "title": "Rain", "premise": "rain"},
                                                                           {"num": 4, "title": "Not this", "premise": "n"}])):
     fb2 = client.post(f"/api/series/{gsid}/planned-episodes/from-brief").json()
 pl3 = {p["num"]: p for p in memory.get_series(gsid)["planned_episodes"]}
 nobrief = client.post(f"/api/series/{hs['id']}/planned-episodes/from-brief")
 check("📥 Fill from my New Show plan: only what the saved plan has (never invented); made episodes and ideas "
       "already planned are kept; a show with no saved plan is told so",
-      fb2["added"] == [3] and pl3[3]["title"] == "Rain" and pl3[1]["title"] == "Kite" and pl3[4]["title"] == "Fair"
+      fb2["added"] == [5] and pl3[5]["title"] == "Rain" and pl3[1]["title"] == "Kite" and pl3[3]["title"] == "Fair"
       and "Never invent an episode" in asked_ep["p"] and "LATER EPISODES: 2 crow" in asked_ep["p"]
       and nobrief.status_code == 400 and "no saved plan" in nobrief.json()["detail"])
-check("the plan list: 💭 short idea → ✍️ Write the full story, 📖 full story → 📥 Use this, a made episode's unused idea "
-      "→ ➡️ Keep for later, and Fill from my New Show plan",
+check("the plan list: 💭 short idea → ✍️ Write the full story, 📖 full story → 📥 Use this, and Fill from my New Show "
+      "plan; no ➡️ Keep for later any more (a story not used simply waits for its turn)",
       "💭 short idea" in page and "📖 full story" in page and 'data-act="ser-plan-grow"' in page
-      and 'data-act="ser-plan-use"' in page and 'data-act="ser-plan-move"' in page and 'data-act="ser-plan-from-brief"' in page
-      and 'a === "ser-plan-grow"' in page and 'a === "ser-plan-use"' in page and 'a === "ser-plan-move"' in page
+      and 'data-act="ser-plan-use"' in page and 'data-act="ser-plan-from-brief"' in page
+      and 'a === "ser-plan-grow"' in page and 'a === "ser-plan-use"' in page and "ser-plan-move" not in page
       and 'a === "ser-plan-from-brief"' in page)
 check("a planned story is Story N (like Set 1, Set 2); only a made one is called Episode N",
       "`✅ Episode ${p.num}`" in page and '`${isNext ? "▶️" : "🗓️"} Story ${p.num}`' in page and "📚 Story plan" in page
@@ -1041,14 +1046,14 @@ check("the add / grow pop-up: your own idea box, 📋 Copy AI prompt, ✨ Build 
 
 pz = client.post(f"/api/series/{gsid}/planned-episodes", json={"num": 9, "title": "Old title",
     "premise": "EPISODE 9\nTitle (नाम): **बारिश का मेला**\nStory (कहानी): बारिश हुई। सब भागे।"}).json()
-p9 = [p for p in pz["planned_episodes"] if p["num"] == 9][0]
+p9 = [p for p in pz["planned_episodes"] if p["title"] == "बारिश का मेला"][0]
 check("a free AI's answer saved straight into The story is tidied: its own title, the story without the headings",
       (p9["title"], p9["premise"], p9["full"]) == ("बारिश का मेला", "बारिश हुई। सब भागे।", True)
       and memory.split_pasted("t", "Gullu said Title: no. Story: yes.")[2] is False
       and memory.split_pasted("t", "A plain story.") == ("t", "A plain story.", False))
 check("Use this on a later episode asks, then swaps it with the next one (card, next row and box all follow)",
       "Make this Story ${next}?" in page and "moves up to Story ${next}" in page and "📥 Yes, use it now" in page
-      and "📥 Fill from my New Show plan" in page and "plan.filter(p => p.num > epCount).length <= 1" in page)
+      and "📥 Fill from my New Show plan" in page and "plan.filter(p => !serStoryDone(s, p)).length <= 1" in page)
 
 no_calls = []
 with patch.object(ai, "ready", return_value=True), patch.object(ai, "models", return_value=["m"]), \
@@ -1075,7 +1080,7 @@ check("several pasted episodes open a review step first (nothing saved until Sav
       "one episode for another number moves the number or says so",
       "if (eps.length > 1) return serPlanManyDlg(eps, !!r.read);" in page and "function serPlanManyDlg" in page
       and "stories found in your paste" in page and "⚠️ Replaces your Story" in page
-      and "is already made: pick" in page and "Two stories have number" in page and "sv.disabled = !!bad" in page
+      and "is already made into an episode: pick" in page and "Two stories have number" in page and "sv.disabled = !!bad" in page
       and 'a === "ser-plan-many-free"' in page and 'a === "ser-plan-many-save"' in page
       and 'id="sp_num_note"' in page and "Your answer is for Episode" in page)
 check("the line under the plan uses the same marks and button looks as the list",
@@ -1084,7 +1089,7 @@ check("🎧 Listen: every planned episode (and the pop-up, before saving) is rea
       "in the show, in the show's language, through the free voice only (no AI call); one player keeps playing while "
       "the list redraws, with Pause and Stop",
       'data-act="ser-plan-listen"' in page and 'data-act="ser-plan-listen-dlg"' in page and "function serPlanSpeech" in page
-      and "यह ${madeBefore ? \"एपिसोड\" : \"कहानी\"} ${num - 1}" in page and "It comes after ${madeBefore ? \"Episode\" : \"Story\"}" in page and "const serPlanAudio = new Audio();" in page
+      and "यह ${bName}" in page and "It comes after ${bName}" in page and "const serPlanAudio = new Audio();" in page
       and 'a === "ser-plan-pause"' in page and 'a === "ser-plan-stop"' in page
       and "/plan-voice" in page and "serPlanClips[text]" in page)
 check("🎧 the player shows a timeline: time played, the story's length (~ while it is still coming in), a bar that "
@@ -1176,7 +1181,7 @@ check("an episode made from an AI pitch is not given to the story planned for th
       "made_ep" not in {p["num"]: p for p in client.get(f"/api/series/{tsid}").json()["planned_episodes"]}[2])
 check("Write remembers the story (plan_num), the draft and the approved episode keep it, and the row shows the tag "
       "beside the 📖 full story mark",
-      "plan_num: planNum," in page and '"plan": int(body["plan_num"])' in Path("studio/server.py").read_text(encoding="utf-8")
+      "plan_num: planNum || undefined," in page and '"plan": plan_num,' in Path("studio/server.py").read_text(encoding="utf-8")
       and 'script = {**script, "_source": {"plan": int(src["plan"])' in Path("studio/server.py").read_text(encoding="utf-8")
       and "${kind}${tag}</b>" in page and 'class="ser-plan-ep sp-made"' in page and "serPlanRefresh(sid)" in page)
 
@@ -1197,6 +1202,73 @@ client.post(f"/api/series/{sw['id']}/planned-episodes", json={"num": 2, "title":
 swt = {p["title"]: (p["num"], p.get("scripts")) for p in client.get(f"/api/series/{sw['id']}").json()["planned_episodes"]}
 check("📥 Use this swapping two stories: the script written from Kite stays Kite's (now Story 2), Crow (now Story 1) is free",
       swt["Kite"] == (2, 1) and swt["Crow"] == (1, None))
+
+# 4 December: the Story plan is numbered 1, 2, 3... with no gaps, by itself; made stories keep their numbers
+rn = client.post("/api/series", json={"title": "Renumber Show", "genre": "g", "characters": [], "planned_episodes": [
+    {"num": 1, "title": "Made", "premise": "made from its story", "full": True},
+    {"num": 2, "title": "Gone", "premise": "to be removed", "full": True},
+    {"num": 3, "title": "Wait", "premise": "a script waits", "full": True},
+    {"num": 4, "title": "Untitled-ish", "premise": "", "full": False}]}).json()
+rnid = rn["id"]
+memory.update_series(rnid, {"planned_episodes": memory.clean_plan(memory.get_series(rnid)["planned_episodes"]
+                                                                   + [{"num": 4, "title": "", "premise": "no title story"}])})
+memory.add_episode(rnid, {"episode_num": 1, "title": "Made", "status": "completed"})
+f1 = memory.SERIES_DIR / rnid / "episodes" / "ep_001" / "script.json"
+f1.parent.mkdir(parents=True, exist_ok=True)
+f1.write_text(json.dumps({"title": "x", "scenes": [], "_source": {"plan": 1, "plan_title": "Made"}}), encoding="utf-8")
+drafts_.new(rnid, {"title": "w", "scenes": []}, 2, {"own": True, "plan": 3, "plan_title": "Wait"})
+drafts_.new(rnid, {"title": "u", "scenes": []}, 2, {"own": True, "plan": 4})   # (a story with no title: known by number)
+rd = client.post(f"/api/series/{rnid}/planned-episodes", json={"num": 2, "title": "", "premise": ""}).json()
+rdp = {p["num"]: p for p in rd["planned_episodes"]}
+check("a story removed: the stories after it move up one (no gap), a made story keeps its number and its ✅, and the "
+      "scripts follow their stories (by title, or by the number they remember)",
+      sorted(rdp) == [1, 2, 3] and rdp[1].get("made_ep") == 1 and rdp[2]["title"] == "Wait" and rdp[2].get("scripts") == 1
+      and rdp[3]["premise"] == "no title story" and rdp[3].get("scripts") == 1)
+ra = client.post(f"/api/series/{rnid}/planned-episodes", json={"num": 9, "title": "Far", "premise": "added far away", "full": True}).json()
+check("a story added under a far number takes the next one (Story 4 after Story 3)",
+      [(p["num"], p["title"]) for p in ra["planned_episodes"]][-1] == (4, "Far"))
+memory.update_series(rnid, {"planned_episodes": memory.clean_plan(memory.get_series(rnid)["planned_episodes"]
+                                                                   + [{"num": 7, "title": "Late", "premise": "l"}])})
+k1 = client.post(f"/api/series/{rnid}/planned-episodes", json={"num": 2, "title": "Late", "premise": "l", "keep_numbers": True}).json()
+check("📥 Use this's first half of a swap keeps the numbers (keep_numbers): the second half renumbers",
+      sorted(p["num"] for p in k1["planned_episodes"]) == [1, 2, 3, 4, 7]
+      and "keep_numbers: true" in page and "the stories are numbered with no gaps" in page)
+mm = episode_plan.renumber(rnid)
+check("renumbering again closes the gap left (Story 7 becomes Story 5), and does nothing when there is none",
+      mm == {7: 5} and episode_plan.renumber(rnid) == {})
+
+# Take 2, 3...: written to differ from the takes before it (same idea, a different route)
+tk = client.post("/api/series", json={"title": "Takes Show", "genre": "g", "characters": [], "planned_episodes": [
+    {"num": 1, "title": "Kite", "premise": "kite story " * 40, "full": True}]}).json()
+tkid, seen_takes = tk["id"], []
+def _fake_write(*a, **k):
+    seen_takes.append(k.get("other_takes"))
+    return {"title": f"Kite take {len(seen_takes)}", "synopsis": "Gullu flies a kite.",
+            "scenes": [{"setting": "roof", "activity": f"Gullu climbs the roof ({len(seen_takes)})", "lines": []}]}
+with patch.object(storyteller, "generate_episode_script", side_effect=_fake_write):
+    t1 = client.post(f"/api/series/{tkid}/script", json={"pitch": "kite story", "ep": 1, "plan_num": 1}).json()
+    t2 = client.post(f"/api/series/{tkid}/script", json={"pitch": "kite story", "ep": 1, "plan_num": 1}).json()
+    t3 = client.post(f"/api/series/{tkid}/script", json={"pitch": "something else", "ep": 1}).json()
+tl = {x["id"]: x["source"] for x in drafts_.listing(tkid)}
+check("Take 2 of a story is told the takes before it (title, story, scenes one line each); a new idea is told none",
+      seen_takes[0] == [] and len(seen_takes[1]) == 1 and seen_takes[1][0]["title"] == "Kite take 1"
+      and seen_takes[1][0]["take"] == 1 and "Gullu climbs the roof (1)" in seen_takes[1][0]["scenes"][0]
+      and seen_takes[2] == [])
+check("a story of the Story plan counts its own takes (not with the own ideas), and Take 2 remembers it was written "
+      "to differ from Take 1; its card says 📚 Story N · Take 2 and 'told differently from Take 1'",
+      tl[t1["_draft_id"]]["take"] == 1 and tl[t2["_draft_id"]]["take"] == 2 and tl[t3["_draft_id"]]["take"] == 1
+      and tl[t2["_draft_id"]]["differs_from"] == [1] and "differs_from" not in tl[t1["_draft_id"]]
+      and "`📚 Story ${plan}`" in page and "told differently from Take ${src.differs_from.join" in page)
+rule = storyteller.takes_rule(seen_takes[1])
+check("the prompt for another take: the takes before it, and to tell the same idea a clearly different way "
+      "(new opening, trouble, twist, places, lines and title; an outline's key moments kept)",
+      'Take 1: "Kite take 1"' in rule and "CLEARLY DIFFERENT take" in rule and "give it a new title" in rule
+      and "keep its key moments but reach them by different routes" in rule and storyteller.takes_rule([]) == ""
+      and "{take_rule}{cast_rule}" in Path("studio/storyteller.py").read_text(encoding="utf-8"))
+with patch.object(storyteller, "generate_episode_script", side_effect=_fake_write):
+    t4 = client.post(f"/api/series/{tkid}/script", json={"pitch": "something else", "ep": 1, "rewrite_of": t3["_draft_id"]}).json()
+check("✨ Re-write Script of an own idea is told the script it rewrites, to go another way",
+      [t["title"] for t in seen_takes[3]] == ["Kite take 3"])
 check("the idea box and ✍️ Write are locked while the story in it already has its script (Script Review or being made), "
       "with a note and a button there; 📥 Use this on another story opens them again",
       "const planLocked = !!(plan && (plan.scripts || plan.making_ep))" in page and 'class="sub ser-box-locked"' in page
@@ -1210,7 +1282,7 @@ check("a story with a kept script has 📄 Open script beside its tag, opening t
       and 'data-act="ser-plan-open-script"' in page and 'if (a === "ser-plan-open-script")' in page)
 check("a story whose episode is made or being made keeps only 🎧 Listen (no Use this, Edit or Remove), and the "
       "actions refuse it too",
-      "const made = p.num <= epCount || !!p.made_ep || !!p.making_ep" in page
+      "const made = serStoryDone(s, p), isNext = p.num === next" in page
       and "if (q && (q.made_ep || q.making_ep)) return toast(" in page)
 check("made and in-production stories keep every button in its place (rows stay lined up): the 📥 Use this place "
       "shows ✅ Made / ⏳ In production, greyed out, and Edit / Remove are greyed out",
@@ -1225,10 +1297,90 @@ check("before the first scene the production panel lists each step of getting re
       "def prep(label, detail=\"\", frac=0.0):" in _ser and "prep=prep)" in _ser and 'say(None)   # ready' in _prod
       and "const prepRows = prep.map(r =>" in page and "Getting ready before Scene 1" in page)
 from studio import production as _production
+# a resume: the getting-ready steps done before come back from prep.json, and what got no look is not asked again
+from studio.anim3d import props as _props_, motions as _motions_, places as _places_  # noqa: E402
+pm_dir = Path(tempfile.mkdtemp(prefix="peakcut-prep-"))
+_production.prep_memo_save(pm_dir, rows=[{"label": "Designing the things in the scenes", "detail": "2 of 2", "took": 9}])
+_production.prep_memo_save(pm_dir, no_thing=["hawa"])
+pmm = _production.prep_memo(pm_dir)
+asked_things = []
+_ps = client.post("/api/series", json={"title": "Prep Show", "genre": "g", "characters": []}).json()
+with patch.object(_props_, "script_things", return_value=["hawa", "zorblat"]), \
+        patch.object(_props_, "design", side_effect=lambda sid, n: asked_things.append(n) or None):
+    tried_ = set(pmm["no_thing"])
+    _props_.prepare(_ps["id"], {"scenes": []}, tried=tried_)
+    _props_.prepare(_ps["id"], {"scenes": []}, tried=tried_)
+with patch.object(_motions_, "script_actions", return_value=[("fly_kite", "s")]), \
+        patch.object(_motions_, "design", return_value=None) as _md:
+    mt = set()
+    _motions_.prepare({"scenes": []}, tried=mt)
+    _motions_.prepare({"scenes": []}, tried=mt)
+check("a thing, movement or place the AI could not make for this episode is asked for once, not on every resume "
+      "(kept in the episode's prep.json)",
+      pmm["rows"][0]["took"] == 9 and pmm["no_thing"] == ["hawa"] and asked_things == ["zorblat"]
+      and tried_ == {"hawa", "zorblat"} and _md.call_count == 1 and mt == {"fly_kite"}
+      and 'tried=no_look["no_thing"]' in _prod and 'tried=no_look["no_move"]' in _prod and 'tried=no_look["no_place"]' in _prod
+      and "tried.add(name.lower())" in Path("studio/anim3d/places.py").read_text(encoding="utf-8"))
+check("on a resume the getting-ready steps done before show as ♻️ Reused from before (a step that runs again takes its "
+      "row back); words start with a capital: Done, Last: 2 of 2, Reused",
+      'production.prep_memo(ep_dir0).get("rows")' in _ser and '"stage": "cached"' in _ser and "prep_save()" in _ser
+      and 'reused ? "Reused from before" : (r.detail ? "Last: " + r.detail : "Done")' in page
+      and '${x.stage === "cached" ? "Reused" : serDur(x.took)}' in page and '"last: " + r.detail' not in page)
+from studio import series as _series_mod  # noqa: E402
+seen_prep = []
+def _fake_build(series, ep_num, script, ep_dir, on_status=None, prep=None, **k):
+    seen_prep.append([dict(r) for r in _series_mod._active_tasks[f"{series['id']}:{ep_num}"]["prep"]])   # at the start
+    prep("Checking the scenes and their places")
+    if len(seen_prep) == 1:   # the first run designs the things; the resume has nothing left to design
+        prep("Designing the things in the scenes", "1 of 1 (kite)")
+    prep(None)
+    seen_prep.append([dict(r) for r in _series_mod._active_tasks[f"{series['id']}:{ep_num}"]["prep"]])
+    return {"ok": False, "stopped": True, "progress": {}}
+with patch.object(_series_mod.production, "build_episode", side_effect=_fake_build), \
+        patch.object(_series_mod.visuals, "generate_character_avatar", return_value=None):
+    _scr = {"title": "P", "scenes": [{"scene_num": 1, "dialogue": "hi", "setting": "farm", "_acting": "done"}]}
+    _series_mod._run_episode_pipeline(_ps["id"], 1, json.loads(json.dumps(_scr)))
+    _series_mod._run_episode_pipeline(_ps["id"], 1, json.loads(json.dumps(_scr)))
+first_end, resume_start, resume_end = seen_prep[1], seen_prep[2], seen_prep[3]
+check("a resumed production shows the steps finished before at once (♻️ Reused), runs only what is needed, and keeps "
+      "them in order",
+      [(r["label"], r["stage"]) for r in first_end] == [("Checking the scenes and their places", "done"),
+                                                        ("Designing the things in the scenes", "done")]
+      and [r["stage"] for r in resume_start] == ["cached", "cached"]
+      and [(r["label"], r["stage"]) for r in resume_end] == [("Checking the scenes and their places", "done"),
+                                                             ("Designing the things in the scenes", "cached")]
+      and resume_end[1]["detail"] == "1 of 1")
 check("the narrator is never taken for a new character, however the script spells it (नाररेटर, नैरेटर, कथावाचक)",
       all(_production.is_narrator(x) for x in ("Narrator", "नाररेटर", "नैरेटर", "कथावाचक", "सूत्रधार"))
       and not _production.is_narrator("गुल्लू")
       and _production._split_dialogue("नाररेटर: रात हुई।" + chr(10) + "गुल्लू: अरे!", "Narrator", {"गुल्लू": {}})[0][0] == "Narrator")
+from studio.anim3d import sets as _sets_t
+_ts = _sets_t.tidy_set({"place": "गुल्लू का घर का आँगन", "kit": "bedroom", "time": "Night", "weather": "Clear starry night",
+                        "era": "Contemporary village", "culture": "Indian"})
+check("✨ AI Write Scene's place is in the pickers' words, and a courtyard (आँगन) is outdoors, never a bedroom; a real "
+      "room keeps its indoor kit",
+      _ts == {"place": "गुल्लू का घर का आँगन", "kit": "village", "time": "night", "weather": "clear", "era": "modern",
+              "culture": "indian"}
+      and _sets_t.tidy_set({"place": "दादी का कमरा", "kit": "bedroom"})["kit"] == "bedroom")
+_sw = Path("studio/storyteller.py").read_text(encoding="utf-8")
+check("✨ AI Write Scene keeps the AI's scene name, lines and prompt (shown before the save copies the boxes), names "
+      "the scene from its place, and gives a newcomer's lines to the newcomer",
+      re.search(r"Object\.assign\(cur, res\);[^`]*?drawSeriesStudio\(\);\s*serDraftSaveNow\(\);", page) is not None
+      and 'res["lines"] = lines_from_dialogue(series_id, res, known)' in _sw and "never \"Scene N Setting\"" in _sw
+      and _sw.count("_sets.tidy_set(res[\"set\"])") == 1)
+_srv_t = Path("studio/server.py").read_text(encoding="utf-8")
+check("one next-episode number everywhere: the page, the pitch sets and the AI's 'next episode' count the episodes "
+      "being made or waiting in the queue, not only the made ones",
+      '"next_ep": episode_queue.next_episode_number(sid)}' in _srv_t
+      and "return episode_queue.next_episode_number(sid)" in _srv_t
+      and '"next_episode_num": _next_ep(series_id, len(episodes) + 1)' in Path("studio/memory.py").read_text(encoding="utf-8")
+      and "function serNextEp(s)" in page and "episodes || []).length + 1" not in page.replace("(s?.episodes || []).length + 1);", "")
+      and "becomes Ep ${S.draftNextEp}" in page)
+check("stories wait in their order: the one up next is the first not made into an episode yet (an episode made from "
+      "an AI pitch leaves it next); 📥 Use this swaps with that story; the box writes for the story it shows",
+      "const serNextStory = s =>" in page and "const nx = serNextStory(s), next = nx ? nx.num : p.num;" in page
+      and "const planNum = serNextStory(S.activeSeries)?.num || 0;" in page
+      and "const plan = serNextStory(s);" in page)
 check("every copy button shows it worked on the button itself (green ✅ Copied for a moment), as well as the toast",
       "function copiedMark(b)" in page and page.count("copiedMark(b);") >= 4 and ".btn.copied, .btn.copied:hover" in page)
 

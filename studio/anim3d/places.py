@@ -140,14 +140,17 @@ def design(series_id: str, name: str, about: str = "", lang: str = "en") -> dict
     return None
 
 
-def prepare(series_id: str, scenes: list, lang: str = "en", limit: int = 4, say=None) -> list[str]:
+def prepare(series_id: str, scenes: list, lang: str = "en", limit: int = 4, say=None,
+            tried: set | None = None) -> list[str]:
     """Before an episode is made: every place its scenes go to that no set kit fits, and that is not designed yet,
-    is designed (at most `limit` new ones). Returns the names designed."""
+    is designed (at most `limit` new ones). Returns the names designed. tried: places this episode already asked
+    for and got no design: skipped, and new failures added (a resume does not ask again)."""
     done: list[str] = []
     seen: set = set()
+    tried = tried if tried is not None else set()
     for sc in scenes:
         name = _place_text(sc)
-        if not name or name.lower() in seen or known(sc):
+        if not name or name.lower() in seen or name.lower() in tried or known(sc):
             continue
         seen.add(name.lower())
         s = memory.get_series(series_id) or {}
@@ -160,6 +163,8 @@ def prepare(series_id: str, scenes: list, lang: str = "en", limit: int = 4, say=
             say(name, 0)
         if design(series_id, name, str(sc.get("setting") or ""), lang):
             done.append(name)
+        else:
+            tried.add(name.lower())
     return done
 
 

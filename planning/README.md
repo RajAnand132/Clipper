@@ -18,6 +18,8 @@ for absent characters, the Things page, pitches as full story plans kept in sets
 **Step 6 (realistic episodes, [plan 20](20_REALISTIC_EPISODES.md)) is built (1 December), and most of its open parts on 2 December; what is still open is in plan 20 section 6.**
 **3 December:** New Show places, 📋 Copy AI prompt and the 📚 Story plan (your own stories beside the AI's pitch sets, each tagged with the episode it became) are built and tested ([plan 15](15_IDEAS_OF_EVERY_KIND.md)); next is the final render test.
 
+**4 December:** one next-episode number everywhere, stories waiting in their order, Story plan locks and 📄 Open script, one AI ideas button, ✨ AI Write Scene fixed (adding scenes removed), and a Getting ready list before the first scene.
+
 ## Master Plan Registry
 
 | Plan ID | Title | Status | Target Modules | Primary Objective |

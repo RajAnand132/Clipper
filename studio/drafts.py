@@ -94,8 +94,45 @@ def _write(sid: str, d: dict) -> None:
 
 
 def _take_key(src: dict) -> str:
-    """Which suggestion a script is a take of: "<set>:<option>", or "own" for the owner's own ideas."""
-    return f"{src['set_id']}:{src.get('idx')}" if src.get("set_id") else "own"
+    """Which suggestion a script is a take of: "<set>:<option>", "plan:<story title>" for a story of the Story plan
+    (4 December: before that they counted with the own ideas), or "own" for the owner's own ideas."""
+    if src.get("set_id"):
+        return f"{src['set_id']}:{src.get('idx')}"
+    if str(src.get("plan") or "").isdigit():
+        return "plan:" + (str(src.get("plan_title") or "").strip().lower() or f"#{src['plan']}")
+    return "own"
+
+
+def _same_idea(a: dict, b: dict) -> bool:
+    """Two scripts written from the same suggestion or the same story of the Story plan (an own idea typed in the
+    box has nothing to match it by)."""
+    if a.get("set_id") or b.get("set_id"):
+        return bool(a.get("set_id")) and a.get("set_id") == b.get("set_id") and str(a.get("idx")) == str(b.get("idx"))
+    if str(a.get("plan") or "").isdigit() and str(b.get("plan") or "").isdigit():
+        ta, tb = str(a.get("plan_title") or "").strip().lower(), str(b.get("plan_title") or "").strip().lower()
+        return ta == tb if ta and tb else int(a["plan"]) == int(b["plan"])
+    return False
+
+
+def _gist(it: dict) -> dict:
+    """What an earlier take was, short: its title, story and the scenes one line each (for the next take's prompt)."""
+    s = it.get("script") or {}
+    scenes = []
+    for k, sc in enumerate(s.get("scenes") or []):
+        if isinstance(sc, dict):
+            what = str(sc.get("activity") or sc.get("dialogue") or "").strip().replace("\n", " ")
+            scenes.append(f"{k + 1}. [{str(sc.get('setting') or '')[:40]}] {what[:110]}")
+    return {"take": (it.get("source") or {}).get("take"), "title": str(s.get("title") or "")[:120],
+            "synopsis": str(s.get("synopsis") or "")[:600], "scenes": scenes[:25]}
+
+
+def earlier_takes(sid: str, source: dict, also: str | None = None, most: int = 3) -> list[dict]:
+    """The scripts already written from the same suggestion or story (newest last, at most `most`), and the script
+    named by `also` (✨ Re-write Script: the one written again): the next take is told to go another way."""
+    with _lock:
+        d = _read(sid)
+    out = [it for it in d["items"] if _same_idea(it.get("source") or {}, source or {}) or (also and it.get("id") == also)]
+    return [_gist(it) for it in out[-most:]]
 
 
 def _number_takes(d: dict) -> bool:
@@ -274,6 +311,8 @@ def new(sid: str, script: dict, ep: int | None = None, source: dict | None = Non
         # a script is deleted or approved; a rewrite remembers which take it was written again from
         key = _take_key(src)
         takes = d.setdefault("takes", {})
+        if key.startswith("plan:") and key not in takes:   # (a story's scripts kept before it was counted on its own)
+            takes[key] = sum(1 for it in d["items"] if _same_idea(it.get("source") or {}, src))
         takes[key] = int(takes.get(key) or 0) + 1
         src["take"] = takes[key]
         if src.get("rewrite_of"):
@@ -377,7 +416,6 @@ def keep(sid: str, how: str, idx: int, result: dict, sent: dict | None = None, b
       "acting"  - a scene's acting (setup, lines with their do/camera/react, mentions); only onto the same scene as it
                   was sent (sent: that scene), never onto lines that were rewritten meanwhile
       "scene"   - a scene written again: its fields replace those of scene idx
-      "add"     - a new scene, added at idx (the end of the script)
       "prompts" - visual-prompt ideas for scene idx, kept with the scene (_prompt_ideas)
     base: the script the page holds (title, synopsis, scenes), used when there is no kept script yet. True when written."""
     with _lock:
@@ -392,9 +430,7 @@ def keep(sid: str, how: str, idx: int, result: dict, sent: dict | None = None, b
             d["items"].append(it)
             d["active"] = d["active"] or it["id"]
         scenes = it["script"].setdefault("scenes", [])
-        if how == "add":
-            scenes.insert(max(0, min(int(idx), len(scenes))), result)
-        elif not 0 <= int(idx) < len(scenes):
+        if not 0 <= int(idx) < len(scenes):
             return False
         elif how == "acting":
             sc = scenes[idx]

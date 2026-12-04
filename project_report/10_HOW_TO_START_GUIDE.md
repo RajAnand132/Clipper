@@ -305,6 +305,10 @@ flowchart TD
 
 The plan holds **stories**, numbered **Story 1, 2, 3…** (like Set 1, Set 2 for the AI's pitches). A story becomes **Episode N** only once its script is written and the episode is made; then its row shows **✅ Episode N**.
 
+**Story numbers are the stories' order, not episode numbers.** The story **up next** is the first one not made into an episode yet. If an episode is made from an AI pitch instead, your stories don't move or get skipped: the same story stays up next, now for the following episode. The header says it plainly, e.g. **Story 1 is up next, for Episode 2**.
+
+**The episode number is always the real next one:** it counts the episodes already made **and** the ones being made or waiting in the 🌙 Queue. So while Episode 1 renders, everything (the AI Pitches heading, the cast, the idea box, the script cards, the Story plan) already says **Episode 2**.
+
 The AI pitches are one way to get the next episode's story. The other way is **your own plan**: a list of episode ideas kept with the show, which you grow into whole stories one by one. You can write them with a **free AI** (ChatGPT, Gemini…) by copying a ready-made prompt, or with **PeakCut's own AI** in one click. Either way, the story fits your show, because the prompt carries the whole show with it.
 
 ### Why use a free AI?
@@ -343,16 +347,17 @@ flowchart TD
 **Step by step:**
 
 1. **Make the show** (Step 1.2). The free AI's plan has Episode 1 as a whole story and Episodes 2–6 as one-line ideas. At **Create** they're all saved in the plan: Episode 1 as **📖 full story**, the others as **💭 short idea**.
-2. **Episode 1.** The idea box (**Or Enter Your Custom Seed Idea**) is labelled **📝 From your plan · Episode 1** and already holds its story; it has the one **✍️ Write this script** button. Press **✍️ Write this script**, then review and produce it as usual (Steps 4–6).
+2. **Episode 1.** The idea box (**Or Enter Your Custom Seed Idea**) is labelled **📝 From your plan · Story 1 → Episode 1** and already holds its story; it has the one **✍️ Write this script** button. Press **✍️ Write this script**, then review and produce it as usual (Steps 4–6).
 3. **Episode 2: grow the short idea.** In the plan, press **✍️ Write the full story** on Episode 2. The pop-up opens with the short idea in the **✍️ Your own idea** box (add or change words if you like). Then either:
    - **📋 Copy AI prompt.** Paste it into ChatGPT, Gemini or another AI. Copy its whole answer, paste it into the idea box, and press **📥 Read the pasted answer (no AI call)**. PeakCut reads the title and story itself, with **no AI call**, and keeps what happens. If you asked the free AI for several episodes, each goes into the plan under its own number.
    - Or type a few words (or nothing) and press **✨ Write it with PeakCut's AI** (one AI call). The button changes its name by itself as you type or paste, so you always see which one will happen.
    
    The **Title** and **The story** fill in. Change what you like, then **💾 Save**. The short idea is replaced by the full story (📖).
 4. **📥 Use this** puts the story in the idea box (**Or Enter Your Custom Seed Idea**) and scrolls to it. Press **✍️ Write this script**. When the next episode's story is full, the box already holds it, even after the browser was closed.
-   - **Use this on a later episode** (e.g. Episode 3 while Episode 2 is next) asks first, then **swaps** them: Episode 3's story moves up to Episode 2, and Episode 2's idea moves to Episode 3. The ▶️ next row and the idea box all show the chosen story, and nothing is lost.
+   - **Use this on a later story** (e.g. Story 3 while Story 2 is up next) asks first, then **swaps** them: Story 3 moves up to Story 2, and Story 2 moves to Story 3. The ▶️ next row and the idea box all show the chosen story, and nothing is lost. A script already written from a story keeps following that story after the swap.
+   - **While the story in the box already has its script** (waiting in Script Review, or being made), the box is read-only and ✍️ Write is greyed out, with a 🔒 note and a **📝 Open Script Review** (or **🎬 Production**) button. **📥 Use this** on another story opens them again.
 5. **Keep going**: Episode 3, 4… the same way.
-6. **When the ideas run out**, press **➕ Add a story**. The story number is already set to the next free one (episodes made + ideas planned + 1). Leave the idea box empty and the free AI first suggests 5 ideas to pick from, or type a few words and it writes from them.
+6. **When the ideas run out**, press **➕ Add a story**. The story number is already set to the next free one (after the last story in the list). Leave the idea box empty and the free AI first suggests 5 ideas to pick from, or type a few words and it writes from them.
 
 **Tip:** grow an episode's story **after** the one before it is made. The prompt then has what *really* happened (the made episode's summary and what it left open), not only the plan, so each episode follows on better. The pop-up reminds you when you're writing ahead.
 
@@ -375,7 +380,7 @@ A Hindi show gets the prompt in Hindi; other shows get it in English. The prompt
 |---|---|
 | 🆕 New | No idea is planned for this number yet |
 | ⚠️ Replaces your Story N "…" | Saving replaces the story already planned for that number |
-| ⛔ Episode N is already made | Pick a later number (Save is locked until you do) |
+| ⛔ Story N is already made | An episode was made (or is being made) from that story: pick another number (Save is locked until you do) |
 | ⛔ Two episodes have number N | The paste has the same number twice: change one (Save is locked) |
 
 **➡️ Move clashes to free numbers** gives every ⚠️ and ⛔ episode the next free number, so nothing already planned is replaced.
@@ -384,11 +389,13 @@ A Hindi show gets the prompt in Hindi; other shows get it in English. The prompt
 
 ### The plan list
 
+Every row has the same four buttons in the same places, so the rows stay lined up.
+
 | Mark | Meaning | Buttons |
 |---|---|---|
-| ✅ Episode N · made | The episode is made from this story | none (kept as a record) |
-| ↩️ Story N · not used | The episode was made from another story (e.g. an AI pitch) | **➡️ Keep for later**: keeps the story for a coming episode |
-| ▶️ Story N · up next | The next story to make into an episode | as below |
+| ✅ Episode N · made | The episode is made from this story | 🎧 Listen · **✅ Made** · ✏️ Edit · 🗑️ Remove, the last three greyed out (hover says why) |
+| ⏳ Story N · in production | Its episode is being made | 🎧 Listen · **⏳ In production** · ✏️ Edit · 🗑️ Remove, the last three greyed out |
+| ▶️ Story N · up next | The first story not made into an episode yet | as below |
 | 🗓️ Story N · waiting | A story for later | as below |
 | 💭 short idea | A one-line idea | **✍️ Write the full story** · ✏️ Edit · 🗑️ Remove |
 
@@ -396,15 +403,15 @@ Beside a story's 💭/📖 mark, a tag shows **what became of it** (like the Set
 
 | Tag | Meaning |
 |---|---|
-| 📝 Script written · Episode N | You pressed ✍️ Write this script: the script waits in Script Review (×2 when two were written) |
+| 📝 Script written · Episode N | You pressed ✍️ Write this script: the script waits in Script Review (×2 when two were written). N is the episode it becomes when approved: the next free one. The **📄 Open script** pill beside it opens that script (the newest one) in Script Review |
 | ⏳ Episode N · in production | Its script is approved and the episode is being made |
 | ✅ Episode N | The episode was made from this story (the row is then called Episode N) |
 | 📖 full story | A whole story, ready to script | **📥 Use this** · ✏️ Edit · 🗑️ Remove |
 
-**🎧 Listen** (on every row, and **🎧 Listen to this story** in the pop-up): the narrator reads the story out in the show's language, with where it sits in the show. For example: "Story 3: Rain at the fair. It comes after Story 2, 'The crow's secret'. … Next comes Story 4, 'The banyan tree house'." (After a made one it says Episode: "It comes after Episode 2."; in Hindi "कहानी 3 … यह कहानी 2 के बाद आती है।") In the pop-up it reads what's in the boxes now, so you can hear a story before you save it. It uses only the show's free voice (text to speech, needs the internet): **no AI call**. A bar under the list has ⏸️ Pause and ⏹️ Stop, and a timeline: the time played, the story's length (marked ~ while the voice is still coming in, exact once it has all come) and a bar you can click to jump to a part (the pop-up has the same timeline under its Listen button); pressing a story's Listen again stops it. The voice starts after the first sentence (a second or two) and the rest is made while it plays (two pieces at a time: the free voice service sends nothing back when asked for many at once, and a piece that comes back empty is asked for again), so a long story doesn't make you wait. A story you've already heard is kept and plays again at once, even after a reload.
+**🎧 Listen** (on every row, and **🎧 Listen to this story** in the pop-up): the narrator reads the story out in the show's language, with where it sits in the show. For example: "Story 3: Rain at the fair. It comes after Story 2, 'The crow's secret'. … Next comes Story 4, 'The banyan tree house'." (When the story before it was made into an episode, it says that episode: "It comes after Episode 2."; in Hindi "कहानी 3 … यह कहानी 2 के बाद आती है।") In the pop-up it reads what's in the boxes now, so you can hear a story before you save it. It uses only the show's free voice (text to speech, needs the internet): **no AI call**. A bar under the list has ⏸️ Pause and ⏹️ Stop, and a timeline: the time played, the story's length (marked ~ while the voice is still coming in, exact once it has all come) and a bar you can click to jump to a part (the pop-up has the same timeline under its Listen button); pressing a story's Listen again stops it. The voice starts after the first sentence (a second or two) and the rest is made while it plays (two pieces at a time: the free voice service sends nothing back when asked for many at once, and a piece that comes back empty is asked for again), so a long story doesn't make you wait. A story you've already heard is kept and plays again at once, even after a reload.
 
 - **📥 Fill from my New Show plan** shows when the list is (nearly) empty, e.g. for shows made before the list existed. One AI request reads Episode 1 and the later ideas from the plan you pasted at New Show. It never invents episodes, and it leaves ideas already in the list as they are.
-- An episode already made can't get a new idea; a removed idea asks first.
+- A story an episode was made (or is being made) from stays as it is; a removed story asks first.
 - **Paste the free AI's answer into the idea box and press ✨ Build** (best). If you paste it straight into **The story** and save, PeakCut still tidies it: the headings are taken out, and the answer's own title becomes the title.
 - Everything is saved with the show (`series.json` → `planned_episodes`). Nothing is lost on a reload or a closed browser.
 
@@ -470,15 +477,17 @@ flowchart TD
 | Action | What it does |
 |---|---|
 | **Edit** a line, visual prompt, or the place, time and weather chips | Your changes are saved to the draft straight away. |
-| **✨ AI write this scene** | Rewrites one scene. |
-| **Generate Next Scene** | Continues the story with a new scene, with its own split lines and acting. |
-| **Add a blank scene** / **delete** a scene | Changes the scene list by hand. |
-| **Add Scene for [missing character]** | Gives a chosen cast member who has no lines their own scene. |
+| **✨ AI write this scene** | Rewrites one scene in its place, from the scenes before and after it (to improve a weak scene, or to bring in a cast member who has no lines). |
+| **🗑️ Delete** a scene | Takes it out; the scenes after it are numbered again. |
 | **👁 Preview** | A still picture of a scene's set and cast, ready in a few seconds. |
 | **Suggest Prompt** | Visual prompt ideas from the AI. |
 | **＋ Add acting / ↻ Retry** | Writes the acting for one scene, or retries all the missing ones. |
 | **Re-write Script** | Writes the whole episode again and keeps it beside the current one. |
 | **Episode title ideas** / **Listen** | Title suggestions, and a listen to the narration. |
+
+Scenes are not added after a script is written (removed on 4 December: they always landed after the ending and broke
+the story). For a longer or shorter episode, choose the number of scenes before writing, or press Re-write Script.
+
 
 ### The "✓ Ready to make" check
 
@@ -514,6 +523,23 @@ sequenceDiagram
 
 - If you approve an episode again, only the scenes you changed are made again.
 
+**Before the first scene: "Getting ready".** The first minutes of a new episode can go into preparation. The production panel lists each step as it happens, with a spinner and a timer, then ✅ and how long it took:
+
+| Step | When it shows |
+|---|---|
+| Designing the new characters | A new character in the script (its 3D look, then its picture) |
+| Adding new people to the Character Vault | Someone speaks who isn't in the Vault yet |
+| Writing the missing acting | A scene still has no acting (which scene) |
+| Drawing missing character pictures | A character has no picture yet |
+| Checking the scenes and their places | Every episode |
+| Designing the things in the scenes | New things the script names (x of y, with each name) |
+| Learning new movements | Actions the studio can't do yet (x of y) |
+| Designing new places | Places no set fits |
+
+The header says **Getting ready before Scene 1**, and **Now:** names the step and the item. Once the scenes start, the list stays at the top, all ✅, so you can see where the time went.
+
+**The narrator is never a character.** However a script spells it (Narrator, नैरेटर, नाररेटर, कथावाचक, सूत्रधार…), those lines are the narrator's voice; the name is never added to the Character Vault or put in a scene as a person.
+
 ---
 
 ## Common questions
@@ -547,6 +573,13 @@ This section tracks changes to the steps above. When a change is made, the step 
 | 2026-12-03 | Step 3b | A free AI's pasted answer is **read by PeakCut itself, no AI call** (📥 Read the pasted answer); PeakCut's AI is used only for a few words or an empty box (✨ Write it with PeakCut's AI). **One** Write this script button: the idea box shows 📝 From your plan, no second card. **Use this** on a later episode swaps it up. A raw paste saved into The story is tidied | 🧪 Built, testing |
 | 2026-12-03 | Step 3b | **Stories, not episodes:** the plan is now 📚 Story plan with Story 1, 2, 3…; only a made one shows ✅ Episode N. 🎧 Listen starts after the first sentence (two pieces at a time, an empty piece asked again), keeps a heard story, and has a timeline (time played, length, click to jump). The story pop-up is side by side (your idea on the left, title and story on the right). |
 | 2026-12-03 | Step 3b | **A story shows what became of it**: 📝 Script written · Episode N → ⏳ Episode N · in production → ✅ Episode N, beside its 📖 mark, like the AI pitch sets. The script remembers its story (Story N) from ✍️ Write this script to the made episode. Copy buttons turn green ✅ Copied for a moment. |
+| 2026-12-04 | Step 3b | **Story plan locks:** the idea box is read-only while its story already has a script; a story made or being made keeps its row with ✅ Made / ⏳ In production and Edit / Remove greyed out; **📄 Open script** beside the Script written tag | ✅ Done |
+| 2026-12-04 | Step 3 | **One ideas button at a time:** the centre one before any ideas, then **✨ Get 3 more ideas (Set N)** at the top (was Refresh AI Ideas) | ✅ Done |
+| 2026-12-04 | Steps 3–6 | **One next-episode number everywhere** (counts the episodes being made and queued); **stories wait in their order**: the one up next is the first not made into an episode, so an episode made from an AI pitch no longer leaves a story "not used" (➡️ Keep for later removed) | ✅ Done |
+| 2026-12-04 | Step 5 | Adding scenes after a script is written was removed (it landed after the ending); ✨ AI Write Scene fixed: keeps its scene name, lines and prompt, a courtyard is outdoors, the place pickers get proper values, a new character's lines are theirs | ✅ Done |
+| 2026-12-04 | Step 6 | **Getting ready** list before the first scene; the narrator is never taken for a character | ✅ Done |
+| 2026-12-04 | Steps 3b, 5 | **Story plan numbered with no gaps** (a story removed: the ones after it move up; added under a far number: it takes the next one; made stories and their scripts keep theirs). **Take 2, 3… go a different way**: the AI is told the takes before it (and ✨ Re-write Script the one it rewrites); the card says "told differently from Take 1", and a plan story's script shows 📚 Story N · Take 2 | ✅ Done |
+| 2026-12-04 | Step 6 | **Resume reuses Getting ready**: the steps finished before come back from the episode's `prep.json` as ♻️ Reused from before; a thing, movement or place the AI could not make is asked for once, not on every resume; the panel words start with a capital (Done, Last: 2 of 2, Reused) | ✅ Done |
 | — | Steps 5–7 | Stage 6: production check (code checked on a copy of a real show; the final render test is left) | 🔶 In progress |
 
 ---

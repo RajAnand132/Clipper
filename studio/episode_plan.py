@@ -192,17 +192,23 @@ copyrighted stories; nothing scary or unsafe for children."""
     return {"episodes": eps} if eps else {"episodes": [], "error": why or "The AI sent no episode back. Press again."}
 
 
-def merge(series_id: str, episodes: list, keep_existing: bool = False) -> dict:
-    """Put episodes into the show's plan: never for an episode already made; an idea already planned for the same
-    number is replaced, or kept when keep_existing. Returns {"planned_episodes", "added": [numbers]}."""
+def merge(series_id: str, episodes: list, keep_existing: bool = False, skip_made_numbers: bool = False) -> dict:
+    """Put stories into the show's plan: never over a story an episode was made (or is being made) from; a story
+    already planned under the same number is replaced, or kept when keep_existing. Story numbers are the order of
+    the stories, not episode numbers (4 December); skip_made_numbers (a show's pasted plan, numbered by episode):
+    episodes already made are left out too. Returns {"planned_episodes", "added": [numbers]}."""
     s = memory.get_series(series_id)
     if not s:
         return {"planned_episodes": [], "added": []}
     made = len(s.get("episodes") or [])
     have = {p["num"]: p for p in memory.clean_plan(s.get("planned_episodes"))}
+    try:
+        done = {p["num"] for p in marks(series_id) if p.get("made_ep") or p.get("making_ep")}
+    except Exception:  # noqa: BLE001
+        done = set()
     added = []
     for e in memory.clean_plan(episodes):
-        if e["num"] <= made or (keep_existing and e["num"] in have):
+        if e["num"] in done or (skip_made_numbers and e["num"] <= made) or (keep_existing and e["num"] in have):
             continue
         have[e["num"]] = e
         added.append(e["num"])
@@ -238,7 +244,7 @@ and language. Never invent an episode or add to a story. If the plan has no epis
             eps.append({"num": n if n >= 1 else i + 1, "title": e.get("title"), "premise": e.get("premise")})
     if not eps:
         return {"error": why or "No episodes were found in the show's plan."}
-    return merge(series_id, eps, keep_existing=True)
+    return merge(series_id, eps, keep_existing=True, skip_made_numbers=True)
 
 
 def marks(series_id: str, plan: list | None = None) -> list[dict]:
@@ -256,6 +262,7 @@ def marks(series_id: str, plan: list | None = None) -> list[dict]:
     s = memory.get_series(series_id) or {}
     plan = memory.clean_plan(s.get("planned_episodes") if plan is None else plan)
     status = {int(e.get("episode_num") or 0): str(e.get("status") or "") for e in s.get("episodes") or []}
+    ep_title = {int(e.get("episode_num") or 0): str(e.get("title") or "").strip().lower() for e in s.get("episodes") or []}
     root = memory.SERIES_DIR / series_id / "episodes"
     by_title = {str(p.get("title") or "").strip(): p["num"] for p in plan if str(p.get("title") or "").strip()}
 
@@ -274,9 +281,10 @@ def marks(series_id: str, plan: list | None = None) -> list[dict]:
             from_story[n] = story_of(src)
         elif isinstance(src, dict) and src.get("set_id"):
             from_pitch.add(n)
-    for p in plan:   # (older episodes: the story used for that number, when no pitch made it)
+    for p in plan:   # (older episodes: the story used for that number, or with that episode's title, when no pitch made it)
         n = p["num"]
-        if p.get("used") and n in status and n not in from_story and n not in from_pitch:
+        same = bool(str(p.get("title") or "").strip()) and str(p.get("title")).strip().lower() == ep_title.get(n)
+        if (p.get("used") or same) and n in status and n not in from_story and n not in from_pitch:
             from_story[n] = n
     scripts: dict = {}
     newest: dict = {}   # story number -> its newest kept script (📄 Open script on its row)
@@ -323,6 +331,51 @@ def marks(series_id: str, plan: list | None = None) -> list[dict]:
                 q["script_id"] = newest[p["num"]]
         out.append(q)
     return out
+
+
+def renumber(series_id: str) -> dict:
+    """The Story plan numbered 1, 2, 3... with no gaps (a story removed, or one added under a far number), in the
+    same order. Stories an episode was made (or is being made) from keep their numbers: those numbers stay theirs.
+    Scripts written from a story keep following it (its title is pinned first, and the number they remember moves
+    with it). Returns {old number: new number} for the stories that moved."""
+    s = memory.get_series(series_id) or {}
+    plan = memory.clean_plan(s.get("planned_episodes"))
+    if not plan:
+        return {}
+    try:
+        done = {p["num"] for p in marks(series_id, plan) if p.get("made_ep") or p.get("making_ep")}
+    except Exception as e:  # noqa: BLE001
+        log.warning("story plan renumbering skipped: %s", e)
+        return {}
+    move, n = {}, 1
+    for p in sorted((p for p in plan if p["num"] not in done), key=lambda p: p["num"]):
+        while n in done:
+            n += 1
+        if p["num"] != n:
+            move[p["num"]] = n
+        n += 1
+    if not move:
+        return {}
+    pin_titles(series_id)
+    used = {p["num"] for p in plan if p.get("used")}
+    try:   # the scripts that remember a story by its number follow it
+        from studio import drafts
+        with drafts._lock:
+            d = drafts._read(series_id)
+            for it in d.get("items") or []:
+                src = it.get("source") or {}
+                if str(src.get("plan") or "").isdigit() and int(src["plan"]) in move:
+                    src["plan"] = move[int(src["plan"])]
+                elif (src.get("own") and not src.get("plan") and str(it.get("ep") or "").isdigit()
+                      and int(it["ep"]) in move and int(it["ep"]) in used):
+                    src["plan"] = move[int(it["ep"])]   # (an older script, known only by its episode number)
+            drafts._write(series_id, d)
+    except Exception as e:  # noqa: BLE001
+        log.warning("scripts of the renumbered stories: %s", e)
+    memory.update_series(series_id, {"planned_episodes": memory.clean_plan(
+        # (a moved story is not "used" for its new number: that mark means the episode WITH this number came from it)
+        [{**p, "num": move[p["num"]], "used": False} if p["num"] in move else p for p in plan])})
+    return move
 
 
 def pin_titles(series_id: str) -> None:

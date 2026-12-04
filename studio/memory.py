@@ -441,8 +441,17 @@ def get_continuity_context(series_id: str) -> dict:
                     "things": [str(i.get("thing") or "") for i in ((loc.get("design") or {}).get("items") or [])
                                if i.get("thing")][:6]}
                    for loc in series.get("locations", []) or [] if loc.get("name")],
-        "next_episode_num": len(episodes) + 1
+        "next_episode_num": _next_ep(series_id, len(episodes) + 1)
     }
+
+
+def _next_ep(series_id: str, fallback: int) -> int:
+    """The number the next episode gets, after the ones being made or queued too (studio/episode_queue.py)."""
+    try:
+        from studio import episode_queue
+        return episode_queue.next_episode_number(series_id)
+    except Exception:  # noqa: BLE001
+        return fallback
 
 
 

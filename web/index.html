@@ -23113,7 +23113,7 @@
       const stateWord = st.status === "interrupted" ? "Stopped part-way" : st.status === "failed" ? "Production failed" : "Making the episode";
       const sceneRows = scenes.map(x => {
         const on = !["waiting", "done", "cached", "failed"].includes(x.stage);
-        const t = x.took != null ? `${x.stage === "cached" ? "reused" : serDur(x.took)}` : (on && live && x.since != null ? serTick(x.since) : on && x.elapsed != null && live ? serTick(serNow() - x.elapsed) : "");   // (from when it began, on the server's clock: a status not rewritten for a while used to set it back to 0)
+        const t = x.took != null ? `${x.stage === "cached" ? "Reused" : serDur(x.took)}` : (on && live && x.since != null ? serTick(x.since) : on && x.elapsed != null && live ? serTick(serNow() - x.elapsed) : "");   // (from when it began, on the server's clock: a status not rewritten for a while used to set it back to 0)
         const sub = on && x.total ? `<div class="pp-bar sm ${live ? "live" : ""}" style="${serSweep()}"><i style="width:${Math.round((x.frac || 0) * 100)}%"></i></div>` : "";
         // a finished episode's scene videos are deleted (only the episode and short are kept): no watch button then
         const can = (x.stage === "done" || x.stage === "cached") && st.status !== "completed";
@@ -23130,14 +23130,15 @@
       // getting ready, before the first scene (new characters, acting, things, movements, places): what it is doing
       // now and how long each step took (studio/series.py prep)
       const prep = st.prep || [], preparing = live && !scenes.length;
+      // (a step a run before finished, not needed again on this resume: ♻️ Reused, like a reused scene; prep.json)
       const prepRows = prep.map(r => {
-        const on = r.stage === "running" && preparing;
-        return `<div class="pp-row ${on ? "on" : "done"}">
-          <span class="pp-ic">${on ? `<span class="btn-spin sm" style="${serSpin()}"></span>` : SER_STAGE_IC.done}</span>
+        const on = r.stage === "running" && preparing, reused = r.stage === "cached";
+        return `<div class="pp-row ${on ? "on" : reused ? "cached" : "done"}">
+          <span class="pp-ic">${on ? `<span class="btn-spin sm" style="${serSpin()}"></span>` : reused ? SER_STAGE_IC.cached : SER_STAGE_IC.done}</span>
           <span class="pp-name">Getting ready</span>
           <span class="pp-set" title="${esc(r.label)}">${esc(r.label)}</span>
-          <span class="pp-st" title="${esc(r.detail || "")}">${esc(on ? (r.detail || "working…") : (r.detail ? "last: " + r.detail : "done"))}</span>
-          <span class="pp-t">${r.took != null ? serDur(r.took) : on && r.since ? serTick(r.since) : ""}</span><span></span>
+          <span class="pp-st" title="${esc(r.detail || "")}">${esc(on ? (r.detail || "Working…") : reused ? "Reused from before" : (r.detail ? "Last: " + r.detail : "Done"))}</span>
+          <span class="pp-t">${reused ? "Reused" : r.took != null ? serDur(r.took) : on && r.since ? serTick(r.since) : ""}</span><span></span>
         </div>`;
       }).join("");
       const finRows = (st.finish || []).map(f => `<div class="pp-row ${f.stage === "done" ? "done" : f.stage === "failed" ? "failed" : f.stage === "running" ? "on" : "waiting"}">
@@ -23175,7 +23176,7 @@
     // The tabs: making an episode in order (① idea, ② script and making it, ③ watching), each with where it stands now,
     // then the show's world (characters, places). One bar; on a narrow screen it scrolls sideways instead of wrapping.
     function serTabsHtml(s, prod, epCount, charCount) {
-      const next = epCount + 1, draft = S.draftScript, nScenes = (draft?.scenes || []).length;
+      const next = serNextEp(s), draft = S.draftScript, nScenes = (draft?.scenes || []).length;
       const ps = S.pitchSets && S.pitchSets.sid === s.id ? S.pitchSets : null;
       const pitches = ps ? (ps.sets || []).reduce((n, st) => n + (st.pitches || []).length, 0) : (S.serPitches || []).length;
       const live = prod && prod.status === "rendering";
@@ -23421,12 +23422,22 @@
     }
     const serPlanUsed = (s, p) => p.used || (s.episodes || []).some(e => Number(e.episode_num) === p.num
       && String(e.title || "").trim().toLowerCase() === String(p.title || "").trim().toLowerCase() && p.title);
+    // The number the next episode gets: after the made ones AND the ones being made or waiting in the queue (the
+    // server's episode_queue.next_episode_number; 4 December: while Episode 1 rendered the page still said Episode 1)
+    function serNextEp(s) {
+      const own = S.draftListFor === s?.id ? Number(S.draftNextEp) || 0 : 0;
+      return Math.max(Number(s?.next_ep) || 0, own, (s?.episodes || []).length + 1);
+    }
+    // a story is done once an episode is made, or being made, from it (an older show: its episode has its title)
+    const serStoryDone = (s, p) => !!(p.made_ep || p.making_ep) || (p.num <= (s.episodes || []).length && serPlanUsed(s, p));
+    // Stories wait in their order: the one up next is the first not made into an episode yet, whatever the episode
+    // numbers (an episode made from an AI pitch leaves the story where it was, still next; nothing to move by hand)
+    const serNextStory = s => (s?.planned_episodes || []).filter(p => !serStoryDone(s, p)).sort((a, b) => a.num - b.num)[0] || null;
     function serPlanPanelHtml(s, epCount) {
-      const plan = s.planned_episodes || [], next = epCount + 1;
+      const plan = s.planned_episodes || [], nxt = serNextStory(s), next = nxt ? nxt.num : 0;
       const rows = plan.map(p => {
-        // (an episode being made counts as made here: its story is not used, edited or removed again)
-        const made = p.num <= epCount || !!p.made_ep || !!p.making_ep, isNext = p.num === next && !p.making_ep, pr = p.premise || "";
-        const used = !!p.made_ep || !!p.making_ep || (made && serPlanUsed(s, p));
+        // (an episode made or being made from it: it stays as it is; every other story waits for its turn)
+        const made = serStoryDone(s, p), isNext = p.num === next, pr = p.premise || "", used = made;
         // what became of the story, beside its kind (worked out on the server, like the sets of AI pitches)
         const tag = p.made_ep ? `<span class="ser-plan-ep sp-made" title="Episode ${p.made_ep} was made from this story">✅ Episode ${p.made_ep}</span>`
           : p.making_ep ? `<span class="ser-plan-ep sp-making" title="Its script is approved: Episode ${p.making_ep} is being made from this story">⏳ Episode ${p.making_ep} · in production</span>`
@@ -23436,28 +23447,26 @@
         const listen = `<button type="button" class="btn sm" data-act="ser-plan-listen" data-n="${p.num}" title="The narrator reads this story out, with where it sits in the show (no AI call)">${S.serPlanPlaying === p.num ? "⏹️ Stop" : "🎧 Listen"}</button>`;
         // every row keeps the same buttons in the same places (the rows stay lined up): on a story whose episode is
         // made or being made, the 📥 Use this place shows what became of it, and Edit / Remove stay, greyed out
-        const why = p.made_ep || p.making_ep ? `Episode ${p.made_ep || p.making_ep} was made from this story: it stays as it is`
-          : "Its episode is made: it stays as it is";
+        const why = `Episode ${p.made_ep || p.making_ep || p.num} was made from this story: it stays as it is`;
         const slot = !made ? (p.full ? `<button type="button" class="btn sm sp-slot" data-act="ser-plan-use" data-n="${p.num}" title="Put this story in the idea box below, ready to write the script">📥 Use this</button>`
             : `<button type="button" class="btn sm sp-slot" data-act="ser-plan-grow" data-n="${p.num}" title="Grow this short idea into a whole story (with a free AI or PeakCut's AI)">✍️ Write the full story</button>`)
-          : !used ? `<button type="button" class="btn sm sp-slot" data-act="ser-plan-move" data-n="${p.num}" title="Episode ${p.num} was made from another story: keep this one for later">➡️ Keep for later</button>`
           : `<button type="button" class="btn sm sp-slot" disabled title="${why}">${p.making_ep ? "⏳ In production" : "✅ Made"}</button>`;
         const acts = `${listen}${slot}`
-          + (made ? `<button type="button" class="btn sm" disabled title="${used ? why : "Keep it for later first, then edit it"}">✏️ Edit</button><button type="button" class="btn sm" disabled title="${used ? why : "Keep it for later first, or leave it here"}">🗑️ Remove</button>`
+          + (made ? `<button type="button" class="btn sm" disabled title="${why}">✏️ Edit</button><button type="button" class="btn sm" disabled title="${why}">🗑️ Remove</button>`
             : `<button type="button" class="btn sm" data-act="ser-plan-edit" data-n="${p.num}">✏️ Edit</button><button type="button" class="btn sm" data-act="ser-plan-del" data-n="${p.num}">🗑️ Remove</button>`);
         return `<div class="ser-plan-row${made ? " made" : ""}${isNext ? " next" : ""}">
-          <span class="ser-plan-num">${p.made_ep ? `✅ Episode ${p.made_ep}` : p.making_ep ? `⏳ Story ${p.num}` : made ? (used ? `✅ Episode ${p.num}` : `↩️ Story ${p.num}`) : `${isNext ? "▶️" : "🗓️"} Story ${p.num}`}</span>
+          <span class="ser-plan-num">${p.made_ep ? `✅ Episode ${p.made_ep}` : p.making_ep ? `⏳ Story ${p.num}` : made ? `✅ Episode ${p.num}` : `${isNext ? "▶️" : "🗓️"} Story ${p.num}`}</span>
           <div class="ser-plan-main"><b>${esc(p.title || "(no title)")} ${kind}${tag}</b><small>${esc(pr.slice(0, 170))}${pr.length > 170 ? "…" : ""}</small></div>
-          <span class="ser-plan-st">${p.made_ep ? "made" : p.making_ep ? "in production" : made ? (used ? "made" : "not used (the episode was made from another story)") : p.scripts ? "script written" : isNext ? "up next" : "waiting"}</span>
+          <span class="ser-plan-st">${p.made_ep || (made && !p.making_ep) ? "made" : p.making_ep ? "in production" : p.scripts ? "script written" : isNext ? "up next" : "waiting"}</span>
           ${acts ? `<span class="ser-plan-acts">${acts}</span>` : ""}
         </div>`;
       }).join("");
       return `<details class="card ser-plan-panel"${S.serPlanOpen ? " open" : ""}>
-        <summary><b>📚 Story plan</b> <span class="sub">(${plan.length} ${plan.length === 1 ? "story" : "stories"}${plan.some(p => p.num === next) ? ` · Story ${next} is up next` : ""})</span></summary>
+        <summary><b>📚 Story plan</b> <span class="sub">(${plan.length} ${plan.length === 1 ? "story" : "stories"}${nxt ? ` · Story ${next} is up next, for Episode ${serNextEp(s)}` : ""})</span></summary>
         <div class="ser-plan-list">${rows || `<p class="sub" style="margin:0">No stories planned yet. Add your own: each waits here as Story 1, 2, 3… and becomes an episode when you write its script.</p>`}</div>
         ${serPlanPlayerHtml()}
         <div class="ser-plan-foot2"><button type="button" class="btn sm" data-act="ser-plan-edit" data-n="">➕ Add a story</button>
-          ${s.brief && plan.filter(p => p.num > epCount).length <= 1 ? `<button type="button" class="btn sm" data-act="ser-plan-from-brief" title="For a show made before this list existed: one AI request reads Episode 1 and the later episode ideas from the plan you pasted in New Show, and adds the ones missing here. Nothing is invented; ideas already in this list are kept as they are.">📥 Fill from my New Show plan</button>` : ""}
+          ${s.brief && plan.filter(p => !serStoryDone(s, p)).length <= 1 ? `<button type="button" class="btn sm" data-act="ser-plan-from-brief" title="For a show made before this list existed: one AI request reads Episode 1 and the later episode ideas from the plan you pasted in New Show, and adds the ones missing here. Nothing is invented; ideas already in this list are kept as they are.">📥 Fill from my New Show plan</button>` : ""}
           <span class="ser-plan-flow" title="How an idea becomes an episode (the same marks and buttons as in the list)"><span class="ser-plan-kind short">💭 short idea</span><i>→</i><span class="flow-btn">✍️ Write the full story</span><i>→</i><span class="ser-plan-kind full">📖 full story</span><i>→</i><span class="flow-btn">📥 Use this</span><i>→</i><span class="flow-btn primary">✍️ Write this script</span></span></div>
       </details>`;
     }
@@ -23471,15 +23480,17 @@
     const serPlanClips = {};
     function serPlanSpeech(s, num, title, premise) {
       const hi = String(s.default_language || "en").toLowerCase().startsWith("hi");
-      const plan = s.planned_episodes || [], made = s.episodes || [];
-      const madeBefore = made.find(e => Number(e.episode_num) === num - 1);   // (a made one is an episode; a planned one a story)
-      const before = madeBefore || plan.find(p => p.num === num - 1);
-      const after = plan.find(p => p.num === num + 1);
+      const plan = s.planned_episodes || [];
+      // the story before it in the plan (called by its episode once one was made from it), and the one after it
+      const before = plan.filter(q => q.num < num).sort((a, b) => b.num - a.num)[0];
+      const after = plan.filter(q => q.num > num).sort((a, b) => a.num - b.num)[0];
+      const bEp = before ? before.made_ep || before.making_ep : 0;
+      const bName = before ? (bEp ? `${hi ? "एपिसोड" : "Episode"} ${bEp}` : `${hi ? "कहानी" : "Story"} ${before.num}`) : "";
       const tb = before ? before.title || "" : "", ta = after ? after.title || "" : "";
       const t = String(title || "").trim(), p = String(premise || "").trim();
       return hi
-        ? `कहानी ${num}${t ? `: ${t}` : ""}। ${before ? `यह ${madeBefore ? "एपिसोड" : "कहानी"} ${num - 1}${tb ? `, "${tb}"` : ""} के बाद आती है। ` : num === 1 ? "यह शो की पहली कहानी है। " : ""}${p} ${after ? `इसके बाद कहानी ${num + 1}${ta ? `, "${ta}"` : ""} आती है।` : ""}`
-        : `Story ${num}${t ? `: ${t}` : ""}. ${before ? `It comes after ${madeBefore ? "Episode" : "Story"} ${num - 1}${tb ? `, "${tb}"` : ""}. ` : num === 1 ? "This is the show's first story. " : ""}${p} ${after ? `Next comes Story ${num + 1}${ta ? `, "${ta}"` : ""}.` : ""}`;
+        ? `कहानी ${num}${t ? `: ${t}` : ""}। ${before ? `यह ${bName}${tb ? `, "${tb}"` : ""} के बाद आती है। ` : !(s.episodes || []).length ? "यह शो की पहली कहानी है। " : ""}${p} ${after ? `इसके बाद कहानी ${after.num}${ta ? `, "${ta}"` : ""} आती है।` : ""}`
+        : `Story ${num}${t ? `: ${t}` : ""}. ${before ? `It comes after ${bName}${tb ? `, "${tb}"` : ""}. ` : !(s.episodes || []).length ? "This is the show's first story. " : ""}${p} ${after ? `Next comes Story ${after.num}${ta ? `, "${ta}"` : ""}.` : ""}`;
     }
     function serPlanPlayerHtml() {
       const n = S.serPlanPlaying;
@@ -23581,32 +23592,31 @@
       const b = $('[data-act="ser-plan-build"]');
       if (b && !b.disabled) b.textContent = serPlanBuildLabel(e.target.value);
     });
-    // mode: "" (add or edit), "grow" (a short idea grown into a whole story: the idea box starts with it) or "move"
-    // (an idea not used for its episode, kept for a coming one: the number can be changed)
+    // mode: "" (add or edit) or "grow" (a short idea grown into a whole story: the idea box starts with it)
     function serPlanEditDlg(num, mode = "") {
       const s = S.activeSeries; if (!s) return;
-      const epCount = (s.episodes || []).length, plan = s.planned_episodes || [];
+      const plan = s.planned_episodes || [];
       const have = num ? plan.find(p => p.num === num) : null;
-      const free = Math.max(epCount + 1, ...plan.map(p => p.num + 1));   // the first episode number with no idea yet
-      const pickNum = !have || mode === "move";
+      const free = Math.max(1, ...plan.map(p => p.num + 1));   // after the last story (numbers are the stories' order)
+      const pickNum = !have;
       const idea = mode === "grow" && have ? [have.title, have.premise].filter(Boolean).join(": ") : "";
       const shownNum = pickNum ? free : have.num;
       const d = $("#formdlg");
-      d.innerHTML = `<form method="dialog" class="dlg dlg-pinned" id="sp_dlg" data-full="${have?.full ? "1" : ""}" style="width:${mode === "move" ? 760 : 1180}px;max-width:96vw;max-height:92vh">
+      d.innerHTML = `<form method="dialog" class="dlg dlg-pinned" id="sp_dlg" data-full="${have?.full ? "1" : ""}" style="width:1180px;max-width:96vw;max-height:92vh">
         <div class="dp-head" style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
-          <div><h2 style="font-size:18px;font-weight:700;margin:0">${mode === "grow" ? `✍️ Story ${have.num}: write the full story` : mode === "move" ? `➡️ Keep Story ${have.num} for later` : have ? `✏️ Story ${have.num}` : "➕ Add a story"}</h2>
+          <div><h2 style="font-size:18px;font-weight:700;margin:0">${mode === "grow" ? `✍️ Story ${have.num}: write the full story` : have ? `✏️ Story ${have.num}` : "➕ Add a story"}</h2>
             <p class="sub" style="font-size:12.5px;margin:4px 0 0">A story waiting in your plan. When its turn comes it is in the idea box on the AI Pitches tab, and ✍️ Write this script makes it an episode.</p></div>
           <button type="button" class="btn sm icon ghost" data-act="dlg-close" aria-label="Close">${ic("x")}</button>
         </div>
-        <div class="dp-body${mode === "move" ? "" : " sp-cols"}">
+        <div class="dp-body sp-cols">
           <div class="sp-col">
-          <label class="f">Story number${pickNum ? `<input id="sp_num" type="number" min="${epCount + 1}" value="${free}" style="height:42px;width:140px" />` : ` <b>${have.num}</b>`}</label>
+          <label class="f">Story number${pickNum ? `<input id="sp_num" type="number" min="1" value="${free}" style="height:42px;width:140px" />` : ` <b>${have.num}</b>`}</label>
           <small id="sp_num_note" class="sp-num-note" hidden></small>
-          ${mode === "move" ? "" : `<div class="sp-idea">
+          ${`<div class="sp-idea">
             <b style="font-size:13px;color:var(--brand-ink)">✍️ Your own idea <small class="sub" style="font-weight:500">(optional)</small></b>
             <textarea id="sp_idea" rows="${mode === "grow" ? 5 : 7}" style="font-size:12.5px" placeholder="A few words (e.g. Gullu finds a lost puppy at the market), or leave it empty, or paste here the story a free AI wrote for you">${esc(idea)}</textarea>
             <div class="sp-idea-foot">
-              <small class="sub">📋 <b>Copy AI prompt</b> gives a free AI (ChatGPT, Gemini…) everything about your show: characters, places, the episodes so far and the plan. Paste its whole answer in the box and press <b>📥 Read the pasted answer</b>: PeakCut reads it itself, <b>no AI call</b> (several stories at once too). Only a few words, or an empty box, use PeakCut's AI (one call).${shownNum > epCount + 1 ? ` <br>Tip: writing Story ${epCount + 1} first gives the best follow-on.` : ""}</small>
+              <small class="sub">📋 <b>Copy AI prompt</b> gives a free AI (ChatGPT, Gemini…) everything about your show: characters, places, the episodes so far and the plan. Paste its whole answer in the box and press <b>📥 Read the pasted answer</b>: PeakCut reads it itself, <b>no AI call</b> (several stories at once too). Only a few words, or an empty box, use PeakCut's AI (one call).${serNextStory(s) && shownNum > serNextStory(s).num ? ` <br>Tip: writing Story ${serNextStory(s).num} first gives the best follow-on.` : ""}</small>
               <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn sm" data-act="ser-plan-prompt">${COPY_ICON} Copy AI prompt</button>
                 <button type="button" class="btn primary sm" data-act="ser-plan-build">${serPlanBuildLabel(idea)}</button></div>
             </div>
@@ -23614,7 +23624,7 @@
           </div>
           <div class="sp-col">
           <label class="f">Title<input id="sp_title" value="${esc(have?.title || "")}" placeholder="e.g. कौए से दोस्ती" style="height:42px" /></label>
-          <label class="f">The story<textarea id="sp_premise" rows="${mode === "move" ? 10 : 14}" placeholder="What happens: where it starts, who is in it, the problem, the funny or exciting moment, how it ends…" style="font-size:13px">${esc(have?.premise || "")}</textarea></label>
+          <label class="f">The story<textarea id="sp_premise" rows="14" placeholder="What happens: where it starts, who is in it, the problem, the funny or exciting moment, how it ends…" style="font-size:13px">${esc(have?.premise || "")}</textarea></label>
           <div class="sp-listen"><button type="button" class="btn sm" data-act="ser-plan-listen-dlg" title="The narrator reads this title and story out, with where it sits in the show (no AI call), so you can hear it before you save">🎧 Listen to this story</button>
             <small class="sub">Hear it before you save. Reads what is in the boxes now, your changes included.</small>
             <div class="sp-tl-slot">${S.serPlanPlayingLabel === "pop-up" ? serPlanTimelineHtml() : ""}</div></div>
@@ -23622,7 +23632,7 @@
         </div>
         <div class="dp-foot" style="display:flex;justify-content:flex-end;gap:10px">
           <button type="button" class="btn ghost" data-act="dlg-close">Cancel</button>
-          <button type="button" class="btn primary" data-act="ser-plan-save" data-n="${have && !pickNum ? have.num : ""}" data-from="${mode === "move" ? have.num : ""}">💾 Save</button>
+          <button type="button" class="btn primary" data-act="ser-plan-save" data-n="${have && !pickNum ? have.num : ""}">💾 Save</button>
         </div>
       </form>`;
       d.showModal();
@@ -23644,7 +23654,7 @@
         </div>
         <div class="dp-body" style="display:flex;flex-direction:column;gap:8px">
           ${S.serPlanMany.map((e, i) => `<div class="sp-many-row" data-i="${i}">
-            <label class="sp-many-num">Story <input type="number" class="sp-many-n" data-i="${i}" min="${(s.episodes || []).length + 1}" value="${e.num}" /></label>
+            <label class="sp-many-num">Story <input type="number" class="sp-many-n" data-i="${i}" min="1" value="${e.num}" /></label>
             <div class="sp-many-main"><b>${esc(e.title || "(no title)")}</b><small>${esc((e.premise || "").slice(0, 160))}${(e.premise || "").length > 160 ? "…" : ""}</small>
               <span class="sp-many-st" id="sp_many_st_${i}"></span></div>
           </div>`).join("")}
@@ -23662,14 +23672,16 @@
     // what saving each row would do, shown on the row; Save is locked while a ⛔ is left
     function serPlanManyCheck() {
       const s = S.activeSeries, rows = S.serPlanMany || []; if (!s) return;
-      const made = (s.episodes || []).length, plan = s.planned_episodes || [];
+      const plan = s.planned_episodes || [];
+      const doneNums = new Set(plan.filter(p => serStoryDone(s, p)).map(p => p.num));   // (an episode was made from it)
       $$(".sp-many-n").forEach(x => { const r = rows[Number(x.dataset.i)]; if (r) r.num = Number(x.value || 0); });
       let bad = 0, rep = 0, fresh = 0;
       rows.forEach((r, i) => {
         const st = $(`#sp_many_st_${i}`); if (!st) return;
         const twice = rows.filter(o => o.num === r.num).length > 1, have = plan.find(p => p.num === r.num);
         let cls = "new", txt = "🆕 New";
-        if (!r.num || r.num <= made) { cls = "bad"; txt = `⛔ Episode ${r.num || "?"} is already made: pick ${made + 1} or later`; bad++; }
+        if (!r.num || r.num < 1) { cls = "bad"; txt = "⛔ Pick a story number"; bad++; }
+        else if (doneNums.has(r.num)) { cls = "bad"; txt = `⛔ Story ${r.num} is already made into an episode: pick another number`; bad++; }
         else if (twice) { cls = "bad"; txt = `⛔ Two stories have number ${r.num}: change one`; bad++; }
         else if (have) { cls = "warn"; txt = `⚠️ Replaces your Story ${r.num} "${(have.title || have.premise || "").slice(0, 50)}"`; rep++; }
         else fresh++;
@@ -23685,8 +23697,9 @@
     // used: the script is being written from it (the plan then shows the episode as ✅ made from this idea)
     async function serKeepIdea(text, used = false) {
       const s = S.activeSeries; if (!s) return;
-      const num = (s.episodes || []).length + 1, t = String(text || "").trim();
-      const have = (s.planned_episodes || []).find(x => x.num === num);
+      const t = String(text || "").trim();
+      const nx = serNextStory(s), num = nx ? nx.num : Math.max(1, ...(s.planned_episodes || []).map(p => p.num + 1));
+      const have = nx;
       const same = have && [have.title, have.premise].filter(Boolean).join(": ") === t;
       if (same && (!used || have.used)) return;   // unchanged
       if (!t && !have) return;
@@ -23953,7 +23966,7 @@
         return S.draftSavingPromise;
       }
       S.draftSaving = true;
-      S.draftSavingPromise = send(`/api/series/${encodeURIComponent(sid)}/draft`, { script: sc, id: sc._draft_id, ep: (S.activeSeries?.episodes || []).length + 1 }, "PUT")
+      S.draftSavingPromise = send(`/api/series/${encodeURIComponent(sid)}/draft`, { script: sc, id: sc._draft_id, ep: serNextEp(S.activeSeries) }, "PUT")
         .then(r => {
           S.draftSaved = now; S.draftSavedFor = sid;
           if (r?.id && !sc._draft_id) sc._draft_id = r.id;
@@ -24030,6 +24043,14 @@
       const act = (fail || miss) && !wr ? `<button type="button" class="btn sm" data-act="ser-draft-complete" data-id="${esc(x.id)}" title="Write the acting of the ${fail + miss} scene${fail + miss > 1 ? "s" : ""} still without it, on the server (3 tries each)">🔄 Retry the ${fail + miss} missing</button>` : "";
       return { right, bottom: `<div class="ser-kept-bottom">${state}${act}</div>` };
     }
+    // where a kept script came from: an AI pitch (Set 1 · Option 2), a story of the 📚 Story plan (found by its title,
+    // as its number may have changed), or an own idea; with its take
+    function serDraftFrom(src) {
+      src = src || {};
+      const plan = src.plan ? ((S.activeSeries?.planned_episodes || []).find(p => src.plan_title && p.title === src.plan_title)?.num || src.plan) : 0;
+      return (src.set_id ? `Set ${src.set_n || "(deleted)"} · Option ${(+src.idx || 0) + 1}` : plan ? `📚 Story ${plan}` : "Your own idea")
+        + (src.take ? ` · Take ${src.take}` : "");
+    }
     function serDraftsBarHtml() {
       const list = S.draftList || [];
       if (!list.length) return `<div id="ser_kept_bar"></div>`;
@@ -24041,14 +24062,14 @@
           <span style="font-weight:500;color:var(--dim)">· pick the one to review and make; the others stay saved until you approve or delete them</span></div>
         <div class="ser-kept-grid">${list.slice().reverse().map(x => {
           const src = x.source || {}, on = x.id === cur, old = serDraftOutdated(x);
-          const from = (src.set_id ? `Set ${src.set_n || "(deleted)"} · Option ${(+src.idx || 0) + 1}` : "Your own idea")
-            + (src.take ? ` · Take ${src.take}` : "");
-          const redo = src.rewrite_of_take ? `rewrite of Take ${src.rewrite_of_take}` : src.rewrite_of ? "a rewrite" : "";
+          const from = serDraftFrom(src);
+          const redo = [src.rewrite_of_take ? `rewrite of Take ${src.rewrite_of_take}` : src.rewrite_of ? "a rewrite" : "",
+            (src.differs_from || []).length ? `told differently from Take ${src.differs_from.join(", ")}` : ""].filter(Boolean).join(" · ");
           const hl = serKeptHealth(x);
           return `<div class="ser-kept ${on ? "on" : ""}" data-act="ser-draft-open" data-id="${esc(x.id)}" role="button" tabindex="0"
               title="${esc(x.title || "")} · ${x.scenes} scenes · written ${esc(when(x.written_at))}${x.ep ? ` for Episode ${x.ep}` : ""}${old ? ` · ${old}` : ""}">
             <div class="ser-kept-head">
-              <span class="ser-kept-top">${on ? "✓ Open · " : ""}${esc(from)}${x.ep ? ` · for Ep ${x.ep}` : ""}</span>
+              <span class="ser-kept-top">${on ? "✓ Open · " : ""}${esc(from)}${S.draftNextEp ? ` · becomes Ep ${S.draftNextEp}` : x.ep ? ` · for Ep ${x.ep}` : ""}</span>
               <button type="button" class="btn sm icon ghost ser-kept-del" data-act="ser-draft-del" data-id="${esc(x.id)}" title="Delete this script">🗑️</button>
             </div>
             <div class="ser-kept-main">
@@ -25979,9 +26000,10 @@
 
       // 1. Pitches Tab
       if (S.serTab === "pitches") {
-        serPitchSync(s, epCount + 1);   // the saved sets for this episode (pitches.json; no AI call)
+        const nextEp = serNextEp(s);   // (after the episodes being made too)
+        serPitchSync(s, nextEp);   // the saved sets for this episode (pitches.json; no AI call)
         if (S.draftListFor !== s.id) serDraftListLoad();   // the kept scripts (for "Open it" on a suggestion)
-        const ps = S.pitchSets && S.pitchSets.sid === s.id && S.pitchSets.ep === epCount + 1 ? S.pitchSets : null;
+        const ps = S.pitchSets && S.pitchSets.sid === s.id && S.pitchSets.ep === nextEp ? S.pitchSets : null;
         const sets = ps?.sets || [];
         const cur = sets.find(x => x.id === S.pitchSetId) || sets[sets.length - 1] || null;
         S.serPitches = cur ? cur.pitches : (ps ? [] : S.serPitches);
@@ -25991,7 +26013,7 @@
         const estTotalSec = targetScenes * sceneDur;
         const estMins = Math.round(estTotalSec / 60);
         // your own planned story for this episode (from the pasted plan, or an idea you wrote and kept): it comes first
-        const plan = (s.planned_episodes || []).find(x => x.num === epCount + 1) || null;
+        const plan = serNextStory(s);   // the story up next (the first one not made into an episode yet)
         const planText = plan ? [plan.title, plan.premise].filter(Boolean).join(": ") : "";
         // the story in the box already has its script (waiting in Script Review, or being made): the box and Write are
         // locked, so the same story is not written twice by mistake. Picking another story (📥 Use this) unlocks them.
@@ -25999,7 +26021,7 @@
         bodyHtml = `
       <div style="margin-bottom:18px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
         <div>
-          <h3 style="font-size:16px;font-weight:600">💡 AI Continuation Pitches (Episode ${epCount + 1})</h3>
+          <h3 style="font-size:16px;font-weight:600">💡 AI Continuation Pitches (Episode ${nextEp})</h3>
           <p class="sub">Analyzed from past episodes and ongoing world lore in ${lang.toUpperCase()}. Every set is kept; nothing is lost on a reload.</p>
         </div>
         <!-- the saved sets (Set 1, Set 2…) beside the button that makes a new one -->
@@ -26050,7 +26072,7 @@
         </div>
       </div>
 
-      ${serCastCardHtml(s, epCount + 1)}
+      ${serCastCardHtml(s, serNextEp(s))}
       <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(280px, 1fr));gap:16px;margin-bottom:32px;align-items:start">
         ${pitches.length ? pitches.map((p, i) => `
           <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;padding:20px;border-radius:14px;border:1px solid var(--line);background:var(--muted)">
@@ -26092,9 +26114,9 @@
           </div>
         `).join("") : `
           <div class="card" style="grid-column:1/-1;padding:32px;text-align:center;background:var(--muted)">
-            ${plan ? `<p class="sub" style="margin-bottom:12px">Story ${epCount + 1} from your plan is ready below, under 📝 From your plan: press <b>✍️ Write this script</b> there. Want different ideas as well? The AI can suggest some; your story stays.</p>
+            ${plan ? `<p class="sub" style="margin-bottom:12px">Story ${plan.num} from your plan is ready below, under 📝 From your plan: press <b>✍️ Write this script</b> there. Want different ideas as well? The AI can suggest some; your story stays.</p>
             <button class="btn" data-act="ser-fetch-pitches">✨ Get AI pitches instead</button>`
-            : `<p class="sub" style="margin-bottom:12px">No pitches generated yet for Episode ${epCount + 1}.</p>
+            : `<p class="sub" style="margin-bottom:12px">No pitches generated yet for Episode ${nextEp}.</p>
             <button class="btn primary" data-act="ser-fetch-pitches">✨ Generate AI Episode Pitches</button>`}
           </div>
         `}
@@ -26105,13 +26127,13 @@
       <!-- one place to write the script: the idea box (it holds this episode's planned story when there is one) -->
       <div class="card${plan ? " ser-plan-card" : ""}" style="padding:22px;${plan ? "" : "background:var(--muted);border:1px solid var(--line);"}border-radius:14px">
         <h4 style="font-size:14px;font-weight:600;margin-bottom:6px">Or Enter Your Custom Seed Idea</h4>
-        ${plan ? `<div class="ser-plan-head"><span class="pill primary">📝 From your plan · Story ${epCount + 1}</span>${plan.title ? `<b>${esc(plan.title)}</b>` : ""}</div>
-        ${planLocked ? `<p class="sub ser-box-locked">🔒 ${plan.making_ep ? `Episode ${plan.making_ep} is being made from Story ${plan.num}.` : `A script is already written from Story ${plan.num}: it's waiting in Script Review. Approve it there to make Episode ${epCount + 1}.`} To write another story for Episode ${epCount + 1}, press <b>📥 Use this</b> on it in the Story plan: this box then opens again.
+        ${plan ? `<div class="ser-plan-head"><span class="pill primary">📝 From your plan · Story ${plan.num} → Episode ${nextEp}</span>${plan.title ? `<b>${esc(plan.title)}</b>` : ""}</div>
+        ${planLocked ? `<p class="sub ser-box-locked">🔒 ${plan.making_ep ? `Episode ${plan.making_ep} is being made from Story ${plan.num}.` : `A script is already written from Story ${plan.num}: it's waiting in Script Review. Approve it there to make Episode ${nextEp}.`} To write another story for Episode ${nextEp}, press <b>📥 Use this</b> on it in the Story plan: this box then opens again.
           ${plan.making_ep ? `<button type="button" class="btn sm" data-act="ser-tab" data-t="prod">🎬 Production</button>` : `<button type="button" class="btn sm" data-act="ser-tab" data-t="script">📝 Open Script Review</button>`}</p>`
-        : `<p class="sub" style="font-size:12px;margin-bottom:12px">${plan.full ? "" : `💭 This is still a short idea: <button type="button" class="btn sm" data-act="ser-plan-grow" data-n="${plan.num}">✍️ Write the full story</button> first for a better script. `}Story ${epCount + 1} is in the box: change it if you like, then write the script, which makes it Episode ${epCount + 1}. It stays in your plan until then.</p>`}`
-        : `<p class="sub" style="font-size:12px;margin-bottom:12px">Write a specific direction, topic, or quest for Episode ${epCount + 1}:</p>`}
+        : `<p class="sub" style="font-size:12px;margin-bottom:12px">${plan.full ? "" : `💭 This is still a short idea: <button type="button" class="btn sm" data-act="ser-plan-grow" data-n="${plan.num}">✍️ Write the full story</button> first for a better script. `}Story ${plan.num} is in the box: change it if you like, then write the script, which makes it Episode ${nextEp}. It stays in your plan until then.</p>`}`
+        : `<p class="sub" style="font-size:12px;margin-bottom:12px">Write a specific direction, topic, or quest for Episode ${nextEp}:</p>`}
         <div style="display:flex;gap:10px">
-          <textarea id="ser_custom_prompt" data-ep="${epCount + 1}" rows="${S.serSeedIdea || planText ? 5 : 1}" placeholder="e.g. A 3D animated episode where our friends build a wooden treehouse..." style="flex:1;font-size:13px"${planLocked ? ` readonly class="ser-box-ro" title="Story ${plan.num} already has its script: pick another story with 📥 Use this to write a new one"` : ""}>${esc(planLocked ? planText : S.serSeedIdea || planText)}</textarea>
+          <textarea id="ser_custom_prompt" data-ep="${nextEp}" rows="${S.serSeedIdea || planText ? 5 : 1}" placeholder="e.g. A 3D animated episode where our friends build a wooden treehouse..." style="flex:1;font-size:13px"${planLocked ? ` readonly class="ser-box-ro" title="Story ${plan.num} already has its script: pick another story with 📥 Use this to write a new one"` : ""}>${esc(planLocked ? planText : S.serSeedIdea || planText)}</textarea>
           ${planLocked ? `<button class="btn primary" disabled title="Story ${plan.num} already has its script${plan.making_ep ? " (being made)" : " in Script Review"}: pick another story with 📥 Use this to write a new one">✍️ Write this script (${targetScenes} scenes, ~${estMins}m)</button>`
             : writeScriptBtn("custom", `<button class="btn primary" data-act="ser-custom-script">✍️ Write this script (${targetScenes} scenes, ~${estMins}m)</button>`, "btn primary", "")}
         </div>
@@ -26250,19 +26272,13 @@
           <div>
             <h4 style="font-size:15px;font-weight:700">🎬 Episodic Scene Breakdown (${sc.scenes.length} Scenes)</h4>
             ${sc.fallback ? `<div style="font-size:12.5px;color:var(--bad);background:var(--bad-soft);border-radius:8px;padding:8px 12px;margin:4px 0">⚠️ <b>The AI could not write this script</b> (${esc(sc.fallback_reason || "no answer")}), so this is the built-in example story, without acting. Press <b>Regenerate script</b> to ask the AI again.</div>` : ""}
-            ${(sc.cast_check?.missing || []).length ? `<div style="font-size:12px;color:var(--bad);background:var(--bad-soft);border-radius:8px;padding:6px 10px;margin:4px 0;display:flex;align-items:center;flex-wrap:wrap;gap:8px"><span>⚠️ No lines for: <b>${sc.cast_check.missing.map(esc).join(", ")}</b>. Press Re-write Script, or add a scene for them:</span><button type="button" class="btn sm primary" data-act="ser-ai-add-missing" data-who="${esc(sc.cast_check.missing.join(", "))}" style="padding:3px 10px;font-size:11.5px">✨ Add Scene for ${esc(sc.cast_check.missing.join(", "))}</button></div>` : (sc.cast?.length ? `<div style="font-size:12px;color:var(--good);margin:4px 0">✓ Cast: ${sc.cast.map(esc).join(", ")}</div>` : "")}
+            ${(sc.cast_check?.missing || []).length ? `<div style="font-size:12px;color:var(--bad);background:var(--bad-soft);border-radius:8px;padding:6px 10px;margin:4px 0;display:flex;align-items:center;flex-wrap:wrap;gap:8px"><span>⚠️ No lines for: <b>${sc.cast_check.missing.map(esc).join(", ")}</b>. Press ✨ Re-write Script, or ✨ AI Write Scene on a scene they could join.</span></div>` : (sc.cast?.length ? `<div style="font-size:12px;color:var(--good);margin:4px 0">✓ Cast: ${sc.cast.map(esc).join(", ")}</div>` : "")}
             <p class="sub" id="ser_est_dur_hdr" style="font-size:12px;margin:0">${serLengthText(sc)}</p>
           </div>
           <div class="row" style="gap:8px">
             ${writeScriptBtn(((s0) => s0.set_id ? `p:${s0.set_id}:${+s0.idx}` : "regen")((S.draftList || []).find(x => x.id === sc._draft_id)?.source || {}), `<button type="button" class="btn sm" data-act="ser-regen-script" style="display:flex;align-items:center;gap:6px" title="Write the whole episode again with AI: the new script is kept beside this one (nothing is overwritten)">
               ✨ Re-write Script
             </button>`, "btn sm", "display:flex;align-items:center;gap:6px")}
-            <button type="button" class="btn sm primary" data-act="ser-ai-add-scene" style="display:flex;align-items:center;gap:6px;box-shadow:0 1px 4px rgba(249,115,22,0.2)" title="AI generates next scene continuing from current story context">
-              ✨ ✨ AI Generate Next Scene
-            </button>
-            <button type="button" class="btn sm ghost" data-act="ser-add-scene" style="display:flex;align-items:center;gap:6px" title="Add blank manual scene">
-              ➕ Blank Scene
-            </button>
           </div>
         </div>
 
@@ -26346,14 +26362,6 @@
             </div>`;
           }).join("")}
 
-          <div style="display:flex;justify-content:center;align-items:center;gap:12px;padding:16px 10px;flex-wrap:wrap">
-            <button type="button" class="btn primary" data-act="ser-ai-add-scene" style="padding:10px 24px;font-size:14px;border-radius:10px;display:flex;align-items:center;gap:8px;box-shadow:0 2px 10px rgba(249,115,22,0.25)">
-              ✨ AI Generate Next Scene (Scene ${sc.scenes.length + 1})
-            </button>
-            <button type="button" class="btn ghost" data-act="ser-add-scene" style="padding:10px 18px;font-size:13px;border-radius:10px;display:flex;align-items:center;gap:6px">
-              ➕ Add Blank Scene
-            </button>
-          </div>
         </div>
       `;
         } else {
@@ -27545,12 +27553,11 @@
         }
         if (a === "ser-plan-edit") { serPlanEditDlg(d.n ? Number(d.n) : null); return; }
         if (a === "ser-plan-grow") { serPlanEditDlg(Number(d.n), "grow"); return; }
-        if (a === "ser-plan-move") { serPlanEditDlg(Number(d.n), "move"); return; }
         if (a === "ser-plan-use") {   // a full story from the plan into the idea box, ready to write its script
           const s = S.activeSeries, p = (s?.planned_episodes || []).find(x => x.num === Number(d.n)); if (!p) return;
-          const next = (s.episodes || []).length + 1;
-          // a later episode's story chosen for the next one: it moves up, and the next one's idea takes its place,
-          // so the plan, the card above the box and the box all show the same story (nothing is lost)
+          const nx = serNextStory(s), next = nx ? nx.num : p.num;
+          // a later story chosen for the next episode: it takes the place of the story up next, which moves to its
+          // number, so the plan, the card above the box and the box all show the same story (nothing is lost)
           if (p.num !== next) {
             const cur = (s.planned_episodes || []).find(x => x.num === next);
             const ok = await ask(`Make this Story ${next}?`, cur
@@ -27559,7 +27566,8 @@
             if (!ok) return;
             const url = `/api/series/${encodeURIComponent(s.id)}/planned-episodes`;
             try {
-              let r = await send(url, { num: next, title: p.title, premise: p.premise, full: !!p.full, used: false });
+              // (keep_numbers: the plan is numbered 1, 2, 3 again only after the second half of the swap)
+              let r = await send(url, { num: next, title: p.title, premise: p.premise, full: !!p.full, used: false, keep_numbers: true });
               r = await send(url, cur ? { num: p.num, title: cur.title, premise: cur.premise, full: !!cur.full, used: false }
                 : { num: p.num, title: "", premise: "" });
               S.activeSeries.planned_episodes = r.planned_episodes;
@@ -27588,9 +27596,8 @@
         }
         if (a === "ser-plan-build") {   // the idea box (a few words, nothing, or a free AI's answer) → a whole story
           const s = S.activeSeries; if (!s) return;
-          const epCount = (s.episodes || []).length;
           const num = Number($('[data-act="ser-plan-save"]')?.dataset.n || $("#sp_num")?.value || 0);
-          if (!num || num <= epCount) return toast(`Pick an episode that is not made yet (${epCount + 1} or later)`, "warn");
+          if (!num || num < 1) return toast("Pick the story number first", "warn");
           const win = b.closest("form"), sid = s.id;
           const done = busy(b, serLooksPasted($("#sp_idea")?.value) ? "Reading…" : "Writing the story…");
           // while it is read, every other button waits (Cancel still closes the pop-up)
@@ -27648,13 +27655,13 @@
         if (a === "ser-plan-many-free") {   // every clashing episode to the next free number (nothing replaced)
           const s = S.activeSeries, rows = S.serPlanMany || []; if (!s) return;
           serPlanManyCheck();
-          const made = (s.episodes || []).length, planned = new Set((s.planned_episodes || []).map(p => p.num));
+          const planned = new Set((s.planned_episodes || []).map(p => p.num));
           const taken = new Set();
           let moved = 0;
           rows.forEach((r, i) => {
-            const clash = !r.num || r.num <= made || planned.has(r.num) || taken.has(r.num);
+            const clash = !r.num || r.num < 1 || planned.has(r.num) || taken.has(r.num);
             if (clash) {
-              let n = made + 1;
+              let n = 1;
               while (planned.has(n) || taken.has(n) || rows.some((o, j) => j > i && o.num === n)) n++;
               r.num = n; moved++;
               const box = $(`.sp-many-n[data-i="${i}"]`); if (box) box.value = n;
@@ -27697,24 +27704,23 @@
         }
         if (a === "ser-plan-save") {   // keep one planned episode (series.json, planned_episodes)
           const s = S.activeSeries; if (!s) return;
-          const epCount = (s.episodes || []).length;
           const num = d.n ? Number(d.n) : Number($("#sp_num")?.value || 0);
-          const from = d.from ? Number(d.from) : 0;   // moved from this (made) episode's number
           const title = $("#sp_title")?.value?.trim() || "", premise = $("#sp_premise")?.value?.trim() || "";
-          if (!num || num <= epCount) return toast(`Pick an episode that is not made yet (${epCount + 1} or later)`, "warn");
+          if (!num || num < 1) return toast("Pick the story number first", "warn");
           if (!title && !premise) return toast("Write a title or the story first", "warn");
           if (!d.n && (s.planned_episodes || []).some(p => p.num === num)) return toast(`Story ${num} already exists: edit it in the list`, "warn");
           const full = $("#sp_dlg")?.dataset.full === "1" || premise.length >= 300;   // a whole story, not a one-line idea
           const done = busy(b, "Saving…");
           try {
-            let r = await send(`/api/series/${encodeURIComponent(s.id)}/planned-episodes`, { num, title, premise, full, used: false });
-            if (from && from !== num) r = await send(`/api/series/${encodeURIComponent(s.id)}/planned-episodes`, { num: from, title: "", premise: "" });
+            const r = await send(`/api/series/${encodeURIComponent(s.id)}/planned-episodes`, { num, title, premise, full, used: false });
             S.activeSeries.planned_episodes = r.planned_episodes;
-            if (num === epCount + 1) S.serSeedIdea = "";   // the idea box shows the saved idea
+            // (the plan is numbered 1, 2, 3 with no gaps: a story added as Story 9 after Story 3 is Story 4)
+            const now = (r.planned_episodes || []).find(p => p.title === title && p.premise === premise)?.num || num;
+            if (now === serNextStory(S.activeSeries)?.num) S.serSeedIdea = "";   // the idea box shows the saved story
             S.serPlanOpen = true;
             $("#formdlg").close();
             drawSeriesStudio();
-            toast(`Story ${num} saved`, "ok");
+            toast(now !== num ? `Saved as Story ${now} (the stories are numbered with no gaps)` : `Story ${num} saved`, "ok");
           } catch (e) { toast(e.message || "Could not save the idea", "bad"); }
           finally { done(); }
           return;
@@ -27722,13 +27728,14 @@
         if (a === "ser-plan-del") {
           const s = S.activeSeries; if (!s) return;
           const num = Number(d.n), p = (s.planned_episodes || []).find(x => x.num === num);
+          const wasNext = !!p && serNextStory(s)?.num === num;
           if (!p || !(await ask(`Remove Story ${num}?`, `"${p.title || p.premise.slice(0, 60)}" is taken out of your story plan. Scripts and episodes already made are not touched.`, "Remove", true))) return;
           try {
             const r = await send(`/api/series/${encodeURIComponent(s.id)}/planned-episodes`, { num, title: "", premise: "" });
             S.activeSeries.planned_episodes = r.planned_episodes;
-            if (num === (s.episodes || []).length + 1) S.serSeedIdea = "";
+            if (wasNext) S.serSeedIdea = "";   // (the box shows the next story now)
             drawSeriesStudio();
-            toast(`Story ${num} removed`, "ok");
+            toast(`Story ${num} removed${(s.planned_episodes || []).some(p => p.num > num) ? "; the stories after it moved up one" : ""}`, "ok");
           } catch (e) { toast(e.message || "Could not remove the idea", "bad"); }
           return;
         }
@@ -28062,7 +28069,7 @@
         if (a === "ser-draft-del") {
           const x = (S.draftList || []).find(y => y.id === d.id);
           const xs = x?.source || {};
-          const which = (xs.set_id ? `Set ${xs.set_n || "(deleted)"} · Option ${(+xs.idx || 0) + 1}` : "Your own idea") + (xs.take ? ` · Take ${xs.take}` : "");
+          const which = serDraftFrom(xs);
           if (!await ask("Delete this script?", `${which}: "${x?.title || "This script"}" is removed from the kept scripts, with its acting. Writing it again would be a new AI request.`, "Delete", true)) return;
           try {
             const r = await send(`/api/series/${encodeURIComponent(S.activeSeriesId)}/draft?id=${encodeURIComponent(d.id)}`, {}, "DELETE");
@@ -28493,7 +28500,7 @@
           return;
         }
         if (a === "ser-fetch-pitches") {   // one AI request: a new set, kept in pitches.json with the others
-          const ep = (S.activeSeries?.episodes || []).length + 1;
+          const ep = serNextEp(S.activeSeries);
           const done = busy(b, "Writing 3 new ideas (up to a minute)…");
           try {
             const r = await send(`/api/series/${encodeURIComponent(S.activeSeriesId)}/pitch-sets`,
@@ -28611,7 +28618,7 @@
           const set = S.pitchSets?.sets?.find(x => x.id === S.pitchSetId) || S.pitchSets?.sets?.[S.pitchSets.sets.length - 1];
           return writeScript(`p:${set?.id || ""}:${idx}`, targetScenes, {   // (the set and the option: no other set looks busy)
             pitch,
-            ep: (S.activeSeries?.episodes || []).length + 1,
+            ep: serNextEp(S.activeSeries),
             pitch_ref: set ? { set_id: set.id, idx } : undefined,
             target_scenes: targetScenes,
             scene_duration: sceneDur,
@@ -28629,9 +28636,9 @@
           serKeepIdea(promptText, true);   // and kept with the show, so it is never lost (marked as used)
           // the script remembers its story (Story N, for Episode N): the story's row then shows 📝 Script written,
           // and later ⏳ in production and ✅ Episode N
-          const planNum = (S.activeSeries?.episodes || []).length + 1;
+          const planNum = serNextStory(S.activeSeries)?.num || 0;   // (the box shows the story up next, when there is one)
           return writeScript("custom", targetScenes, {
-            plan_num: planNum,
+            plan_num: planNum || undefined,
             pitch: promptText,
             target_scenes: targetScenes,
             scene_duration: sceneDur,
@@ -28648,70 +28655,6 @@
               S.draftScript.scenes[idx][fld] = fld === "duration_sec" ? (Number(el.value) || 55) : el.value;
             }
           });
-        }
-        if (a === "ser-ai-add-scene") {
-          syncDomToDraftScript();
-          if (!S.draftScript) S.draftScript = { title: "New Episode", synopsis: "", scenes: [] };
-          if (!S.draftScript.scenes) S.draftScript.scenes = [];
-          const n = S.draftScript.scenes.length + 1;
-          const done = busy(b, `AI writing Scene ${n}…`);
-          try {
-            const sceneDur = S.serSceneDur || 60;
-            const res = await send(`/api/series/${encodeURIComponent(S.activeSeriesId)}/generate-scene`, {
-              title: S.draftScript.title,
-              synopsis: S.draftScript.synopsis,
-              scenes: S.draftScript.scenes,
-              target_scene_num: n,
-              scene_duration: sceneDur,
-              draft_how: "add", draft_idx: n - 1, draft_id: S.draftScript?._draft_id   // (kept by the server the moment it is written)
-            });
-            if (res && (res.dialogue || res.visual_prompt)) {
-              res.scene_num = n;
-              S.draftScript.scenes.push(res);
-              serDraftSaveNow();
-              toast(`✨ AI generated Scene ${n}: "${res.setting || ''}"!`, "ok");
-            } else {
-              toast("Could not generate scene with AI", "bad");
-            }
-          } catch (err) {
-            toast(err.message || "Failed to generate scene", "bad");
-          } finally {
-            done();
-          }
-          return drawSeriesStudio();
-        }
-        if (a === "ser-ai-add-missing") {
-          syncDomToDraftScript();
-          if (!S.draftScript) S.draftScript = { title: "New Episode", synopsis: "", scenes: [] };
-          if (!S.draftScript.scenes) S.draftScript.scenes = [];
-          const who = (d.who || "").trim();
-          const n = S.draftScript.scenes.length + 1;
-          const done = busy(b, `AI writing Scene ${n} for ${who}…`);
-          try {
-            const res = await send(`/api/series/${encodeURIComponent(S.activeSeriesId)}/generate-scene`, {
-              title: S.draftScript.title,
-              synopsis: S.draftScript.synopsis,
-              scenes: S.draftScript.scenes,
-              target_scene_num: n,
-              scene_duration: S.serSceneDur || 60,
-              instruction: `Feature ${who} prominently with clear dialogue and action continuing the episode story so ${who} is included.`,
-              draft_how: "add", draft_idx: n - 1, draft_id: S.draftScript?._draft_id
-            });
-            if (res && (res.dialogue || res.visual_prompt)) {
-              res.scene_num = n;
-              S.draftScript.scenes.push(res);
-              serDraftSaveNow();
-              if (S.draftScript.cast_check) S.draftScript.cast_check.missing = [];
-              toast(`✨ Added Scene ${n} for ${who}!`, "ok");
-            } else {
-              toast("Could not generate scene with AI", "bad");
-            }
-          } catch (err) {
-            toast(err.message || "Failed to generate scene", "bad");
-          } finally {
-            done();
-          }
-          return drawSeriesStudio();
         }
         if (a === "ser-ai-write-scene") {
           syncDomToDraftScript();
@@ -28733,6 +28676,9 @@
             if (res && (res.dialogue || res.visual_prompt)) {
               res.scene_num = idx + 1;
               Object.assign(cur, res);
+              // shown first, then saved: the save copies what the boxes on screen say into the script, and they still
+              // said the scene's old name, lines and prompt (4 December: the AI's new ones were lost that way)
+              drawSeriesStudio();
               serDraftSaveNow();
               toast(`✨ Scene ${idx + 1} generated from story context!`, "ok");
             } else {
@@ -28743,30 +28689,6 @@
           } finally {
             done();
           }
-          return drawSeriesStudio();
-        }
-        if (a === "ser-add-scene") {
-          syncDomToDraftScript();
-          if (!S.draftScript) S.draftScript = { title: "New Episode", synopsis: "", scenes: [] };
-          if (!S.draftScript.scenes) S.draftScript.scenes = [];
-          const n = S.draftScript.scenes.length + 1;
-          const chars = (S.activeSeries?.characters || []);
-          const defSpk = chars.length ? chars[(n - 1) % chars.length].name : "Narrator";
-          const defVoice = chars.length ? (chars[(n - 1) % chars.length].voice_id || "en-US-ChristopherNeural") : "en-US-ChristopherNeural";
-          const defStyle = S.activeSeries?.visual_style || "high-gloss 3D Pixar toy CGI, octane render, soft volumetric lighting, vibrant primary colors, 8k";
-          const sceneDur = S.serSceneDur || 60;
-          S.draftScript.scenes.push({
-            scene_num: n,
-            duration_sec: sceneDur,
-            setting: `Scene ${n} Setting`,
-            characters: chars.map(c => c.name),
-            speaker: defSpk,
-            voice_id: defVoice,
-            camera_motion: "dolly_in",
-            dialogue: "Type detailed dialogue and storytelling narrative for this scene...",
-            visual_prompt: `Close-up 3D render of ${defSpk} in vibrant 3D animated environment, rich depth of field, ${defStyle}`
-          });
-          toast(`Added Scene ${n} (${sceneDur}s)!`, "ok");
           return drawSeriesStudio();
         }
         if (a === "ser-del-scene") {
@@ -28806,7 +28728,7 @@
             const h = serScriptHealth(S.draftScript);
             if (!h.ready) return toast("Not ready yet: " + h.why.join("; "), "warn");
           }
-          let epNum = S.draftScript?._ep_num || (S.activeSeries?.episodes || []).length + 1;
+          let epNum = S.draftScript?._ep_num || serNextEp(S.activeSeries);
           if (!S.draftScript?._ep_num) try { epNum = (await api(`/api/series/${encodeURIComponent(S.activeSeriesId)}/next-episode`)).ep_num || epNum; } catch { }
           const done = busy(b, "Starting…");
           try {
@@ -28902,7 +28824,7 @@
             const h = serScriptHealth(S.draftScript);
             if (!h.ready) return toast("Not ready yet: " + h.why.join("; "), "warn");
           }
-          let epNum = S.draftScript?._ep_num || (S.activeSeries?.episodes || []).length + 1;
+          let epNum = S.draftScript?._ep_num || serNextEp(S.activeSeries);
           if (!S.draftScript?._ep_num) try { epNum = (await api(`/api/series/${encodeURIComponent(S.activeSeriesId)}/next-episode`)).ep_num || epNum; } catch { }
           const done = busy(b, "Launching production…");
           try {

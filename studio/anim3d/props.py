@@ -249,13 +249,16 @@ def script_things(script: dict) -> list[str]:
     return uniq
 
 
-def prepare(series_id: str, script: dict, limit: int = 12, say=None) -> list[str]:
+def prepare(series_id: str, script: dict, limit: int = 12, say=None, tried: set | None = None) -> list[str]:
     """Before an episode is made: every thing the script names gets a look (library or AI design), at most
-    `limit` new ones. Returns the names that were added to the vault. say(detail, frac) is told each one."""
+    `limit` new ones. Returns the names that were added to the vault. say(detail, frac) is told each one.
+    tried: names this episode already asked for and got no look (studio/production.py prep_memo): skipped, and
+    the ones that get no look now are added to it, so a resume does not ask again."""
     s = memory.get_series(series_id) or {}
     people = {c.get("name", "").lower() for c in s.get("characters", [])}
     added = []
-    todo = [n for n in script_things(script) if n not in people and not find(s, n)][:limit]
+    tried = tried if tried is not None else set()
+    todo = [n for n in script_things(script) if n not in people and n not in tried and not find(s, n)][:limit]
     for k, name in enumerate(todo):
         if len(added) >= limit or find(s, name):
             continue
@@ -265,4 +268,6 @@ def prepare(series_id: str, script: dict, limit: int = 12, say=None) -> list[str
         if rec and rec.get("id"):
             added.append(rec["name"])
             s = memory.get_series(series_id) or s
+        else:
+            tried.add(name)
     return added

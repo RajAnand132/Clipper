@@ -481,6 +481,30 @@ def _fallback_pitches(ep_num: int, chars: list) -> list[dict]:
 
 # ---------------------------------------------------------------- Script Generation
 
+def takes_rule(other_takes: list | None) -> str:
+    """Take 2, 3...: the takes already written from this idea, and the rule to tell it another way (same idea and
+    characters, a different route: opening, trouble, twist, places, jokes and lines)."""
+    takes = [t for t in other_takes or [] if isinstance(t, dict) and (t.get("title") or t.get("scenes"))]
+    if not takes:
+        return ""
+    told = []
+    for t in takes:
+        head = f"- Take {t['take']}" if t.get("take") else "- An earlier take"
+        told.append(f"{head}: \"{_safe_text(t.get('title'))}\". {_safe_text(t.get('synopsis'))}\n  Its scenes: "
+                    + " | ".join(_safe_text(x) for x in t.get("scenes") or []))
+    return ("\nANOTHER TAKE OF THIS IDEA: it was written before, like this:\n" + "\n".join(told) + "\n"
+            "Write a CLEARLY DIFFERENT take. Keep the idea, its main characters and the kind of ending it promises, but "
+            "tell it another way: a different opening moment, different trouble and obstacles in the middle, a "
+            "different twist, other places where the story allows, and new jokes and lines. Do not reuse those scenes, "
+            "their order or their lines, and give it a new title. If a STORY OUTLINE is given above, keep its key "
+            "moments but reach them by different routes.\n")
+
+
+def _safe_text(v) -> str:
+    """A bit of an earlier script put into a prompt: one line, no quotes to break out of."""
+    return str(v or "").replace("\n", " ").replace('"', "'").strip()
+
+
 def generate_episode_script(
     series_id: str,
     pitch_or_idea: dict | str,
@@ -488,10 +512,12 @@ def generate_episode_script(
     scene_duration: int = 60,
     target_duration_min: float | None = None,
     cast: list | None = None,
-    newcomer: bool = False
+    newcomer: bool = False,
+    other_takes: list | None = None
 ) -> dict:
     """Generates the full scene-by-scene script with dialogues and 3D visual generation prompts for long-form videos.
-    cast: the Vault characters this episode must use (each gets real lines); newcomer: introduce one new character."""
+    cast: the Vault characters this episode must use (each gets real lines); newcomer: introduce one new character;
+    other_takes: the takes already written from this same idea (studio/drafts.py earlier_takes): this one differs."""
     ctx = memory.get_continuity_context(series_id)
     if not ctx:
         return {}
@@ -529,6 +555,7 @@ def generate_episode_script(
             pitch_text += f"\nIntroduce New Character: {nc.get('name')} ({nc.get('species')}) - {nc.get('visual_anchor')}"
     else:
         pitch_text = f"User Premise: {pitch_or_idea}"
+    take_rule = takes_rule(other_takes)
 
     lang_rule = (
         f"Language Requirement: HINDI. Write the episode title, synopsis, unresolved_hook, and character dialogues in natural, engaging Hindi (Devanagari script), e.g. 'अरे देखो! यहाँ क्या है!'. Default narrator voice_id: '{def_narrator_voice}'."
@@ -559,7 +586,7 @@ CHARACTER VAULT & VISUAL ANCHORS:
 
 EPISODE PREMISE:
 {pitch_text}
-{cast_rule}
+{take_rule}{cast_rule}
 {_shape_rule(shape)}{variety_rule(target_scenes) if theme not in NO_SHAPES else ""}
 TASK:
 Write a complete, captivating, long-form YouTube episode script with EXACTLY {target_scenes} scenes (target duration: ~{target_min} minutes total).
@@ -936,9 +963,14 @@ MANDATORY RULES:
    - Include character visual anchors, camera perspective, lighting, rich textures, and dramatic 3D composition.
 4. CAMERA MOTION:
    - Select the most cinematic camera movement: 'dolly_in', 'dolly_out', 'pan_left', 'pan_right', 'zoom_in', 'zoom_out', or 'orbit'.
-5. PLACE ('set'): {{"place": what the place is, "kit": the closest of {_kit_list()}, "location_name": the place's
-   name}}. When the scene happens in one of the KNOWN PLACES, use its exact name; when it stays where the scene before
-   was, use that scene's place.
+5. PLACE ('set'): {{"place": what the place is, "kit": the closest of {_kit_list()} (indoors only when the scene
+   is inside a room: a courtyard, आँगन, yard, garden or street is outdoors, e.g. village; "new" ONLY for a place unlike
+   all of these), "location_name": the place's name, "era": ancient|modern|future, "culture": indian|western|japanese,
+   "time": dawn|morning|noon|golden|dusk|night|midnight, "weather": clear|overcast|rain|storm|fog|snow, "mood": one or
+   two words, "landmarks": 1-3 things seen there}} (time, weather, era and culture: exactly one of those words). When
+   the scene happens in one of the KNOWN PLACES, use its exact name; when it stays where the scene before was, use that
+   scene's place, time and weather.
+6. 'setting': a short name for the scene (where it is and what happens), never "Scene N Setting".
 """
 
     models = ai.models() or ["gemini-2.5-flash", "gemini-3.5-flash-lite"]
@@ -957,15 +989,25 @@ MANDATORY RULES:
                         res["voice_id"] = def_narrator_voice
                 if not res.get("camera_motion"):
                     res["camera_motion"] = "dolly_in"
-                if not res.get("setting"):
-                    res["setting"] = f"Scene {target_scene_num} Setting"
+                if not str(res.get("setting") or "").strip() or re.fullmatch(r"scene \d+ setting", str(res["setting"]).strip(), re.I):
+                    st0 = res.get("set") if isinstance(res.get("set"), dict) else {}
+                    res["setting"] = str(st0.get("place") or st0.get("location_name") or f"Scene {target_scene_num}")
+                if isinstance(res.get("set"), dict):   # in the pickers' words (Night -> night, "Clear starry night" -> clear)
+                    from studio.anim3d import sets as _sets
+                    res["set"] = _sets.tidy_set(res["set"])
                 if not res.get("characters"):
                     res["characters"] = [c["name"] for c in chars]
                 try:
                     from studio import production as _prod
                     from studio.anim3d import director as _dir
                     if not res.get("lines") and res.get("dialogue"):   # "कबीर: …" lines: one line per speaker
-                        res["lines"] = lines_from_dialogue(series_id, res)
+                        # (the people of this scene and of the episode count too: a newcomer not in the vault yet,
+                        # like चिपकू on 4 December, was given to the speaker before)
+                        known = list(res.get("characters") or [])
+                        for s0 in scenes:
+                            known += list(s0.get("characters") or []) + [ln.get("speaker") for ln in s0.get("lines") or []
+                                                                         if isinstance(ln, dict)]
+                        res["lines"] = lines_from_dialogue(series_id, res, known)
                     for ln in res.get("lines") or []:
                         sp = (ln.get("speaker") or "").strip()
                         if _prod.is_narrator(sp):
@@ -1622,7 +1664,7 @@ ACTING_SCHEMA = {
 }
 
 
-def lines_from_dialogue(series_id: str, scene: dict) -> list:
+def lines_from_dialogue(series_id: str, scene: dict, known: list | None = None) -> list:
     """A scene written as one block of text ("Narrator: …
 कबीर: …") as its lines, one per speaker: the way
     production splits it (production._split_dialogue), knowing the cast in both spellings (Kabeer and कबीर)."""
@@ -1632,6 +1674,10 @@ def lines_from_dialogue(series_id: str, scene: dict) -> list:
     for c in ser.get("characters") or []:
         if str(c.get("name_hi") or "").strip():
             index.setdefault(str(c["name_hi"]).strip().lower(), c)
+    for n in list(scene.get("characters") or []) + list(known or []):   # people of the scene not in the vault yet
+        n = str(n or "").strip()
+        if n and not _prod.is_narrator(n):
+            index.setdefault(n.lower(), {"name": n})
     return [{"speaker": who, "text": text} for who, text in _prod._split_dialogue(
         str(scene.get("dialogue") or ""), scene.get("speaker", "Narrator"), index)]
 

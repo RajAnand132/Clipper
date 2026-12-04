@@ -140,6 +140,38 @@ CULTURE_RULES = [
 ]
 TIMES = ["dawn", "morning", "noon", "golden", "dusk", "night", "midnight"]
 WEATHERS = ["clear", "overcast", "rain", "storm", "fog", "snow"]
+# a home's courtyard is outdoors (4 December: "गुल्लू का घर का आँगन" came with the bedroom kit)
+COURTYARD = r"आँगन|आंगन|अँगना|\baa?ngan\b|courtyard|backyard|front yard|\byard\b"
+
+
+def tidy_set(st: dict) -> dict:
+    """A scene's set as the AI wrote it, in the words the place, time and weather pickers use: "Night" -> night,
+    "Clear starry night" -> clear, "Contemporary village" -> modern, "Indian" -> indian. A word that fits nothing is
+    left out (the render then works it out from the scene, as before)."""
+    st = dict(st or {})
+    t = str(st.get("time") or "").strip().lower()
+    if t and t not in TIMES:
+        t = _first(TIME_RULES, t, "")
+    w = str(st.get("weather") or "").strip().lower()
+    if w and w not in WEATHERS:
+        w = _first(WEATHER_RULES, w, "") or ("clear" if re.search(r"clear|sunny|bright|starry|calm|fine|साफ", w) else "")
+    e = str(st.get("era") or "").strip().lower()
+    if e and e not in ("ancient", "modern", "future"):
+        e = _first(ERA_RULES, e, "") or ("modern" if re.search(r"modern|contemporary|present|today|आज", e) else "")
+    c = str(st.get("culture") or "").strip().lower()
+    if c and c not in ("indian", "western", "japanese", "british"):
+        c = _first(CULTURE_RULES, c, "")
+    for k, v in (("time", t), ("weather", w), ("era", e), ("culture", c)):
+        if v:
+            st[k] = v
+        else:
+            st.pop(k, None)
+    k = str(st.get("kit") or "").strip().lower()
+    if k:
+        st["kit"] = k
+    if k in INDOOR and re.search(COURTYARD, f"{st.get('place', '')} {st.get('location_name', '')}", re.I):
+        st["kit"] = "haveli" if re.search(r"haveli|हवेली|mansion", str(st.get("place", "")), re.I) else "village"
+    return st
 
 
 def _first(rules, text, default=None):
@@ -175,6 +207,9 @@ def scene_set(sc: dict, fmt: dict, series: dict, seed: int) -> dict:
                                                                 sc.get("setting", ""))).lower())
         if named and kit in BROADER.get(named, ()):
             kit = named
+        # a courtyard is outdoors: an indoor kit for "the house's courtyard" is the village's (a haveli's for one)
+        if kit in INDOOR and re.search(COURTYARD, " ".join(str(x) for x in (st.get("place", ""), st.get("location_name", ""))), re.I):
+            kit = "haveli" if re.search(r"haveli|हवेली|mansion", str(st.get("place", "")), re.I) else "village"
     if kit not in KITS:
         kit = _first(PLACE_RULES, text) or series.get("world_preset") or ("forest_autumn" if seed % 2 else "forest_green")
     # the scene before, in the same place (plan 20 part L): its time of day and weather go on, unless this scene's

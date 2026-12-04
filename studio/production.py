@@ -1075,6 +1075,32 @@ def _left_in_place(spec_file: Path) -> list | None:
     return out[:8]
 
 
+def prep_memo(ep_dir: Path) -> dict:
+    """What getting an episode ready has already done (prep.json in its folder), so a resume does not do it again:
+      "rows":      the finished "Getting ready" steps, shown as ♻️ Reused when a resume does not need them
+      "no_thing" / "no_move" / "no_place": names the AI could not give a look (or a movement) for this episode;
+                   asked once, not on every resume (the scene then uses its stand-in, as the first time)"""
+    try:
+        d = json.loads((Path(ep_dir) / "prep.json").read_text(encoding="utf-8"))
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def prep_memo_save(ep_dir: Path, **parts) -> None:
+    """Parts of prep.json written (the others kept)."""
+    try:
+        d = prep_memo(ep_dir)
+        d.update(parts)
+        f = Path(ep_dir) / "prep.json"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        tmp = f.with_suffix(".json.part")
+        tmp.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(f)
+    except OSError as e:
+        log.warning("prep.json not saved: %s", e)
+
+
 def build_episode(series: dict, ep_num: int, script: dict, ep_dir: Path, progress=None, on_status=None,
                   started_at: float | None = None, keep_finished: bool = False, prep=None) -> dict:
     """Render every scene, stitch, score and cut the short.
@@ -1097,15 +1123,18 @@ def build_episode(series: dict, ep_num: int, script: dict, ep_dir: Path, progres
     scenes = [normalize_scene(s, series, fmt, lang) for s in script.get("scenes", [])]
     _episode_cast_on_screen(scenes, script, series)
     series = _remember_places(scenes, series, fmt)
+    memo = prep_memo(ep_dir)   # (what a run before already tried: a resume does not ask the AI for it again)
+    no_look = {k: set(memo.get(k) or []) for k in ("no_thing", "no_move", "no_place")}
     if anim3d.enabled_for(fmt) and series.get("id"):   # every thing the script names gets its look first (Prop Vault)
         try:
             from studio import memory
             from studio.anim3d import props as _props
-            if _props.prepare(series["id"], {"scenes": scenes},
+            if _props.prepare(series["id"], {"scenes": scenes}, tried=no_look["no_thing"],
                               say=lambda d, f: say("Designing the things in the scenes", d, f)):
                 series = memory.get_series(series["id"]) or series
         except Exception as e:  # noqa: BLE001
             log.warning("preparing the episode's things failed: %s", e)
+        prep_memo_save(ep_dir, no_thing=sorted(no_look["no_thing"]))
         try:   # actions the lines mention that nobody was given: acted by who does them (when the studio can)
             from studio.anim3d import motions as _motions
             for _sc in scenes:
@@ -1115,7 +1144,7 @@ def build_episode(series: dict, ep_num: int, script: dict, ep_dir: Path, progres
         try:   # actions the acting asks for that are not hand-made: learned once (the Motion Vault), then kept
             from studio.anim3d import motions as _motions
             learned = _motions.prepare({"scenes": scenes}, (series.get("default_language") or "en").lower(),
-                                       series.get("title", ""),
+                                       series.get("title", ""), tried=no_look["no_move"],
                                        say=lambda d, f: say("Learning new movements", d, f))
             if learned:
                 log.info("learned new movements: %s", ", ".join(learned))
@@ -1123,14 +1152,16 @@ def build_episode(series: dict, ep_num: int, script: dict, ep_dir: Path, progres
                     _motions.act_mentions(_sc)
         except Exception as e:  # noqa: BLE001
             log.warning("learning the episode's new movements failed: %s", e)
+        prep_memo_save(ep_dir, no_move=sorted(no_look["no_move"]))
         try:   # places no set kit fits (a volcano lab, an ice palace): designed once and kept in the Location Vault
             from studio import memory
             from studio.anim3d import places as _places
             if _places.prepare(series["id"], scenes, (series.get("default_language") or "en").lower(),
-                               say=lambda d, f: say("Designing new places", d, f)):
+                               tried=no_look["no_place"], say=lambda d, f: say("Designing new places", d, f)):
                 series = memory.get_series(series["id"]) or series
         except Exception as e:  # noqa: BLE001
             log.warning("designing the episode's new places failed: %s", e)
+        prep_memo_save(ep_dir, no_place=sorted(no_look["no_place"]))
     carried: dict[str, list] = {}   # the things left standing in each place, for the next scene there
     onscreen: list = []   # what each scene really shows (studio/anim3d/onscreen.py)
 
