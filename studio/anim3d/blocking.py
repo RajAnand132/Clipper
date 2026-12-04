@@ -71,13 +71,124 @@ EMPH = re.compile(r"!|wow|amazing|वाह|अरे|कमाल|ज़बर�
 ASK = re.compile(r"\?|क्या |कैसे|क्यों|कौन|कहाँ|कब ")
 
 
+def _wings(c: dict) -> bool:
+    """Wings (a bird, a fairy): they stick out about a body's width to each side (parts.js wingPair)."""
+    return any(str(p.get("part") if isinstance(p, dict) else p).startswith("wings") for p in c["design"].get("parts") or [])
+
+
 def _half(c: dict) -> float:
-    """Half the floor space a character takes up, side to side."""
-    return 0.95 * float(c["design"].get("scale", 1)) + 0.35
+    """Half the floor space a character takes up, side to side (with room for the arms, and for wings)."""
+    s = float(c["design"].get("scale", 1))
+    return 0.95 * s + 0.35 + (0.45 * s if _wings(c) else 0.0)
+
+
+# how round each kind of body is (its radius at scale 1): a critter is a big ball (sph 0.85 in characters.js)
+BODY_R = {"critter": 0.85, "animal": 0.55, "robot": 0.5}
+
+
+def _body(c: dict) -> float:
+    """The body itself, as a circle on the floor: what another body must never walk into (4 December: people walked
+    through each other in "Gullu and the magic kite", Scene 9). Wings count: the bird's cut through faces."""
+    s = float(c["design"].get("scale", 1))
+    if c["design"].get("object"):   # a living thing (a kite with a face): about as wide as the thing
+        return 0.6 * s
+    return BODY_R.get(c["design"].get("type"), 0.36) * s + (0.55 * s if _wings(c) else 0.0)
 
 
 def _len(pts: list) -> float:
     return sum(math.dist(pts[i], pts[i + 1]) for i in range(len(pts) - 1))
+
+
+def _point_on(pts: list, f: float) -> tuple[float, float]:
+    """The point a fraction f of the way along a path (as runtime.js pointOn, without its easing)."""
+    d = max(0.0, min(1.0, f)) * _len(pts)
+    for i in range(len(pts) - 1):
+        seg = math.dist(pts[i], pts[i + 1])
+        if d <= seg or i == len(pts) - 2:
+            k = min(1.0, d / seg) if seg else 1.0
+            return (pts[i][0] + (pts[i + 1][0] - pts[i][0]) * k, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * k)
+        d -= seg
+    return tuple(pts[-1])
+
+
+def where_at(c: dict, t: float) -> tuple[float, float] | None:
+    """Where c is on the floor at time t, walking or standing (None: not on the set then)."""
+    if (c.get("show") is not None and t < c["show"]) or (c.get("hide") is not None and t >= c["hide"]):
+        return None
+    p = tuple(c.get("home") or (c["x"], c["z"]))
+    for w in sorted(c.get("walk") or [], key=lambda w: w["t0"]):
+        if t < w["t0"]:
+            break
+        if t <= w["t1"]:
+            return _point_on(w["pts"], (t - w["t0"]) / max(1e-6, w["t1"] - w["t0"]))
+        p = tuple(w["pts"][-1])
+    return p
+
+
+def _clash(c: dict, pts: list, t0: float, t1: float, cast: list, things=None, step: float = 0.15):
+    """The first moment walking pts from t0 to t1 would put c inside someone (or a thing): (where c would be,
+    who or what is in the way, where it is, which leg of the path), or None when the way is clear."""
+    me = _body(c)
+    n = max(1, int((t1 - t0) / step))
+    total = _len(pts) or 1e-6
+    for k in range(n + 1):
+        f = k / n
+        t = t0 + (t1 - t0) * f
+        m = _point_on(pts, f)
+        for o in cast:
+            if o is c:
+                continue
+            q = where_at(o, t)
+            if q is not None and math.dist(m, q) < me + _body(o) + 0.12:
+                return m, o, q, _leg(pts, f * total)
+        for tx, tz, rx, rz in things or []:
+            if abs(m[0] - tx) < rx + me and abs(m[1] - tz) < rz + me and not any(
+                    abs(e[0] - tx) < rx + me and abs(e[1] - tz) < rz + me for e in (pts[0], pts[-1])):
+                # (a walk from or to a spot already against the thing: not this walk's doing)
+                return m, None, (tx, tz, rx, rz), _leg(pts, f * total)
+    return None
+
+
+def _leg(pts: list, d: float) -> int:
+    for i in range(len(pts) - 1):
+        seg = math.dist(pts[i], pts[i + 1])
+        if d <= seg:
+            return i
+        d -= seg
+    return len(pts) - 2
+
+
+def _round(c: dict, pts: list, t0: float, t1: float, cast: list, things=None, tries: int = 3):
+    """A way round whoever (or whatever) stands in the way: a point to the side of them is added to the path, on the
+    side the walker is already passing (in front, towards the camera, when it is even). Returns (points, t1) at the
+    same pace, or None when there is no clear way within a few tries."""
+    speed = _len(pts) / max(0.05, t1 - t0)
+    for _ in range(tries):
+        hit = _clash(c, pts, t0, t1, cast, things)
+        if not hit:
+            return pts, t1
+        m, o, q, i = hit
+        a, b = pts[i], pts[i + 1]
+        dx, dz = b[0] - a[0], b[1] - a[1]
+        L = math.hypot(dx, dz) or 1e-6
+        nx, nz = -dz / L, dx / L   # sideways to the walk
+        if o is None:   # a thing: round its corner
+            tx, tz, rx, rz = q
+            gap = (max(rx, rz) + _body(c)) * 1.45 + 0.1   # (clear of its corners too)
+            q = (tx, tz)
+        else:
+            gap = _body(c) + _body(o) + 0.3
+        side = (m[0] - q[0]) * nx + (m[1] - q[1]) * nz
+        s = (1 if side > 0 else -1) if abs(side) > 0.05 else (1 if nz > 0 else -1)
+        wp = [round(q[0] + nx * s * gap, 2), round(q[1] + nz * s * gap, 2)]
+        if math.dist(wp, b) < 0.3 or math.dist(wp, a) < 0.3:
+            return None
+        rest = pts[i + 1:]
+        while len(rest) > 1 and math.dist(rest[0], q) < gap * 0.95:   # (a corner of the old way that is still in it)
+            rest = rest[1:]
+        pts = pts[:i + 1] + [wp] + rest
+        t1 = t0 + _len(pts) / speed
+    return None if _clash(c, pts, t0, t1, cast, things) else (pts, t1)
 
 
 EDGE_Z = {"station": -2.1}   # where the floor the characters stand on ends behind them (the platform's edge)
@@ -95,8 +206,42 @@ def setting(preset: str) -> str:
     return "outdoor"
 
 
-def arrange(cast: list[dict], preset: str, seed: int) -> None:
-    """Where everyone stands: a shuffled order across the set, a little curved so faces read; tighter in a coach."""
+# how the cast stands in a scene (plan 21 part 1, depth staging): picked per scene, never the same twice in a row
+LAYOUTS = ["row", "two_planes", "triangle", "diagonal", "near_far", "semicircle"]
+
+
+def layout_for(cast: list[dict], preset: str, turn: int, before: str | None = None) -> str:
+    """The scene's layout: the next one in turn that fits the cast and the place (a coach keeps its line; three people
+    make a triangle, a semicircle needs three; one person stands alone), never the one the scene before had."""
+    n = len(cast)
+    if n <= 1 or setting(preset) in ("aisle", "bus"):
+        return "row"
+    fits = {"row": True, "two_planes": n >= 2, "triangle": n >= 3, "diagonal": 2 <= n <= 4,
+            "near_far": n >= 2, "semicircle": n >= 3}
+    for k in range(len(LAYOUTS)):
+        lay = LAYOUTS[(turn + k) % len(LAYOUTS)]
+        if fits[lay] and lay != before:
+            return lay
+    return "row"
+
+
+def _depth_range(preset: str) -> tuple[float, float]:
+    """How far back and forward people may stand: in a room, inside its floor (the back wall and the counters behind)."""
+    if setting(preset) == "room":
+        return -2.5, 1.6
+    if preset in EDGE_Z:
+        return EDGE_Z[preset] + 0.4, 1.8
+    return -4.0, 2.2
+
+
+def arrange(cast: list[dict], preset: str, seed: int, layout: str | None = None, lead: str | None = None) -> None:
+    """Where everyone stands. layout (LAYOUTS): "row" a gently curved line (and None: the same, as before);
+    "two_planes" whoever speaks most in front, the listeners behind; "triangle" one in front, two behind either side;
+    "diagonal" a line going back into the place; "near_far" one close to the camera at the edge, the others further
+    back; "semicircle" round a middle. lead: who speaks most (in front)."""
+    if layout and layout != "row" and len(cast) >= 2 and setting(preset) not in ("aisle", "bus"):
+        _arrange_depth(cast, preset, seed, layout, lead)
+        return
     rng = random.Random(seed * 7 + 3)
     order = cast[:]
     rng.shuffle(order)
@@ -113,6 +258,129 @@ def arrange(cast: list[dict], preset: str, seed: int) -> None:
             c["z"] = round(c["z"] - 0.7, 3)
     for c in cast:   # face the middle, cheated towards the camera like TV cartoons do
         c["yaw"] = 0.0 if n == 1 else (0.75 if c["x"] < -0.2 else (-0.75 if c["x"] > 0.2 else 0.0))
+
+
+def clear_of(cast: list[dict], things: list) -> None:
+    """Moves anyone whose spot is inside a thing ((x, z, half along x, half along z)) to the nearest clear spot beside
+    it: in front, behind or to either side, whichever is nearest and clear of the others."""
+    def inside(x, z, c):
+        b = _body(c) + 0.1
+        return any(abs(x - tx) < rx + b and abs(z - tz) < rz + b for tx, tz, rx, rz in things)
+
+    def free(x, z, c):
+        return not inside(x, z, c) and all(math.dist((x, z), (o["x"], o["z"])) >= (_half(c) + _half(o)) * 0.85
+                                           for o in cast if o is not c)
+    for c in cast:
+        if not inside(c["x"], c["z"], c):
+            continue
+        best = None
+        for r in (0.4, 0.8, 1.2, 1.7, 2.3, 3.0, 3.8, 4.6, 5.5):
+            for dx, dz in ((0, 1), (1, 0), (-1, 0), (0, -1), (0.7, 0.7), (-0.7, 0.7)):
+                x, z = max(-6.5, min(6.5, c["x"] + dx * r)), max(-4.0, min(2.4, c["z"] + dz * r))
+                if free(x, z, c):
+                    best = (x, z)
+                    break
+            if best:
+                break
+        if best:
+            c["x"], c["z"] = round(best[0], 3), round(best[1], 3)
+
+
+def _arrange_depth(cast: list[dict], preset: str, seed: int, layout: str, lead: str | None) -> None:
+    """The layouts with depth (plan 21 part 1). Then the rules that keep everyone seen: whoever stands further back is
+    moved aside until nobody nearer the camera hides them (their sideways gap grows with the depth gap), and nobody
+    stands outside the place's floor."""
+    rng = random.Random(seed * 7 + 3)
+    zmin, zmax = _depth_range(preset)
+    first = next((c for c in cast if c["id"] == lead), None) or cast[0]
+    rest = [c for c in cast if c is not first]
+    rng.shuffle(rest)
+    rest.sort(key=lambda c: _body(c))   # (the small ones nearer the front of the back group)
+
+    def row(group, z, gap=1.0, x0=0.0):
+        widths = [2 * _half(c) * gap for c in group]
+        x = x0 - sum(widths) / 2
+        for c, w in zip(group, widths):
+            c["x"], c["z"] = x + w / 2, z
+            x += w
+
+    side = rng.choice([-1, 1])
+
+    def gaps(group):
+        """The open places between (and beside) the people of a row behind: where someone in front hides nobody."""
+        xs = sorted(c["x"] for c in group)
+        return [(a + b) / 2 for a, b in zip(xs, xs[1:])] or [xs[0] + 1.6, xs[0] - 1.6]
+
+    if layout == "two_planes":   # the speaker in front, a little off the middle; the listeners 1.5-3 m behind
+        back = rest if len(cast) < 5 else rest[:-1]
+        row(back, -1.9 - rng.uniform(0, 0.6), 1.25)
+        g = sorted(gaps(back), key=lambda x: abs(x - side * 1.0))
+        first["x"], first["z"] = g[0], 0.7
+        if len(cast) >= 5:   # a second one in front, in another gap
+            rest[-1]["x"], rest[-1]["z"] = (g[1] if len(g) > 1 else g[0] - side * 2.4), 0.4
+    elif layout == "triangle":   # one in front in the middle, the others behind on either side
+        row(rest, -1.4, 1.2)
+        first["x"], first["z"] = min(gaps(rest), key=abs), 0.8
+    elif layout == "diagonal":   # a line going back into the place, from the front at one side
+        order = [first] + rest
+        x = side * 2.4
+        for k, c in enumerate(order):
+            c["x"], c["z"] = x, 1.0 - k * 1.3
+            if k + 1 < len(order):
+                x -= side * (_half(c) + _half(order[k + 1])) * 0.85
+    elif layout == "near_far":   # the speaker close to the camera at the edge, the others in the middle distance
+        # (two people talk to each other: about 3 m apart, not 5, so they look at each other, not past the edge)
+        if len(rest) == 1:
+            row(rest, -0.7, 1.0, x0=-side * 0.5)
+            first["x"], first["z"] = side * 1.7, 1.5
+        else:
+            row(rest, -1.4, 1.0, x0=-side * 0.7)
+            first["x"], first["z"] = side * 2.6, 1.8
+    elif layout == "semicircle":   # round a middle, open towards the camera
+        order = rest[: len(rest) // 2] + [first] + rest[len(rest) // 2:]
+        n = len(order)
+        r = max(2.3, sum(2 * _half(c) for c in order) / math.pi * 1.05)
+        for k, c in enumerate(order):
+            a = math.radians(-75 + 150 * k / max(1, n - 1))
+            c["x"], c["z"] = r * math.sin(a), 0.6 - r * math.cos(a) * 0.8
+    for c in cast:   # inside the floor, and inside the set's width
+        c["z"] = max(zmin, min(zmax, c["z"]))
+        c["x"] = max(-6.5, min(6.5, c["x"]))
+    # nobody hidden: anyone further back stands clear, sideways, of everyone in front of them
+    for _ in range(6):
+        moved = False
+        for a in sorted(cast, key=lambda c: c["z"]):   # from the back
+            for b in cast:
+                if b is a or b["z"] <= a["z"] + 0.3:
+                    continue
+                need = _body(a) + _body(b) + 0.35 + 0.12 * (b["z"] - a["z"])
+                dx = a["x"] - b["x"]
+                if abs(dx) < need:
+                    s = (1 if dx >= 0 else -1) if abs(dx) > 0.05 else (1 if a["x"] < 0 else -1)
+                    if abs(b["x"] + s * need) > 6.5:
+                        s = -s
+                    a["x"] = b["x"] + s * need
+                    moved = True
+        # and nobody inside anybody
+        for i, a in enumerate(cast):
+            for b in cast[i + 1:]:
+                d = math.dist((a["x"], a["z"]), (b["x"], b["z"]))
+                need = _half(a) + _half(b)
+                if d < need * 0.9:
+                    push = (need * 0.9 - d) / 2 + 0.01
+                    s = 1 if a["x"] >= b["x"] else -1
+                    a["x"] += s * push
+                    b["x"] -= s * push
+                    moved = True
+        if not moved:
+            break
+    mx = sum(c["x"] for c in cast) / len(cast)
+    for c in cast:
+        c["x"] = round(max(-6.5, min(6.5, c["x"])), 3)
+        c["z"] = round(c["z"], 3)
+        # face the middle of the group (cheated towards the camera); in a semicircle, the middle of the circle
+        dx = mx - c["x"]
+        c["yaw"] = 0.0 if abs(dx) < 0.3 else max(-0.9, min(0.9, math.atan2(dx, 2.5 + max(0.0, c["z"]))))
 
 
 def _routes(c: dict, cast: list[dict], kind: str, preset: str) -> list[tuple[str, list, int]]:
@@ -239,6 +507,9 @@ def plan(cast: list[dict], lines: list[dict], total: float, world: dict, seed: i
             pool.insert(0, first_talker)
         k = len(pool) if staging == "together" else max(1, min(len(pool), rng.choice([1, 1, 2])))
         side = rng.choice([-1, 1])
+        together_t = 0.0
+        if staging == "together":   # the one going furthest in first
+            pool[:k] = sorted(pool[:k], key=lambda cid: -abs(side * 12.0 - by_id[cid]["x"]))
         for j, cid in enumerate(pool[:k]):
             c = by_id[cid]
             if c.get("enter_from"):
@@ -249,9 +520,12 @@ def plan(cast: list[dict], lines: list[dict], total: float, world: dict, seed: i
                 seg = _walk_in(c, route, None, round(j * rng.uniform(0.4, 0.8), 2))
                 c["walk"].append(seg); c["show"] = seg["t0"]; c["route"] = "from the back"
             elif staging == "together" and kind not in ("aisle", "bus", "room"):   # all from the same side, one after another
+                # whoever goes furthest leads, so nobody walks through someone who has already stopped, and each
+                # follows a body's length behind the one before (4 December: all four started at one point)
                 route = [(side * 12.0, round(c["z"] + 0.8, 2)), (c["x"], c["z"])]
-                seg = _walk_in(c, route, None, round(j * 0.45, 2))
+                seg = _walk_in(c, route, None, together_t)
                 c["walk"].append(seg); c["show"] = seg["t0"]; c["route"] = "together"
+                together_t = round(together_t + (2 * _body(c) + 0.9) / SPEED, 2)
             else:
                 walk_in(c, t0=round(j * rng.uniform(0.5, 0.9), 2))
             walkers.append(cid)
@@ -280,10 +554,28 @@ def plan(cast: list[dict], lines: list[dict], total: float, world: dict, seed: i
         if late and rng.random() < 0.45:
             c = rng.choice(late)
             walk_in(c, t_end=first_line[c["id"]] - 0.3)
-    for c in cast:
-        if c["walk"] and c["show"] is not None and 0 < c["show"] < 1.0:   # too early to count as arriving: a walk-in from the start
-            c["walk"][0]["t1"] = round(c["walk"][0]["t1"] - c["show"], 2)
-            c["walk"][0]["t0"] = c["show"] = 0.0
+    # too early to count as arriving: walk-ins from the start. They all move earlier together, keeping their gaps
+    # (each set to 0 put everyone at one starting point, walking through each other; 4 December)
+    early = [c for c in cast if c["walk"] and c["show"] is not None and 0 <= c["show"] < 1.0]
+    shift = min((c["show"] for c in early), default=0.0)
+    for c in early:
+        if shift > 0:
+            c["walk"][0]["t0"] = c["show"] = round(c["show"] - shift, 2)
+            c["walk"][0]["t1"] = round(c["walk"][0]["t1"] - shift, 2)
+
+    # nobody walks in through someone: a walk-in that would goes round them, or waits a moment
+    for c in sorted((c for c in cast if c["walk"] and c["walk"][0]["kind"] == "in"), key=lambda c: c["walk"][0]["t0"]):
+        seg = c["walk"][0]
+        if not _clash(c, seg["pts"], seg["t0"], seg["t1"], cast, things):
+            continue
+        for wait in (0.0, 0.5, 1.0, 1.5, 2.0, 3.0):   # round them now, or straight a moment later, or round then
+            a, b = seg["t0"] + wait, seg["t1"] + wait
+            way = (seg["pts"], b) if wait and not _clash(c, seg["pts"], a, b, cast, things) else \
+                _round(c, seg["pts"], a, b, cast, things, tries=5)
+            if way:
+                seg["pts"], seg["t0"], seg["t1"] = way[0], round(a, 2), round(way[1], 2)
+                c["show"] = seg["t0"]
+                break
 
     def present(cid, t):
         """Standing on the set at time t (walked all the way in, and not gone)."""
@@ -334,7 +626,7 @@ def plan(cast: list[dict], lines: list[dict], total: float, world: dict, seed: i
         if kind in ("aisle", "bus"):   # stay between the seats
             to = (max(-4.2, min(4.2, to[0])), max(-1.6, min(1.4, to[1])))
         d = math.dist(a, to)
-        if d < 0.25 or not free_spot(c, *to, t0):
+        if d < (0.6 if auto else 0.25) or not free_spot(c, *to, t0):   # (an automatic half-metre shuffle looked restless)
             return False
         dur = max(0.9 if auto else 0.45, d / speed)   # (an automatic step is never a lurch)
         t1 = t0 + dur
@@ -343,10 +635,35 @@ def plan(cast: list[dict], lines: list[dict], total: float, world: dict, seed: i
         end = t1 if back_at is None else max(back_at, t1 + 0.4) + dur
         if end > total - 0.1 or busy(c, t0, end) or not present(c["id"], t0) or (back_at is None and later(c, t0)):
             return False
-        c["walk"].append({"t0": round(t0, 2), "t1": round(t1, 2), "pts": [[round(a[0], 2), round(a[1], 2)], [round(to[0], 2), round(to[1], 2)]], "kind": "move"})
+        # the way there (and back) must be clear of everyone, standing or walking, and of the set's things: a step
+        # PeakCut adds itself is simply not taken; one the script asks for goes round (4 December: people walked
+        # through each other, because only the spot they stopped on was checked)
+        pts = [[round(a[0], 2), round(a[1], 2)], [round(to[0], 2), round(to[1], 2)]]
+        if _clash(c, pts, t0, t1, cast, things):
+            way = None if auto else _round(c, pts, t0, t1, cast, things)
+            if not way:
+                return False
+            pts, t1 = way[0], round(way[1], 2)
+            end = t1 if back_at is None else max(back_at, t1 + 0.4) + (t1 - t0)
+            if end > total - 0.1 or busy(c, t0, end):
+                return False
+        # and where they stop stays clear of everyone's later walks while they stand there (a step at 1 s put the bird
+        # where Dadi walked in at 25 s; 4 December)
+        stay_to = back_at if back_at is not None else min([w["t0"] for w in c["walk"] if w["t0"] >= t1] + [total])
+        if stay_to > t1 + 0.2 and _clash(c, [pts[-1], pts[-1]], t1, stay_to, cast, None, step=0.3):
+            return False
         if back_at is not None:
             b0 = max(back_at, t1 + 0.4)
-            c["walk"].append({"t0": round(b0, 2), "t1": round(b0 + dur, 2), "pts": [[round(to[0], 2), round(to[1], 2)], [round(a[0], 2), round(a[1], 2)]], "kind": "move"})
+            if _clash(c, pts[::-1], b0, b0 + (t1 - t0), cast, things):
+                if auto and not flinch:
+                    return False
+                back_at = None   # (stays where it got to: going back would walk through someone)
+                if later(c, t0):
+                    return False
+        c["walk"].append({"t0": round(t0, 2), "t1": round(t1, 2), "pts": pts, "kind": "move"})
+        if back_at is not None:
+            b0 = max(back_at, t1 + 0.4)
+            c["walk"].append({"t0": round(b0, 2), "t1": round(b0 + (t1 - t0), 2), "pts": pts[::-1], "kind": "move"})
         c["walk"].sort(key=lambda w: w["t0"])
         moved[0] = max(moved[0], end)
         if auto:
@@ -448,6 +765,22 @@ def plan(cast: list[dict], lines: list[dict], total: float, world: dict, seed: i
     for c, t, to, speed in sorted(spots, key=lambda o: o[1]):   # walk over to the thing, and stay there
         if present(c["id"], t):
             go(c, t + 0.1, to, speed=speed) or go(c, t + 0.1, (spot(c, t)[0] + (to[0] - spot(c, t)[0]) * 0.6, to[1]), speed=speed)
+
+    # 3. between planes (plan 21 part 1): someone standing at the back with a real line to say (2.5 s or more) steps
+    # forward a little just before it, and back after; at most once in 10 s each
+    stepped: dict = {}
+    for i, l in enumerate(lines):
+        c = by_id.get(l["who"])
+        if not c or i in directed or l["e"] - l["s"] < 2.5 or l["s"] - stepped.get(c["id"], -99.0) < 10.0:
+            continue
+        here = spot(c, l["s"])
+        front = max((spot(o, l["s"])[1] for o in cast if o is not c and present(o["id"], l["s"])), default=here[1])
+        fw = min(1.2, front - here[1] - 0.2)
+        out = -1 if here[0] < 0 else 1
+        if front - here[1] >= 1.0 and any(go(c, max(0.0, l["s"] - 0.6), (here[0] + dx, here[1] + fw * k), back_at=l["e"] + 0.3)
+                                          for k, dx in ((1, 0), (0.75, out * 0.5), (0.75, -out * 0.5), (0.6, out * 0.9))):
+            stepped[c["id"]] = l["s"]
+            directed.add(i)
 
     # 3a. then what the feeling of a line suggests, while talking and while listening
     for i, l in enumerate(lines):

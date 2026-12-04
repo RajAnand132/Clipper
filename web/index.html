@@ -23175,6 +23175,19 @@
     }
     // The tabs: making an episode in order (① idea, ② script and making it, ③ watching), each with where it stands now,
     // then the show's world (characters, places). One bar; on a narrow screen it scrolls sideways instead of wrapping.
+    // the Vault tabs' counts after the show changed while another tab is open (an episode being made adds people,
+    // places and things): only the numbers in their labels change, nothing on the page is redrawn
+    function serRefreshTabCounts() {
+      const s = S.activeSeries;
+      if (!s) return;
+      const labels = { cast: `Character Vault (${(s.characters || []).length})`, places: `Locations (${(s.locations || []).length})`,
+                       things: `Things (${(s.props || []).length})` };
+      Object.entries(labels).forEach(([t, text]) => {
+        const tl = document.querySelector(`.ser-tabs [data-act="ser-tab"][data-t="${t}"] .tl`);
+        if (tl && tl.firstChild && tl.firstChild.nodeType === 3) tl.firstChild.nodeValue = text;
+        const b = tl?.closest("button"); if (b) b.title = text;
+      });
+    }
     function serTabsHtml(s, prod, epCount, charCount) {
       const next = serNextEp(s), draft = S.draftScript, nScenes = (draft?.scenes || []).length;
       const ps = S.pitchSets && S.pitchSets.sid === s.id ? S.pitchSets : null;
@@ -23316,7 +23329,18 @@
           if (st.now) S.serClockOff = Date.now() / 1000 - st.now;
           S.serProdStatus = { ...st, ep_num: st.ep_num || epNum };
           drawShell();
-          if (st.status === "rendering") return serProdPaint();
+          if (st.status === "rendering") {
+            // new characters, places and things are saved into the show while it is made: when the show changed,
+            // reload it, so the Character Vault, Locations and Things tabs (and their counts) fill in at once
+            const was = S.serShowAt?.[sid];
+            (S.serShowAt = S.serShowAt || {})[sid] = st.series_at;
+            if (was && st.series_at && st.series_at !== was && S.activeSeriesId === sid) {
+              try { S.activeSeries = await api("/api/series/" + encodeURIComponent(sid)); } catch { }
+              if (S.view === "series" && ["cast", "places", "things"].includes(S.serTab) && !serMediaPlaying()) drawSeriesStudio();
+              else serRefreshTabCounts();
+            }
+            return serProdPaint();
+          }
           ended = true;
           clearInterval(_serPollTimer); _serPollTimer = null;
           if (st.status === "not_found") { S.serProdStatus = null; return; }
@@ -24151,8 +24175,9 @@
           img = now;
         }
         img.src = URL.createObjectURL(bl);
-        // (up to 3 minutes: while episodes are being made the drawing engine is busy, and a new picture waits its turn)
-        if (bl.type.includes("svg") && n < 30) setTimeout(() => thPreview(img, n + 1), 6000);
+        // (every 6 s for 3 minutes, then every 30 s for an hour: while an episode is being made the drawing engine is
+        // busy, and a new picture waits its turn)
+        if (bl.type.includes("svg") && n < 150) setTimeout(() => thPreview(img, n + 1), n < 30 ? 6000 : 30000);
         else if (!bl.type.includes("svg")) { S.thImg = S.thImg || {}; S.thImg[img.dataset.src] = img.src; }   // (kept for redraws)
       }).catch(() => { });
     }

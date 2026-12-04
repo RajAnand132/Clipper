@@ -123,7 +123,9 @@ function wingPair(T, c, kind) {
     if (kind === "bat") { shape = new THREE.Shape(); shape.moveTo(0, 0); shape.lineTo(1.1, 0.5); shape.lineTo(1.0, -0.1); shape.lineTo(0.75, 0.05); shape.lineTo(0.55, -0.25); shape.lineTo(0.35, -0.05); shape.lineTo(0, -0.3); shape.lineTo(0, 0); }
     else { shape = new THREE.Shape(); shape.moveTo(0, 0); shape.bezierCurveTo(0.4, 0.9, 1.1, 0.8, 1.0, 0.25); shape.bezierCurveTo(0.9, -0.2, 0.4, -0.5, 0, -0.15); }
     // spread out to the sides (not flat behind the back), big enough to read from the front
-    const p = new THREE.Mesh(new THREE.ShapeGeometry(shape), m); p.scale.set(s * T.r * 2.4, T.r * 2.4, 1); p.rotation.y = s * 0.2; p.userData.side = s; w.add(p); g.add(w);
+    // (feathered wings 1.7 times the body across, was 2.4: a bird's white wings covered the faces next to it, 4 December)
+    const ws = kind === "feather" ? 1.7 : 2.4;
+    const p = new THREE.Mesh(new THREE.ShapeGeometry(shape), m); p.scale.set(s * T.r * ws, T.r * ws, 1); p.rotation.y = s * 0.2; p.userData.side = s; w.add(p); g.add(w);
   }
   return g;
 }
@@ -234,7 +236,13 @@ export function animateParts(c, t, busy) {
   if (c.pose === "hands_on_hips" && !busy) c.arms.forEach((a, i) => { a.rotation.z = (i ? 1 : -1) * 0.9; a.rotation.x = 0.4; });
   if (c.float) c.root.position.y += 0.35 + Math.sin(t * 1.6 + (c.seed || 0)) * 0.12;
   for (const w of c.flappers || []) w.children.forEach(x => { x.rotation.y = x.userData.side * (0.15 + Math.sin(t * 6) * 0.3); });
-  if (c.holding && !busy) { c.arms[1].rotation.x = Math.min(c.arms[1].rotation.x, -0.35); const j = c.arms[1].userData.joint; if (j) j.rotation.x = Math.min(j.rotation.x, -0.6); }
+  if (c.holding && !busy) {   // carried a little forward and out to the side, clear of the body (4 December: a kite
+    // in the hand went through the chest, and into a round body)
+    const a = c.arms[1], r = a.userData.rest || 0.18, out = Math.sign(r) * (Math.abs(r) >= 0.4 ? 0.55 : 0.3);
+    a.rotation.x = Math.min(a.rotation.x, -0.35);
+    if (Math.abs(a.rotation.z) < Math.abs(r + out)) a.rotation.z = r + out;
+    const j = a.userData.joint; if (j) j.rotation.x = Math.min(j.rotation.x, -0.45);
+  }
 }
 
 export const PART_NAMES = [...Object.keys(HEAD), ...Object.keys(BODY), "leg_pads", "boots", "gloves"];

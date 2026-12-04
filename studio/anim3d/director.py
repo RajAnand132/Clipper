@@ -135,13 +135,50 @@ def _canon_name(name: str, series: dict) -> str:
     return next((c["name"] for c in chars if _same_name(n, c["name"])), n)
 
 
-def _break_long(shots: list) -> list:
+def split_names(name: str) -> list[str]:
+    """The separate people in a name that joins several ("गुल्लू और चिंकी", "Maya and Rohan", "A, B, C"); one name
+    gives a list of one. A person's name is never two names joined (4 December: "गुल्लू और चिंकी" was saved in the
+    Character Vault as one character)."""
+    parts = [p.strip() for p in re.split(r"\s*(?:\bऔर\b|और|\bतथा\b|\bएवं\b|\band\b|&|,|\+)\s*", str(name or "").strip(), flags=re.I)]
+    return [p for p in parts if p] or ([str(name).strip()] if str(name or "").strip() else [])
+
+
+def _joint(name: str, series: dict) -> list[str]:
+    """The show's characters a line spoken together names ("गुल्लू और चिंकी", "Maya and Rohan", "A, B"), first one
+    first; [] when it is one name, or a part is not one of the show's characters. (4 December: "गुल्लू और चिंकी"
+    became a fifth child on screen, speaking in the narrator's voice.)"""
+    parts = split_names(name)
+    if len(parts) < 2:
+        return []
+    known = {str(c.get("name") or "").strip().lower() for c in series.get("characters", [])}
+    names = [_canon_name(p, series) for p in parts]
+    return names if all(n.strip().lower() in known for n in names) else []
+
+
+def _break_long(shots: list, cast: list | None = None) -> list:
     """A shot of people held 12 s or more becomes views of about 6 s each (close, over the shoulder, both of them),
     like an editor cuts a long speech; one two-shot held 15 s on a 20 s line looked frozen (2 December). Shots of
     the place, things, thought bubbles and moving journeys are left as they are."""
     out = []
     for sh in shots:
         span = sh["t1"] - sh["t0"]
+        if sh.get("kind") in ("wide", "high") and not sh.get("target") and span >= 8.0 and cast and not sh.get("ride"):
+            # a very wide view of small figures, held long: about 5 s, then the people in it, one view after another
+            # (4 December: long wide and high shots of tiny figures)
+            n = max(2, min(4, int(span // 5.0)))
+            for m in range(n):
+                a = round(sh["t0"] + m * span / n, 3)
+                b = round(sh["t0"] + (m + 1) * span / n, 3) if m < n - 1 else sh["t1"]
+                here = [c["id"] for c in cast if blocking.visible_at(c, a + 0.3) and blocking.visible_at(c, b - 0.3)]
+                if m == 0 or not here:
+                    out.append(dict(sh, t0=a, t1=b))
+                    continue
+                who = here[(m - 1) % len(here)]
+                other = next((i for i in here if i != who), None)
+                kind = "two" if other and m % 2 else "medium"
+                out.append({"kind": kind, "t0": a, "t1": b, "target": who, **({"other": other} if kind == "two" else {}),
+                            "move": "drift", "angle": "eye", **({"narr": True} if sh.get("narr") else {})})
+            continue
         if sh.get("kind") not in SIZE or not sh.get("target") or span < 12.0 or sh.get("journey"):
             out.append(sh)
             continue
@@ -163,15 +200,15 @@ def _cast_for(sc: dict, series: dict, fmt: dict) -> list[dict]:
     # every name in the show's own spelling first: a scene naming "कबीर" and "Kabeer" (or "पप्पू" for Pappu the dog)
     # drew two Kabeers and a human Pappu beside the dog, in a made-up look (2 December)
     for ln in sc.get("lines", []):
-        n = _canon_name(ln.get("speaker"), series)
-        if n and n.lower() != "narrator" and n.lower() not in [x.lower() for x in names]:
-            names.append(n)
+        for n in _joint(ln.get("speaker"), series) or [_canon_name(ln.get("speaker"), series)]:   # (two at once: both)
+            if n and n.lower() != "narrator" and n.lower() not in [x.lower() for x in names]:
+                names.append(n)
     # and anyone the script's acting names, even when they never speak ("Balu walks out through the door")
     acting = [d.get("who") for ln in sc.get("lines", []) for d in (ln.get("do") or []) if isinstance(d, dict)]
-    for n in list(sc.get("characters", []) or []) + acting:
-        n = _canon_name(n, series)
-        if n and n.lower() != "narrator" and n.lower() not in [x.lower() for x in names]:
-            names.append(n)
+    for n0 in list(sc.get("characters", []) or []) + acting:
+        for n in _joint(n0, series) or [_canon_name(n0, series)]:   # ("गुल्लू और चिंकी" in the list: the two of them)
+            if n and n.lower() != "narrator" and n.lower() not in [x.lower() for x in names]:
+                names.append(n)
     if not names:   # narrated scene: show the stars of the show reacting
         names = [c.get("name") for c in series.get("characters", [])[:2] if c.get("name")]
     if not names:
@@ -179,7 +216,8 @@ def _cast_for(sc: dict, series: dict, fmt: dict) -> list[dict]:
     cast = []
     for n in names[:6]:   # (up to six characters in a scene)
         c = vault.get(n.lower()) or {"name": n, "species": "", "visual_anchor": ""}
-        cast.append({"id": re.sub(r"\W+", "_", n.lower()).strip("_") or "c", "name": n, "design": toon.design_for(c, fmt),
+        cast.append({"id": re.sub(r"\W+", "_", n.lower()).strip("_") or "c", "name": n,
+                     "design": toon.design_in_show(c, fmt, series.get("characters")),   # (no two alike in a show)
                      "kind": str(c.get("species") or "").lower(),   # what they are: "बंदर" (monkey) means Chiki
                      # who they are in words, for their walking style (walks.py: a king walks proudly, a thief tiptoes)
                      "about": " ".join(str(c.get(k) or "") for k in ("species", "visual_anchor", "role", "personality", "name"))})
@@ -401,13 +439,25 @@ def build_spec(sc: dict, series: dict, fmt: dict, lang: str, spans: list, words:
     seed = _h(seed_key, idx)
     cast = _cast_for(sc, series, fmt)
     world = pick_world(sc, fmt, series, seed)
-    blocking.arrange(cast, str(world.get("preset") or ""), seed)   # who stands where: shuffled, not always the speaker on the left
     ids = {c["name"].lower(): c["id"] for c in cast}
     lines = []
     for ln, sp in zip(sc.get("lines", []), spans):
-        who = ids.get((ln.get("speaker") or "").strip().lower()) or ids.get(_canon_name(ln.get("speaker"), series).lower())
+        who = ids.get((ln.get("speaker") or "").strip().lower()) or ids.get(_canon_name(ln.get("speaker"), series).lower())             or ids.get(next(iter(_joint(ln.get("speaker"), series)), "").lower())   # said together: the first says it
         lines.append({"who": who, "s": float(sp[0]), "e": float(sp[1]), "emotion": str(ln.get("emotion") or "").lower(),
                       "text": ln.get("text", "")})
+    # who stands where (plan 21 part 1, depth staging): a layout per scene, in turn through the episode and shifted per
+    # episode, never the one the scene before had; whoever speaks most stands in front
+    show_key0, _, ep_no0 = str(seed_key).rpartition(":")
+    turn = (int(hashlib.md5((show_key0 or ep_no0).encode("utf-8")).hexdigest(), 16) % 97
+            + (int(ep_no0) * 2 if ep_no0.isdigit() else 0) + idx)
+    said: dict = {}
+    for l in lines:
+        if l["who"]:
+            said[l["who"]] = said.get(l["who"], 0.0) + l["e"] - l["s"]
+    lead = max(said, key=said.get) if said else None
+    before = (sc.get("_after") or {}).get("layout") if isinstance(sc.get("_after"), dict) else None
+    layout = blocking.layout_for(cast, str(world.get("preset") or ""), turn, before)
+    blocking.arrange(cast, str(world.get("preset") or ""), seed, layout, lead)
     spoken = [{"w": w["w"], "s": w["s"], "e": w["e"],
                "who": next((l["who"] for l in lines if l["s"] - 0.02 <= w["s"] <= l["e"] + 0.02), None)} for w in words]
     spoken = [w for w in spoken if w["who"]]
@@ -450,14 +500,20 @@ def build_spec(sc: dict, series: dict, fmt: dict, lang: str, spans: list, words:
             staging = ("together", "back", "side")[(ep_turn + idx) % 3]
         for c in cast:   # who works or lives here (the tea-stall owner at his stall) is there already
             c["stays"] = bool(STAYS_RX.search(str(c.get("about") or "")))
-    trails = blocking.plan(cast, lines, total, world, seed, idx, staging,
-                           things=[(float(p["x"]), float(p["z"]), *_footprint(p)) for p in placed[0]
-                                   if p.get("how") == "set" and "x" in p and "z" in p])
+    set_things = [(float(p["x"]), float(p["z"]), *_footprint(p)) for p in placed[0]
+                  if p.get("how") == "set" and "x" in p and "z" in p]
+    # nobody stands in a thing: with people further back and further forward (plan 21 part 1), a spot could fall on
+    # the place's things (set out behind them, or popping up in front); they stand just clear of it
+    pops = [(float(p["x"]), float(p["z"]), *_footprint(p)) for p in placed[0] if p.get("how") == "pop" and "x" in p and "z" in p]
+    blocking.clear_of(cast, set_things + pops)
+    trails = blocking.plan(cast, lines, total, world, seed, idx, staging, things=set_things + pops)   # (walks go round
+    # a thing that pops up too, even before it does: nobody stands where it will appear)
     if trails:
         world = dict(world, paths=trails)
     journey = _journey(sc, lines, words, act, world, cast, total)   # setting off somewhere: down a road together
     if journey:
         world = dict(world, road={"dest": journey["dest"]}, paths=[])
+        _clear_road(placed[0], cast)
 
     actions, emotions = [], []
     bounced: set = set()   # a happy hop once per character per scene, at most one in a scene: not a dance
@@ -660,10 +716,11 @@ def build_spec(sc: dict, series: dict, fmt: dict, lang: str, spans: list, words:
         return any(n and (str(n).lower() in here_names or any(_same_name(str(n), h["name"]) for h in cast)) for n in names)
 
     absent = [{"id": re.sub(r"\W+", "_", str(c.get("name", "")).lower()).strip("_") or "x", "name": c["name"],
-               "design": toon.design_for(c, fmt)}
+               "design": toon.design_in_show(c, fmt, series.get("characters"))}
               for c in (series.get("characters") or [])[:12] if c.get("name") and not _here(c)]
     story, shots = _story(sc, cast, lines, spans, words, total, shots, emotions, actions, world, act, series, placed,
                           absent)
+    _round_pops(cast, story["props"])
     for p in story["props"]:   # what the characters do to things: its moves (in a hand, put down, thrown) and events
         if p["id"] in states:
             p["states"] = states[p["id"]]
@@ -706,7 +763,7 @@ def build_spec(sc: dict, series: dict, fmt: dict, lang: str, spans: list, words:
     ridden = {p["id"] for p in story["props"] if p.get("ridden")}
     if ridden:   # getting into a vehicle and driving off: a wide shot, so we see them climb in and go
         t_in = min(r["t0"] for r in rides if r["prop"] in ridden)
-        shots = _overlay(shots, [{"kind": "wide", "t0": round(max(0.0, t_in - 0.2), 2), "t1": total}], total)
+        shots = _overlay(shots, [{"kind": "wide", "t0": round(max(0.0, t_in - 0.2), 2), "t1": total, "ride": True}], total)
     if journey:   # from the journey's start the camera travels with them
         shots = _journey_shots(shots, journey)
     # "a few days later", "next morning": never a fade (plan 20 decision 5) — the camera rises into the sky as the
@@ -718,7 +775,7 @@ def build_spec(sc: dict, series: dict, fmt: dict, lang: str, spans: list, words:
                                      {"kind": "sky_down", "t0": mid, "t1": round(min(total, mid + 1.6), 2)}], total)
 
     shots = _tidy_shots(shots, story, total)   # no flash cuts, no cut to the invisible, no long empty place shots
-    shots = _break_long(shots)   # a shot of people held 12 s or more: a new view about every 6 s
+    shots = _break_long(shots, cast)   # a shot of people held 12 s or more: a new view about every 6 s; a long wide one too
 
     # rain, snow or a storm over the whole scene
     have ={f["name"] for f in story.get("fx", [])}
@@ -754,6 +811,7 @@ def build_spec(sc: dict, series: dict, fmt: dict, lang: str, spans: list, words:
         # the mouth's shapes from the voice itself (studio/lipsync.py), when Rhubarb is downloaded: [[start, end, shape]]
         "mouth": [list(m) for m in sc.get("_mouth") or [] if isinstance(m, (list, tuple)) and len(m) == 3],
         "staging": staging,   # how the scene opens (plan 20 part C), for the checks
+        "layout": layout,     # how the cast stands (plan 21 part 1): the next scene never has the same
         "fov": 36 if aspect == "16:9" else 50,
         # the series' own look ("real" film finish, or "toon"), else the format's (real for every format)
         "render_style": "toon" if series.get("look") == "toon" else "cinematic" if series.get("look") == "real"
@@ -1739,20 +1797,84 @@ def _journey(sc: dict, lines: list, words: list, act: dict, world: dict, cast: l
     if not walkers:
         return None
     dur = total - t0
-    dist = min(28.0, 1.15 * dur)
+    # an easy walking pace (JOURNEY_SPEED), down the road, short of the far place at its end (runtime.js journeyRoad).
+    # At 28 units in a minute (about 0.5 a second) the legs stepped far faster than they moved and slid (4 December)
     n = len(walkers)
-    for i, c in enumerate(walkers):
+    # side by side by their real width (the round पंखु is far wider than a child), in two rows when more than three:
+    # a fixed 1.1 apart put them inside each other (4 December)
+    # (the shorter ones a step ahead: seen from ahead, where the faces are, the taller ones show over them; 4 December:
+    # the bird's wings covered both children's faces)
+    tall = {"critter": 1.5, "animal": 1.2}
+    by_h = sorted(walkers, key=lambda c: -tall.get(c["design"].get("type"), 2.1) * float(c["design"].get("scale", 1)))
+    rows = [walkers] if n <= 3 else [by_h[: (n + 1) // 2], by_h[(n + 1) // 2:]]
+    lane: dict = {}
+    for r, row in enumerate(rows):
+        row = sorted(row, key=lambda c: c["x"])
+        widths = [(2 * blocking._body(c) + 0.55) * (1.4 if r else 1.0) for c in row]   # (the row ahead wider apart: the others seen between them)
+        x = -sum(widths) / 2
+        for c, w in zip(row, widths):
+            lane[c["id"]] = (x + w / 2, r * 1.9 + (0.3 if len(lane) % 2 else 0.0))   # (the second row behind)
+            x += w
+    # first onto the road, each to their own place in the group, all getting there at the same moment; then down it
+    # together at one pace, so the gaps between them stay as they are the whole way
+    starts = {}
+    for c in walkers:
         last = [w for w in c.get("walk") or [] if w["t0"] < t0]
-        start = last[-1]["pts"][-1] if last and last[-1]["t1"] <= t0 else [c["x"], c["z"]]
+        starts[c["id"]] = last[-1]["pts"][-1] if last and last[-1]["t1"] <= t0 else [c["x"], c["z"]]
+    entry = {cid: (road_x(-2.0 - b) + o, -2.0 - b) for cid, (o, b) in lane.items()}
+    te = min(dur * 0.3, max(1.2, max(math.dist(starts[cid], entry[cid]) for cid in lane) / blocking.STEP_SPEED))
+    t_road = t0 + te
+    dist = min(60.0, JOURNEY_SPEED * (total + 0.5 - t_road))   # (the far place stands at -105, as wide as 26 around)
+    for c in walkers:
+        start, (ex, ez) = starts[c["id"]], entry[c["id"]]
         c["walk"] = [w for w in c.get("walk") or [] if w["t1"] <= t0]   # what they did before; nothing after
         c["hide"] = None
-        off, back = (i - (n - 1) / 2) * 1.1, (i % 2) * 0.6   # side by side, a little staggered
-        pts = [[round(start[0], 2), round(start[1], 2)]]
-        for k in range(1, 7):
-            z = 1.0 - dist * k / 6 - back
+        off, back = lane[c["id"]]
+        c["walk"].append({"t0": round(t0, 2), "t1": round(t_road, 2), "kind": "move",
+                          "pts": [[round(start[0], 2), round(start[1], 2)], [round(ex, 2), round(ez, 2)]]})
+        pts = [[round(ex, 2), round(ez, 2)]]
+        for k in range(1, 9):
+            z = ez - dist * k / 8
             pts.append([round(road_x(z) + off, 2), round(z, 2)])
-        c["walk"].append({"t0": round(t0, 2), "t1": round(total + 0.5, 2), "pts": pts, "kind": "move"})
+        c["walk"].append({"t0": round(t_road, 2), "t1": round(total + 0.5, 2), "pts": pts, "kind": "move", "road": True})
     return {"t0": round(t0, 2), "t1": round(total, 2), "dest": dest}
+
+
+JOURNEY_SPEED = 1.5   # set units a second on a road walk: a stroll (an easy walk is blocking.SPEED, 2.6)
+
+
+def _round_pops(cast: list, props: list) -> None:
+    """Things that pop up in front of the cast when named are placed after the walks are planned: a walk that would
+    pass through one once it is there goes round it, in the same time."""
+    for c in cast:
+        for w in c.get("walk") or []:
+            if w.get("road"):
+                continue
+            things = [(float(p["x"]), float(p["z"]), *_footprint(p)) for p in props
+                      if p.get("how") == "pop" and p.get("x") is not None and float(p.get("t0") or 0) < w["t1"]
+                      and (p.get("t1") is None or float(p["t1"]) > w["t0"])]
+            if things and blocking._clash(c, w["pts"], w["t0"], w["t1"], [], things):
+                way = blocking._round(c, w["pts"], w["t0"], w["t1"], cast, things, tries=5)
+                # in the same time (a little quicker round it), and still clear of everyone: brushing a small thing
+                # is better than walking through someone
+                if way and not blocking._clash(c, way[0], w["t0"], w["t1"], cast, things):
+                    w["pts"] = way[0]
+
+
+def _clear_road(placed: list, cast: list) -> None:
+    """Things standing where the road now runs (a bench, a kite on the grass), or between the cast and the road, are
+    moved to the side: the walkers went straight through them (4 December)."""
+    span = max((abs(float(c["x"])) + blocking._body(c) for c in cast), default=2.0)   # where the cast stands
+    for p in placed:
+        if p.get("how") != "set" or "x" not in p or "z" not in p:
+            continue
+        z, x = float(p["z"]), float(p["x"])
+        hx, _ = _footprint(p)
+        if -6.0 < z < 3.0 and abs(x) < span + 0.6 + hx:   # on the way from where they stood onto the road
+            p["x"] = round((1 if x >= 0 else -1) * (span + 1.0 + hx), 2)
+        elif z < 3.0 and abs(x - road_x(z)) < 2.2 + hx:   # on the road further down
+            s = 1 if x >= road_x(z) else -1
+            p["x"] = round(road_x(z) + s * (2.6 + hx), 2)
 
 
 def road_x(z: float) -> float:
@@ -1762,13 +1884,14 @@ def road_x(z: float) -> float:
 
 
 def _journey_shots(shots: list, j: dict) -> list:
-    """From the journey's start, the camera travels with the cast: beside them, ahead of them, behind them looking down
-    the road at where they are going."""
+    """From the journey's start, the camera travels with the cast: mostly beside them and ahead of them (their faces),
+    now and then behind them looking down the road at where they are going (a third of the road walk was backs of
+    heads; 4 December)."""
     out = [dict(s, t1=min(s["t1"], j["t0"])) for s in shots if s["t0"] < j["t0"]]
-    kinds, t, k = ["track_side", "track_lead", "track_dest"], j["t0"], 0
+    kinds, t, k = ["track_side", "track_lead", "track_dest", "track_side", "track_lead"], j["t0"], 0
     while t < j["t1"] - 0.05:
         t1 = min(j["t1"], t + 3.8)
-        out.append({"kind": kinds[k % 3], "t0": round(t, 2), "t1": round(t1, 2)})
+        out.append({"kind": kinds[k % len(kinds)], "t0": round(t, 2), "t1": round(t1, 2)})
         t, k = t1, k + 1
     return out
 

@@ -347,7 +347,7 @@ the same scenes, then the 3D tests.
 | A3 | Emojis and caption fonts | Noto Emoji (OFL; not OpenMoji: CC BY-SA would bind the videos), Modak, Yatra One, Rozha One, Kalam (OFL) | `render.HINDI_FONTS`: Show settings → Hindi caption font (Noto, Yatra One, Modak, Rozha One, Kalam), in the episode and its short; Noto Color Emoji downloaded so headings' emoji are drawn on any computer (emoji in headings were already drawn from the system's font; Windows has one, a Linux server may not) | **built 2 December** |
 | A4 | Real instrument sounds, Music page | VCSL (CC0): piano, glockenspiel, marimba, harp, kalimba, vibraphone, xylophone (6 MB kept) | `studio/instruments.py`: each show's tune played on a real instrument (Show's choice `tune_instrument`, else one fitting its music, the same in every episode; the old synth without the download or when chosen); the made-here music's melodies (keys, bells, music box, pizzicato) on real instruments (`music.real_lead`, cache `music3_`). Series Studio → 🎵 Music (`studio/music_library.py`): hear and change each show's tune; every mood's tracks: play, turn off (`data/music/off.json`, never picked), move to another mood, add files; nothing deleted | **built 2 December** |
 | A5 | Walking styles | 100STYLE (CC BY 4.0; owner: keep it, the credit line goes into the description with the posting step): 18 forward walks read out of the zip (50 KB kept) | `studio/anim3d/walks.py`: each style's median step measured in our joints (24 poses), swings as big as the cartoon walk's, its own pace; `director._walk_styles` gives each walk a style from who the character is (king proud, guard march, monk, thief tiptoe, robot, zombie, old, heavy, penguin, chicken) then how they feel while walking (sad, happy, a happy child skips, angry, scared) or a hurry; `motion.js styledWalk`. Animals and narrated runs keep theirs; without the download the cartoon walk | **built 2 December** |
-| B6 | Depth staging | — | people at different distances from the camera, not all side by side | to do |
+| B6 | Depth staging | — | people at different distances from the camera, not all side by side | built 4 December in [plan 21](21_DEPTH_VARIETY_AND_GPU.md) part 1 |
 
 ### Still open
 - **Downloads of section 3:** Kenney / Sonniss sounds beyond the ones
@@ -356,4 +356,4 @@ the same scenes, then the 3D tests.
 - **H:** music credits written into the upload description automatically (with Step 7), with the 100STYLE walks'
   credit line (`data/assets/motions/WALKS_CREDIT.txt`).
 - **J:** a check of thumbnails against earlier ones (with Step 7's thumbnails).
-- **L:** depth rules (people at different distances from the camera) beyond today's staging.
+- ~~**L:** depth rules (people at different distances from the camera)~~: built 4 December, plan 21 part 1.

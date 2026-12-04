@@ -14,6 +14,7 @@ os.environ["PEAKCUT_DATA"] = str(data)
 
 from studio import formats, production  # noqa: E402
 from studio.anim3d import director, story, worker  # noqa: E402
+from studio.anim3d import blocking as _blk  # noqa: E402
 
 
 def check(name, condition):
@@ -706,8 +707,21 @@ def life_spec(kit, time, lines, events_text=None, seed="life"):
                                t + 1, 2, "16:9", seed, size=(320, 180), fps=12), spans
 
 
+_jser = {"characters": [{"name": "गुल्लू", "species": "boy", "voice_id": "v-g"}, {"name": "चिंकी", "species": "girl", "voice_id": "v-c"}]}
+_jsc = {"setting": "home", "lines": [{"speaker": "गुल्लू और चिंकी", "text": "हाँ दादी!"}], "characters": ["गुल्लू और चिंकी"]}
+check("a line said together ('गुल्लू और चिंकी') is the two of them, not a third child, in the first one's voice",
+      sorted(c["name"] for c in director._cast_for(_jsc, _jser, formats.get("kids_3d"))) == ["गुल्लू", "चिंकी"]
+      and production._voice_for("गुल्लू और चिंकी", {c["name"]: c for c in _jser["characters"]}, formats.get("kids_3d"), "hi")["voice_id"] == "v-g"
+      and director._joint("गुल्लू और राजू", _jser) == [])
+check("a joined name is split into its people, so 'गुल्लू और चिंकी' is never saved as one character",
+      director.split_names("गुल्लू और चिंकी") == ["गुल्लू", "चिंकी"] and director.split_names("Maya and Rohan") == ["Maya", "Rohan"]
+      and director.split_names("A, B & C") == ["A", "B", "C"] and director.split_names("Sandy") == ["Sandy"]
+      and "split_names" in Path("studio/series.py").read_text(encoding="utf-8"))
 LL = [("Meera", "चिकी, देखो कितनी सुंदर सुबह है!"), ("Chiki", "हाँ मीरा, चलो खेलते हैं!")]
+_lf = _blk.layout_for   # the eye check wants the two side by side, as a row (the layouts have their own checks)
+_blk.layout_for = lambda *a, **k: "row"
 gspec, gsp = life_spec("garden", "noon", LL)
+_blk.layout_for = _lf
 vspec, _ = life_spec("village", "noon", LL, seed="v2")
 nspec, nsp = life_spec("garden", "dusk", [("Narrator", "धीरे धीरे रात हो गई।"), ("Meera", "चलो घर चलते हैं।")], seed="n3")
 check("the 3D engine's life (life.js) is part of what makes old scenes be made again",
@@ -765,11 +779,96 @@ jy = jspec.get("journey") or {}
 check("'नदी की ओर चल पड़े' in the older narration: a journey to the river", (narr.get("journey") or {}).get("dest") == "river")
 check("'पहाड़ की ओर चल पड़े': a journey to the mountain, from that line", jy.get("dest") == "mountain"
       and spJ[1][0] <= jy.get("t0", -1) <= spJ[1][1] and jspec["world"].get("road", {}).get("dest") == "mountain")
-check("everyone walks off together down the road, far from where they stood",
-      all(c["walk"] and c["walk"][-1]["pts"][-1][1] < -10 and c["walk"][-1]["t0"] == jy["t0"] for c in jspec["cast"]))
+check("everyone walks off together down the road, far from where they stood: first onto the road, each to their place in the group, then down it together",
+      all(c["walk"] and c["walk"][-1]["pts"][-1][1] < -10 and c["walk"][-1].get("road")
+          and any(w["t0"] == jy["t0"] for w in c["walk"]) for c in jspec["cast"])
+      and len({c["walk"][-1]["t0"] for c in jspec["cast"]}) == 1)
+_rw = [c["walk"][-1] for c in jspec["cast"]]
+check("down the road at a walking pace (not half a metre a second, which made the feet slide), and never inside each other",
+      all(1.2 <= _blk._len(w["pts"]) / (w["t1"] - w["t0"]) <= 2.0 or _blk._len(w["pts"]) >= 59 for w in _rw)
+      and all(_math.dist(_blk.where_at(a, t), _blk.where_at(b, t)) >= _blk._body(a) + _blk._body(b)
+              for t in (jy["t0"] + 5, jy["t1"] - 1) for i, a in enumerate(jspec["cast"]) for b in jspec["cast"][i + 1:]))
 check("from then on the camera travels with them (beside, ahead, behind looking at the mountain)",
       {s["kind"] for s in jspec["shots"] if s["t0"] >= jy["t0"]} == {"track_side", "track_lead", "track_dest"}
       and all(s["t1"] <= jy["t0"] + 1e-6 for s in jspec["shots"] if not s["kind"].startswith("track_")))
+def _overlaps(cast, total, things=()):
+    """(seconds two bodies overlap, seconds a body is inside a thing), sampled every 0.1 s."""
+    pp = tt = 0
+    for k in range(int(total * 10)):
+        t = k / 10
+        at = [(c, _blk.where_at(c, t)) for c in cast]
+        at = [(c, p) for c, p in at if p is not None]
+        pp += sum(1 for i, (a, p) in enumerate(at) for b, q in at[i + 1:] if _math.dist(p, q) < _blk._body(a) + _blk._body(b) - 0.05)
+        tt += sum(1 for c, p in at for tx, tz, rx, rz in things if abs(p[0] - tx) < rx + _blk._body(c) - 0.05
+                  and abs(p[1] - tz) < rz + _blk._body(c) - 0.05)
+    return pp / 10, tt / 10
+_crowd = [{"id": i, "name": i, "design": d} for i, d in (
+    ("gullu", {"type": "human", "scale": 1.1}), ("pankhu", {"type": "critter", "scale": 0.8}),
+    ("chinki", {"type": "human", "scale": 0.8}), ("chipku", {"type": "animal", "scale": 0.56, "parts": [{"part": "wings_feather"}]}))]
+check("a bird's wings and a round critter's body count in how wide they are (the wings cut through faces)",
+      _blk._body(_crowd[3]) > _blk._body(dict(_crowd[3], design={"type": "animal", "scale": 0.56})) + 0.3
+      and _blk._half(_crowd[3]) > _blk._half(dict(_crowd[3], design={"type": "animal", "scale": 0.56}))
+      and _blk._body(_crowd[1]) > 2 * _blk._body(_crowd[2]))
+_worst = 0.0
+for _seed in range(12):
+    for _st in ("together", "side", "back", None):
+        _cc = [dict(c) for c in _crowd]
+        _blk.arrange(_cc, "market", _seed)
+        _ln = [{"who": _cc[k % 4]["id"], "s": 1.0 + k * 4, "e": 4.5 + k * 4, "text": "अरे वाह! क्या?", "emotion": "excited"} for k in range(8)]
+        _blk.plan(_cc, _ln, 34.0, {"preset": "market"}, _seed, 2, _st, things=[(0.4, -2.6, 0.9, 0.5)])
+        _worst = max(_worst, *_overlaps(_cc, 34.0, [(0.4, -2.6, 0.9, 0.5)]))
+check("nobody walks through anybody or any thing: four arriving together (the one going furthest first, one after "
+      "another, as they were when they started) and every step after, in 48 scenes", _worst == 0.0)
+# depth staging (plan 21 part 1): six layouts, nobody hidden, inside the floor, never the same twice in a row
+_lay_ok, _seen_lay = True, set()
+for _pre in ("field", "kitchen", "market"):
+    for _n in (2, 3, 4, 5):
+        for _lay in _blk.LAYOUTS:
+            for _seed in range(4):
+                _cc = [dict(c, id=f"{c['id']}{k}") for k, c in enumerate((_crowd * 2)[:_n])]
+                _blk.arrange(_cc, _pre, _seed, _lay, _cc[-1]["id"])
+                zlo, zhi = _blk._depth_range(_pre)
+                for a in _cc:
+                    if not (zlo - 1e-6 <= a["z"] <= zhi + 1e-6 and abs(a["x"]) <= 6.5 + 1e-6):
+                        _lay_ok = False
+                    for b in _cc:
+                        if b is not a and b["z"] > a["z"] + 0.3 and abs(a["x"] - b["x"]) < _blk._body(a) + _blk._body(b) + 0.3:
+                            _lay_ok = False   # someone right behind someone nearer the camera: hidden
+                        if b is not a and _math.dist((a["x"], a["z"]), (b["x"], b["z"])) < _blk._body(a) + _blk._body(b):
+                            _lay_ok = False
+                if _lay != "row" and not (_lay in ("triangle", "semicircle") and _n < 3):   # (as layout_for picks them)
+                    _seen_lay.add(round(max(c["z"] for c in _cc) - min(c["z"] for c in _cc), 1) >= 1.0)
+_prev, _again = None, False
+for _turn in range(40):
+    _now = _blk.layout_for(_crowd, "field", _turn, _prev)
+    _again = _again or _now == _prev
+    _prev = _now
+check("depth staging: six layouts (row, two planes, triangle, diagonal, near and far, semicircle); nobody stands right "
+      "behind someone nearer the camera, nobody in anybody, everyone inside the place's floor (a room's is shallower)",
+      _lay_ok and _seen_lay == {True} and set(_blk.LAYOUTS) == {"row", "two_planes", "triangle", "diagonal", "near_far", "semicircle"}
+      and _blk._depth_range("kitchen")[0] > _blk._depth_range("field")[0])
+check("a layout per scene, never the one the scene before had; a coach keeps its line; one person stands alone; "
+      "a triangle and a semicircle need three",
+      not _again and _blk.layout_for(_crowd, "train_interior", 1) == "row" and _blk.layout_for(_crowd[:1], "field", 2) == "row"
+      and _blk.layout_for(_crowd[:2], "field", 2) not in ("triangle", "semicircle")
+      and _blk.layout_for(_crowd[:2], "field", 5) not in ("triangle", "semicircle"))
+_cc = [dict(c) for c in _crowd]
+_blk.arrange(_cc, "field", 3, "two_planes", "pankhu")
+_front = max(_cc, key=lambda c: c["z"])
+check("whoever speaks most stands in the front plane", _front["id"] == "pankhu")
+_cc = [dict(c) for c in _crowd]
+_blk.arrange(_cc, "field", 3, "two_planes", "gullu")
+_ln = [{"who": "chinki" if k % 2 else "gullu", "s": 1.0 + k * 4, "e": 4.6 + k * 4, "text": "सुनो, ये बात ज़रूरी है", "emotion": ""} for k in range(6)]
+_blk.plan(_cc, _ln, 26.0, {"preset": "field"}, 3, 2, "busy")
+_ch = next(c for c in _cc if c["id"] == "chinki")
+check("someone at the back with a line steps forward a little before it, and back after",
+      any(w["pts"][-1][1] > w["pts"][0][1] + 0.5 for w in _ch["walk"]) and _ch["walk"][-1]["pts"][-1][1] <= _ch["z"] + 0.6)
+_cc = [dict(c) for c in _crowd]
+_blk.arrange(_cc, "field", 3, "semicircle", "gullu")
+_th = (_cc[0]["x"], _cc[0]["z"], 0.8, 0.5)
+_blk.clear_of(_cc, [_th])
+check("nobody stands in a thing: a spot that falls on one moves just clear of it",
+      all(not (abs(c["x"] - _th[0]) < _th[2] + _blk._body(c) and abs(c["z"] - _th[1]) < _th[3] + _blk._body(c)) for c in _cc))
 gj = director.build_spec(dict(JSC, set={"kit": "garden"}), {"default_language": "hi", "characters": LJ}, kids, "hi", spJ, wsJ,
                          tJ + 1, 2, "16:9", "jour", size=(320, 180), fps=12)
 check("no journey where a road would run through the place's buildings (a garden)", not gj.get("journey"))

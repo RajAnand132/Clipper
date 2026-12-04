@@ -148,6 +148,8 @@ def find(series: dict | None, text: str) -> dict | None:
     m = _story.thing_named(text, lexicon(series))
     if m and m[1] == "prop":
         return {"name": m[0]}
+    if m and m[1] == "fx":   # (birds, wind, rain, the sun... are the sky's own effects, and win in the scene: never
+        return {"name": m[0], "fx": True}   # designed as a thing, which was asked again on every run, unseen)
     return None
 
 

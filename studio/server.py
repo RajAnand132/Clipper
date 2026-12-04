@@ -4344,7 +4344,15 @@ def _episode_title_ideas(sid: str, ep_num: int, body: dict | None = Body(None)):
 
 @app.get("/api/series/{sid}/episodes/{ep_num}/status")
 def _get_episode_status(sid: str, ep_num: int):
-    return series_engine.get_production_status(sid, ep_num)
+    st = series_engine.get_production_status(sid, ep_num)
+    # when the show itself last changed (new characters, places and things are saved into it while the episode is
+    # made): the page reloads the show when this moves, so the Vault tabs fill in as they are added (4 December)
+    try:
+        if isinstance(st, dict):
+            st["series_at"] = (config.DATA_DIR / "series" / sid / "series.json").stat().st_mtime_ns
+    except OSError:
+        pass
+    return st
 
 
 @app.get("/api/series/{sid}/productions")

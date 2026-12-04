@@ -78,7 +78,7 @@ check("the cleaner keeps what can be built and drops the rest",
 ball = ch.design_for({"name": "Gendu", "species": "Cricket Ball", "visual_anchor": "a living red cricket ball",
                       "toon": {"body": "blob", "top": "#d32f2f", "parts": []}}, fmt)
 check("when the designer picks another body, the word rules' costume goes (a ball, not a batsman)",
-      ball["type"] == "critter" and not ball.get("parts") and "hold" not in ball and ball["body"] == "#d32f2f")
+      ball["type"] == "critter" and not ball.get("parts") and "hold" not in ball and ball["body"] in ("#d32f2f", ch.COLORS["red"]))
 cat = ch.catalog()
 check("the designer may use 70+ parts and 50+ things to hold", len(cat["parts"]) >= 70 and len(cat["hold"]) >= 50)
 
@@ -122,6 +122,28 @@ nc = ch.design_for({"name": "Chintu", "species": "little boy", "visual_anchor": 
 check("what the description names wins over a new look (orange cap, blue shirt)",
       nc["top"] == ch.COLORS["blue"] and nc.get("hat") == "cap" and nc.get("hatColor") == ch.COLORS["orange"]
       and "beanie" not in parts(nc) and nc.get("hold") == "kite")
+# ---------------------------------------------------------------- variety: body shape, hair, clothes, face (plan 21 part 2)
+gu = ch.design_for({"name": "Gullu", "species": "boy", "visual_anchor": "chubby boy in a yellow kurta and blue half pants, spiky hair"}, fmt)
+check("the description is read: chubby → round build, kurta, half pants → shorts, spiky hair",
+      gu.get("build") == "round" and gu.get("outfit") == "kurta" and gu.get("shorts") is True and gu.get("hairStyle") == "spiky")
+ck = ch.design_for({"name": "Chinki", "species": "girl", "visual_anchor": "little girl with two pigtails and a frock"}, fmt)
+check("two pigtails → pigtails (no ponytail on top of them)", ck.get("hairStyle") == "pigtails" and "ponytail" not in parts(ck))
+dd = ch.design_for({"name": "Dadi", "species": "grandmother", "visual_anchor": "old grandmother in a saree, hair in a bun"}, fmt)
+check("an old lady in a saree with a bun keeps them", dd.get("hairStyle") == "bun" and "saree" in parts(dd))
+kt = ch.design_for({"name": "Pankhu", "species": "Magical Talking Kite", "visual_anchor": "a living orange kite with big eyes"}, fmt)
+check("a talking kite is a kite with a face that floats (not a blob holding a kite)",
+      kt["type"] == "critter" and kt.get("object") == "kite" and kt.get("pose") == "float" and kt.get("hold") != "kite")
+check("an object being is as wide as its thing for the walking rules", 0.5 < __import__("studio.anim3d.blocking", fromlist=["x"])._body({"design": kt}) < 0.8)
+check("the same character always gets the same look", ch.design_for({"name": "Gullu", "species": "boy", "visual_anchor":
+      "chubby boy in a yellow kurta and blue half pants, spiky hair"}, fmt) == gu)
+twins = [{"name": n, "species": "boy", "visual_anchor": "a village boy"} for n in ("Raju", "Monu", "Sonu", "Tinku")]
+ds = [ch.design_in_show(c, fmt, twins) for c in twins]
+check("four plain village boys in one show do not look alike", all(not ch._alike(a, b) for i, a in enumerate(ds) for b in ds[i + 1:]))
+check("a look named in the description is never changed to make them differ",
+      ch.design_in_show(dict(twins[0], visual_anchor="a chubby village boy"), fmt, twins).get("build") == "round")
+mix = {ch.design_for({"name": f"Kid{i}", "species": "boy", "visual_anchor": "a boy"}, fmt).get("hairStyle") for i in range(30)}
+check("plain boys get many hair styles", len(mix) >= 4)
+
 from studio import production, storyteller  # noqa: E402
 script = {"scenes": [{"lines": [{"speaker": "Bhalu", "text": "hi"}]}, {"dialogue": "Dadi: namaste"}]}
 check("the script check finds a chosen character with no lines", storyteller.missing_cast(script, ["Bhalu", "Dadi", "Chintu"]) == ["Chintu"])
@@ -209,6 +231,17 @@ if worker.available():
         return {"w": size, "h": size, "fps": 30, "duration": 1, "seed": 1, "fov": 30, "world": {"preset": "room", "mood": "day"},
                 "cast": [{"id": "c", "name": "t", "design": d, "x": 0, "z": 0, "yaw": 0}], "lines": [], "words": [],
                 "actions": [], "emotions": [], "shots": [{"kind": "wide", "t0": 0, "t1": 5}]}
+    ok2 = True   # the new looks in a browser of their own (one browser gives out after about 110 page loads)
+    with worker.Browser() as b:
+        hs = ch.ENUMS["hairStyle"]; bl = ch.ENUMS["build"]; ou = ch.ENUMS["outfit"]
+        for i in range(max(len(hs), len(ou))):
+            d = {"type": "human", "gender": "fm"[i % 2], "hairStyle": hs[i % len(hs)], "build": bl[i % len(bl)], "outfit": ou[i % len(ou)],
+                 "eyeShape": ("round", "almond", "sleepy")[i % 3], "brows": ("thick", "thin", "arched")[i % 3],
+                 "nose": ("button", "long", "broad")[i % 3], "earSize": "big", "freckles": i % 2 == 0, "tilak": i % 3 == 0,
+                 "satchel": i % 2 == 1, "watch": True, "bangles": True, "shorts": i % 4 == 0}
+            ok2 = ok2 and b.snapshot(spec(d, 160), 0.5, data / f"v{i}.jpg")
+        for _, o in ch.OBJECT_BEINGS:
+            ok2 = ok2 and b.snapshot(spec({"type": "critter", "object": o, "body": "#ff8a1f", "pose": "float"}, 160), 0.5, data / f"o_{o}.jpg")
     ok = True
     with worker.Browser() as b:
         for i, body in enumerate(bodies):
@@ -219,6 +252,7 @@ if worker.available():
         for h in cat["hold"]:
             ok = ok and b.snapshot(spec({"type": "human", "hold": h}, 160), 0.5, data / f"h_{h}.jpg")
     check(f"all {len(allparts)} parts on all 4 bodies, and all {len(cat['hold'])} held things, render", ok)
+    check(f"every hair style, build, outfit and face, and all {len(ch.OBJECT_BEINGS)} object beings, render", ok2)
 else:
     print("SKIP render checks: no Chrome or Edge")
 

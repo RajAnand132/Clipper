@@ -489,7 +489,8 @@ check("walking to a big thing stops clear of it (Kallu stood inside a 4 m cart)"
       fx_c > 3.5 and "VEHICLE_BOX" in _insp.getsource(director._footprint)
       and "fx > 1.2" in _insp.getsource(director._with_things_moves))
 check("nobody walks into a thing standing in the place, and sitting on a cart is sitting on its seat",
-      "things=[(float(p[\"x\"]), float(p[\"z\"]), *_footprint(p))" in Path("studio/anim3d/director.py").read_text(encoding="utf-8")
+      "set_things = [(float(p[\"x\"]), float(p[\"z\"]), *_footprint(p))" in Path("studio/anim3d/director.py").read_text(encoding="utf-8")
+      and "things=set_things + pops" in Path("studio/anim3d/director.py").read_text(encoding="utf-8")
       and "for tx, tz, rx, rz in things or []" in _blk
       and 'p.get("name") in SEAT_THINGS or p.get("name") in VEHICLES' in Path("studio/anim3d/director.py").read_text(encoding="utf-8"))
 check("a long skirt (gown, saree) folds up over the lap when sitting, and its steps stay small",
@@ -808,7 +809,7 @@ check("walking styles from real people: who they are first (a king proud, a guar
       and _wk.style_for("Raju", _hum, "", 2.5) == "Rushed" and _wk.style_for("a thief", _hum) == "Tiptoe"
       and _wk.style_for("Chiki the monkey", {"type": "animal"}, "sad") == "" and _wk.style_for("Raju", _hum) == "Neutral"
       and "if not _walks.have():" in Path("studio/anim3d/director.py").read_text(encoding="utf-8")
-      and "P.last.run ? null : P.last.style" in Path("web/studio3d/runtime.js").read_text(encoding="utf-8")
+      and "P.last.run || P.last.len < 1.5 ? null : P.last.style" in Path("web/studio3d/runtime.js").read_text(encoding="utf-8")   # (a step or two: a plain step)
       and "export function styledWalk" in Path("web/studio3d/motion.js").read_text(encoding="utf-8")
       and "walks" in _fa2.EVERYTHING and "walks" in _fa2.status() and "CC BY 4.0" in _wk.CREDIT)
 from studio import drafts as _dr  # noqa: E402

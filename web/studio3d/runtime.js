@@ -2,7 +2,7 @@
 // renders any moment of it exactly: renderAt(t). Used by the render worker (headless Chrome) and, later, by the
 // live preview in the app. Everything is a function of t and the spec's seed, so a frame always looks the same.
 import * as THREE from "three";
-import { buildStory, updateStory, storyLook, storyCamera, fromRecipe, rideYaw } from "./story.js";
+import { buildStory, updateStory, storyLook, storyCamera, fromRecipe, rideYaw, PROPS } from "./story.js";
 import { applyParts, animateParts } from "./parts.js";
 import { KITS, buildSky, TIMES, weatherize, dressBritish } from "./sets.js";
 import { makePost, skyLight, contactShadow, weave } from "./post.js";
@@ -69,7 +69,18 @@ function buildHuman(d) {
   const hairM = mat(old ? 0xd9d9d9 : (d.hair || 0x2a180e), 0.75), dark = mat(0x2a180e, 0.35), shoe = mat(d.shoes || 0x5a3a24, 0.6);
   const P = child ? { hr: 0.42, tr: 0.3, tl: 0.34, ty: 0.98, hy: 1.68, hip: 0.58, ll: 0.2, lr: 0.1, sh: 1.3, al: 0.34, ar: 0.085 }
                   : { hr: 0.36, tr: 0.33, tl: 0.62, ty: 1.3, hy: 2.12, hip: 0.92, ll: 0.5, lr: 0.12, sh: 1.74, al: 0.56, ar: 0.095 };
+  // the body's build (plan 21 part 2): slim, round, tall, short or broad — the torso, the limbs and the head change,
+  // not only the size
+  const B = { slim: [0.84, 1.06, 1.04, 0.85, 0.97], round: [1.3, 0.95, 0.92, 1.3, 1.04], tall: [0.95, 1.14, 1.16, 0.95, 0.97],
+              short: [1.06, 0.88, 0.84, 1.05, 1.05], broad: [1.2, 1.0, 1.0, 1.22, 1.0] }[d.build] || null;
+  if (B) {   // [torso width, torso length, leg length, limb thickness, head size]
+    const [fw, ft, fl, fk, fh] = B, hip0 = P.hip;
+    P.hip = hip0 * fl; P.ll *= fl;
+    for (const k of ["ty", "sh", "hy"]) P[k] = P.hip + (P[k] - hip0) * ft;
+    P.tl *= ft; P.tr *= fw; P.lr *= fk; P.ar *= fk; P.al *= (fl + ft) / 2; P.hr *= fh;
+  }
   const torso = cap(P.tr, P.tl, top); torso.position.y = P.ty; body.add(torso);
+  if (d.build === "round") torso.scale.set(1.08, 1, 1.12);   // a round tummy
   if (d.emblem !== false) { const e = new THREE.Mesh(new THREE.CircleGeometry(P.tr * 0.35, 5), mat(d.accent || 0xffd23f, 0.5)); e.position.set(0, P.ty + 0.05, P.tr + 0.005); body.add(e); }
   let sk = null;
   if (fem && d.dress !== false) {   // a skirt over the hips
@@ -79,10 +90,27 @@ function buildHuman(d) {
   const head = new THREE.Group(); head.position.set(0, P.hy, 0); body.add(head);
   head.add(sph(P.hr, skin));
   const hs = d.hairStyle || (fem ? "long" : (old ? "short" : "short"));
-  if (hs !== "bald") head.add(sph(P.hr * 1.03, hairM, 0, P.hr * 0.14, -P.hr * 0.12, 1, 0.92, 0.95));
-  if (hs === "long") { const back = sph(P.hr * 0.95, hairM, 0, -P.hr * 0.55, -P.hr * 0.42, 1.05, 1.35, 0.6); head.add(back); }
-  if (hs === "bun") head.add(sph(P.hr * 0.42, hairM, 0, P.hr * 0.95, -P.hr * 0.45));
-  if (hs === "spiky") for (let i = -2; i <= 2; i++) { const s = new THREE.Mesh(new THREE.ConeGeometry(P.hr * 0.18, P.hr * 0.5, 6), hairM); s.position.set(i * P.hr * 0.3, P.hr * 0.95, -0.05); s.rotation.z = -i * 0.25; head.add(s); }
+  const R = P.hr;
+  if (hs === "oiled") hairM.roughness = 0.25;   // oiled and combed flat: it shines
+  if (hs === "bald_fringe") {   // bald on top, a ring of hair round the back and the sides
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(R * 0.9, R * 0.2, 10, 28, Math.PI * 1.3), hairM);
+    ring.rotation.set(Math.PI / 2, 0, Math.PI * -0.15 + Math.PI); ring.position.set(0, -R * 0.05, -R * 0.08); head.add(ring);
+  } else if (hs !== "bald") head.add(sph(R * 1.03, hairM, 0, R * (hs === "oiled" ? 0.1 : 0.14), -R * 0.12, 1, hs === "oiled" ? 0.86 : 0.92, 0.95));
+  if (hs === "long") { const back = sph(R * 0.95, hairM, 0, -R * 0.55, -R * 0.42, 1.05, 1.35, 0.6); head.add(back); }
+  if (hs === "bun") head.add(sph(R * 0.42, hairM, 0, R * 0.95, -R * 0.45));
+  if (hs === "topknot") head.add(sph(R * 0.3, hairM, 0, R * 1.12, -R * 0.05));
+  if (hs === "spiky") for (let i = -2; i <= 2; i++) { const s = new THREE.Mesh(new THREE.ConeGeometry(R * 0.18, R * 0.5, 6), hairM); s.position.set(i * R * 0.3, R * 0.95, -0.05); s.rotation.z = -i * 0.25; head.add(s); }
+  if (hs === "curly") for (let i = 0; i < 11; i++) {   // small curls all over the top
+    const a = (i / 11) * Math.PI * 2, rr = i % 2 ? 0.55 : 0.3;
+    head.add(sph(R * 0.26, hairM, Math.cos(a) * R * rr, R * (0.8 + (i % 3) * 0.06), Math.sin(a) * R * rr - R * 0.12));
+  }
+  if (hs === "side_part") { head.add(sph(R * 0.5, hairM, -R * 0.45, R * 0.62, R * 0.25, 1.1, 0.5, 0.9));   // a sweep over one side
+    const line = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.01, R * 1.1), mat(d.skin || 0xe9b48a, 0.6)); line.position.set(R * 0.28, R * 0.98, -R * 0.1); head.add(line); }
+  if (hs === "pigtails" || hs === "plaits") for (const s of [-1, 1]) {   // two bunches at the sides, or two plaits down the back
+    if (hs === "pigtails") { head.add(sph(R * 0.32, hairM, s * R * 1.05, R * 0.15, -R * 0.25, 0.8, 1.2, 0.8));
+      if (d.accColor) head.add(sph(R * 0.12, mat(d.accColor, 0.5), s * R * 0.9, R * 0.3, -R * 0.2)); }
+    else for (let k = 0; k < 4; k++) head.add(sph(R * (0.19 - k * 0.02), hairM, s * R * 0.42, -R * (0.55 + k * 0.32), -R * 0.62));
+  }
   if (d.hat === "cap") {
     const c = mat(d.hatColor || 0xff8a1f, 0.6);
     head.add(sph(P.hr * 1.05, c, 0, P.hr * 0.50, 0, 1, 0.52, 1));
@@ -98,18 +126,69 @@ function buildHuman(d) {
     const top2 = new THREE.Mesh(new THREE.CylinderGeometry(P.hr * 0.7, P.hr * 0.78, P.hr * 0.55, 20), c); top2.position.y = P.hr * 0.9; head.add(top2);
     const brim = new THREE.Mesh(new THREE.CylinderGeometry(P.hr * 1.25, P.hr * 1.25, 0.04, 24), c); brim.position.y = P.hr * 0.65; head.add(brim);
   }
-  for (const s of [-1, 1]) { head.add(sph(P.hr * 0.2, skin, s * P.hr * 0.98, -0.02, 0)); head.add(sph(P.hr * 0.17, mat(0xff8f8f, 0.6), s * P.hr * 0.57, -P.hr * 0.29, P.hr * 0.78, 1, 0.6, 0.4)); }
+  const earK = { small: 0.75, big: 1.35 }[d.earSize] || 1;
+  for (const s of [-1, 1]) { head.add(sph(P.hr * 0.2 * earK, skin, s * P.hr * 0.98, -0.02, 0));
+    if (d.cheeks !== false) head.add(sph(P.hr * 0.17, mat(0xff8f8f, 0.6), s * P.hr * 0.57, -P.hr * 0.29, P.hr * 0.78, 1, 0.6, 0.4)); }
   const er = child ? 0.1 : 0.075;
   const eyes = [eye(-P.hr * 0.36, P.hr * 0.05, P.hr * 0.84, er), eye(P.hr * 0.36, P.hr * 0.05, P.hr * 0.84, er)]; eyes.forEach(e => head.add(e));
+  // the eyes' shape: round (as drawn), almond (longer, narrower) or sleepy (half shut); the parts inside the eye are
+  // shaped, since the eye itself is scaled every frame to blink
+  const es = { almond: [1.15, 0.72], sleepy: [1.05, 0.6] }[d.eyeShape];
+  if (es) eyes.forEach(e => e.children.forEach(ch => { ch.scale.x *= es[0]; ch.scale.y *= es[1]; ch.position.y *= es[1]; }));
   const by = P.hr * 0.42;
   const brows = [brow(-P.hr * 0.36, by, P.hr * 0.94, P.hr * 0.22, old ? hairM : dark, -1), brow(P.hr * 0.36, by, P.hr * 0.94, P.hr * 0.22, old ? hairM : dark, 1)]; brows.forEach(b => head.add(b));
+  const bk = { thick: 1.8, thin: 0.6 }[d.brows];
+  if (bk) brows.forEach(b => { b.scale.x *= bk; b.scale.z *= bk; });
+  if (d.brows === "arched") brows.forEach(b => { b.scale.y *= 1.15; b.position.y += P.hr * 0.05; });
+  // a nose: button (small and round), long, or broad
+  const nose = { button: [0.11, 1, 1, 1], long: [0.1, 0.85, 1.5, 1.35], broad: [0.13, 1.45, 0.9, 0.9] }[d.nose || "button"];
+  head.add(sph(P.hr * nose[0], skin, 0, -P.hr * 0.15, P.hr * 0.98, nose[1], nose[2], nose[3]));
+  if (d.freckles) { const fm = mat(0xa8603a, 0.7), R2 = rng(13);
+    for (const s of [-1, 1]) for (let k = 0; k < 4; k++) head.add(sph(P.hr * 0.025, fm, s * P.hr * (0.42 + R2() * 0.2), -P.hr * (0.12 + R2() * 0.14), P.hr * 0.86, 1, 1, 0.4)); }
+  if (d.tilak) { const tk = new THREE.Mesh(new THREE.BoxGeometry(P.hr * 0.07, P.hr * 0.3, 0.01), mat(0xe8541f, 0.5)); tk.position.set(0, P.hr * 0.55, P.hr * 0.9); tk.rotation.x = -0.45; head.add(tk); }
   if (d.glasses) for (const s of [-1, 1]) { const g = new THREE.Mesh(new THREE.TorusGeometry(er * 1.35, 0.012, 8, 20), mat(0x222222, 0.3)); g.position.set(s * P.hr * 0.36, P.hr * 0.05, P.hr * 0.95); head.add(g); }
   const mouth = sph(child ? 0.06 : 0.05, mat(0x7a2a22, 0.5), 0, -P.hr * 0.43, P.hr * 0.9, 1.5, 0.12, 0.6); head.add(mouth);
   if (old && !fem) head.add(sph(P.hr * 0.55, hairM, 0, -P.hr * 0.62, P.hr * 0.45, 1, 0.8, 0.6));   // beard
   if (d.accessory === "scarf") { const sc = new THREE.Mesh(new THREE.TorusGeometry(P.tr * 0.95, 0.07, 12, 28), mat(d.accColor || 0xd8343c, 0.7)); sc.rotation.x = Math.PI / 2; sc.position.y = P.hy - P.hr * 0.95; body.add(sc); }
   if (d.accessory === "bow") { const bw = mat(d.accColor || 0xff4f9a, 0.5); head.add(sph(P.hr * 0.2, bw, -P.hr * 0.2, P.hr * 0.92, -0.05, 1.2, 0.8, 0.6)); head.add(sph(P.hr * 0.2, bw, P.hr * 0.2, P.hr * 0.92, -0.05, 1.2, 0.8, 0.6)); }
   const arms = [-1, 1].map(s => { const a = limb(P.ar, P.al, top, sph(P.ar * 1.05, skin)); a.position.set(s * (P.tr + P.ar * 0.7), P.sh, 0); a.userData.rest = s * 0.18; a.userData.handY = -(P.al + P.ar * 1.1); body.add(a); return a; });
-  const legs = [-1, 1].map(s => { const l = limb(P.lr, P.ll, fem && d.dress !== false ? skin : bottom, sph(P.lr * 1.2, shoe, 0, 0, 0, 1, 0.6, 1.5)); l.position.set(s * P.tr * 0.45, P.hip, 0); root.add(l); return l; });
+  const of = d.outfit || "";
+  const bareLegs = (fem && d.dress !== false) || of === "shorts" || d.shorts;
+  const legs = [-1, 1].map(s => { const l = limb(P.lr, P.ll, bareLegs ? skin : bottom, sph(P.lr * 1.2, shoe, 0, 0, 0, 1, 0.6, 1.5)); l.position.set(s * P.tr * 0.45, P.hip, 0); root.add(l); return l; });
+  // clothes that fit the show's world (plan 21 part 2)
+  const legTop = (l, len, m, wide = 1.25) => { const c2 = new THREE.Mesh(new THREE.CylinderGeometry(P.lr * wide, P.lr * wide * 1.05, len, 12), m); c2.position.y = -len / 2; l.add(c2); return c2; };
+  if (of === "shorts" || d.shorts) legs.forEach(l => legTop(l, P.ll * 0.45, bottom));   // half pants: bare below the knee
+  if (of === "kurta" || of === "salwar_kameez") {   // a long top down to the knees, a little flared
+    const hem = new THREE.Mesh(new THREE.CylinderGeometry(P.tr * 1.02, P.tr * 1.22, P.tl * 0.75, 20, 1, true), top);
+    hem.material = top.clone(); hem.material.side = THREE.DoubleSide; hem.position.y = P.ty - P.tl * 0.55; body.add(hem);
+    for (let k = 0; k < 3; k++) body.add(sph(P.tr * 0.06, mat(d.accent || 0xf2c12e, 0.4), 0, P.ty + P.tl * 0.25 - k * P.tl * 0.15, P.tr * 0.99));   // buttons
+    if (of === "salwar_kameez") { legs.forEach(l => { legTop(l, P.ll * 0.55, bottom, 1.55);   // loose trousers (both halves, so the
+        const lo = new THREE.Mesh(new THREE.CylinderGeometry(P.lr * 1.55, P.lr * 1.3, P.ll * 0.5, 12), bottom); lo.position.y = -P.ll * 0.25; l.userData.joint.add(lo); });   // knee bends them), and a dupatta
+      const dp = new THREE.Mesh(new THREE.TorusGeometry(P.tr * 0.95, 0.06, 10, 26), mat(d.accColor || d.accent || 0xff6fa5, 0.7)); dp.rotation.set(Math.PI / 2 + 0.25, 0, 0); dp.position.y = P.hy - P.hr * 1.05; body.add(dp); }
+  }
+  if (of === "dhoti") {   // white cloth wrapped from the waist to the shins, loose round the legs
+    const dm = mat(d.bottom && d.bottom !== "#394058" ? d.bottom : 0xf7f3e8, 0.85); dm.side = THREE.DoubleSide;
+    const dh = new THREE.Mesh(new THREE.CylinderGeometry(P.tr * 1.05, P.tr * 1.4, P.ll * 0.85, 20, 1, true), dm); dh.position.y = P.hip - P.ll * 0.3; body.add(dh);
+  }
+  if (of === "overalls") {   // a bib on the chest with two straps, in the trousers' colour
+    const bib = new THREE.Mesh(new THREE.BoxGeometry(P.tr * 1.1, P.tl * 0.6, 0.03), bottom); bib.position.set(0, P.ty - P.tl * 0.05, P.tr * 0.98); body.add(bib);
+    for (const s of [-1, 1]) { const st = new THREE.Mesh(new THREE.BoxGeometry(P.tr * 0.16, P.tl * 0.75, 0.03), bottom); st.position.set(s * P.tr * 0.42, P.ty + P.tl * 0.4, P.tr * 0.9); st.rotation.x = -0.25; body.add(st); }
+  }
+  if (of === "jacket") for (const s of [-1, 1]) {   // an open jacket over the top: two front panels and the sleeves
+    const pn = new THREE.Mesh(new THREE.BoxGeometry(P.tr * 0.62, P.tl * 1.05, 0.05), mat(d.accent || 0x394058, 0.7)); pn.position.set(s * P.tr * 0.55, P.ty, P.tr * 0.9); pn.rotation.y = s * 0.35; body.add(pn);
+  }
+  if (of === "dress" && sk) { sk.scale.y = 1.5; sk.position.y -= P.tl * 0.12; }   // a longer skirt
+  if (of === "uniform") {   // a school uniform: a tie (and its colours: white shirt, navy trousers, set by the design)
+    const tie = new THREE.Mesh(new THREE.BoxGeometry(P.tr * 0.2, P.tl * 0.7, 0.03), mat(d.accColor || 0xd8343c, 0.5)); tie.position.set(0, P.ty + P.tl * 0.05, P.tr + 0.02); body.add(tie);
+  }
+  // small things worn: a satchel across the body, a watch, bangles
+  if (d.satchel) { const sm = mat(d.satchelColor || 0x8a5a2b, 0.7);
+    const strap = new THREE.Mesh(new THREE.TorusGeometry(P.tr * 1.15, 0.025, 6, 30), sm); strap.rotation.set(Math.PI / 2, 0.55, 0); strap.position.y = P.ty + P.tl * 0.1; body.add(strap);
+    const bag = new THREE.Mesh(new THREE.BoxGeometry(P.tr * 0.7, P.tr * 0.55, P.tr * 0.25), sm); bag.position.set(P.tr * 0.95, P.ty - P.tl * 0.45, P.tr * 0.2); body.add(bag); }
+  const wrist = (a, m, r, y = 0.85) => { const w = new THREE.Mesh(new THREE.TorusGeometry(P.ar * r, 0.018, 6, 16), m); w.rotation.x = Math.PI / 2;
+    w.position.y = -(P.al / 2) * y; (a.userData.joint || a).add(w); };   // (on the forearm: it bends with the elbow)
+  if (d.watch) wrist(arms[0], mat(0x2a2a2a, 0.4), 1.15);
+  if (d.bangles) for (const a of arms) for (let k = 0; k < 2; k++) wrist(a, mat(k ? 0xf2c14e : 0xd8343c, 0.3, { metalness: 0.5 }), 1.2, 0.78 + k * 0.12);
   if (old) body.rotation.x = 0.06;
   return finish({ root, body, head, eyes, brows, mouth, arms, legs, skirt: sk, browY: by, mouthBase: 0.12, headY: P.hy, top: P.hy + P.hr,
                   headR: P.hr, torso: { y: P.ty, r: P.tr, h: P.tl }, hipY: P.hip, neckY: P.hy - P.hr * 0.85, legLen: P.ll, legR: P.lr, armR: P.ar });
@@ -225,7 +304,39 @@ function buildRobot(d) {
                   headR: 0.48, torso: { y: 1.15, r: 0.55, h: 1.1 }, hipY: 0.62, neckY: 1.72, legLen: 0.25, legR: 0.15, armR: 0.12 });
 }
 
+// a living thing (plan 21 part 2): a talking kite, lamp, pot or ball made from that thing's own design (the library
+// thing, or one designed for the show and kept in its Things vault), with eyes, a mouth and small arms and legs.
+// Before, every one came out as the same round ball.
+function buildObjectBeing(d) {
+  let made = null;
+  try { made = d.objectRecipe ? fromRecipe(d.objectRecipe, 1.4) : PROPS[d.object] ? PROPS[d.object]() : null; } catch (e) { made = null; }
+  if (!made || !made.g) return null;
+  const { root, body } = rigBase(), dark = mat(0x2a180e, 0.35), thing = made.g;
+  if (d.body && d.object === "kite") thing.traverse(o => { if (o.isMesh && o.geometry.type === "ShapeGeometry") o.material = mat(d.body, 0.5, { side: THREE.DoubleSide }); });
+  // its main part (not a kite's long tail) about 1.5 tall, its middle at chest height
+  const main = d.object === "kite" ? (thing.children[0] || thing) : thing;   // (a kite without its tail)
+  const box = new THREE.Box3().setFromObject(main), size = box.getSize(new THREE.Vector3());
+  const k = 1.5 / Math.max(0.3, size.y, size.x * 0.9);
+  thing.scale.setScalar(k);
+  const mid = box.getCenter(new THREE.Vector3()).multiplyScalar(k);
+  const cy = 1.25;
+  thing.position.set(-mid.x, cy - mid.y, -mid.z);
+  body.add(thing);
+  const w = size.x * k, h = size.y * k, front = box.max.z * k - mid.z + 0.03;
+  const head = new THREE.Group(); head.position.set(0, cy, Math.max(0.03, front)); body.add(head);
+  const er = Math.min(0.16, w * 0.12);
+  const eyes = [eye(-w * 0.17, h * 0.1, 0, er), eye(w * 0.17, h * 0.1, 0, er)]; eyes.forEach(e => head.add(e));
+  const brows = [brow(-w * 0.17, h * 0.1 + er * 2, 0.02, er * 1.1, dark, -1), brow(w * 0.17, h * 0.1 + er * 2, 0.02, er * 1.1, dark, 1)]; brows.forEach(b => head.add(b));
+  const mouth = sph(er * 0.8, mat(0x7a2a22, 0.5), 0, -h * 0.12, 0.02, 1.5, 0.12, 0.6); head.add(mouth);
+  const limbM = mat(d.accent || 0x2a2a2a, 0.6);
+  const arms = [-1, 1].map(s => { const a = limb(0.05, 0.42, limbM, sph(0.07, limbM)); a.position.set(s * w * 0.48, cy, 0); a.userData.rest = s * 0.6; a.userData.handY = -(0.42 + 0.05 * 1.1); body.add(a); return a; });
+  const legs = [-1, 1].map(s => { const l = limb(0.05, cy - h / 2 - 0.05 > 0.2 ? cy - h / 2 - 0.05 : 0.3, limbM, sph(0.08, dark, 0, 0, 0.04, 1, 0.6, 1.3)); l.position.set(s * w * 0.15, cy - h / 2, 0); root.add(l); return l; });
+  return finish({ root, body, head, eyes, brows, mouth, arms, legs, browY: h * 0.1 + er * 2, mouthBase: 0.12, headY: cy, top: cy + h / 2,
+                  headR: Math.max(w, h) / 2, torso: { y: cy, r: w / 2, h }, hipY: cy - h / 2, neckY: cy, legLen: 0.3, legR: 0.05, armR: 0.05, object: true });
+}
+
 function buildCritter(d) {
+  if (d.object || d.objectRecipe) { const o = buildObjectBeing(d); if (o) return o; }
   const { root, body } = rigBase();
   const m = mat(d.body || 0xf4f1ea, 0.6), acc = mat(d.accent || 0x2c4a2a, 0.7), dark = mat(0x2a180e, 0.35);
   const head = new THREE.Group(); head.position.set(0, 1.05, 0); body.add(head);
@@ -1006,8 +1117,12 @@ function animateCharacter(c, t) {
     const amt = Math.min(1, P.last.len / 1.4) * (P.u < 0.88 ? 1 : (1 - P.u) / 0.12) * ease(clamp01((t - P.last.t0) / 0.3));   // (strides grow from standing)
     walkK = clamp01(amt);
     // a run the narrator tells of (director.py _narrated_walk): quicker, bigger strides, leaning into it
-    walkPose(c, (t - P.last.t0) * (P.last.run ? 17 : P.last.len < 2 ? 9 : 11), P.last.run ? Math.min(1.35, amt * 1.35) : amt,
-      P.last.run ? null : P.last.style);   // (a narrated run keeps its run)
+    // the legs step as far as the body moves: the step's phase comes from the distance walked so far (at one fixed
+    // pace whatever the speed, the feet slid on slow road walks; 4 December). Bigger bodies take longer steps.
+    const walked = P.last.len * clamp01(pace(P.u, P.last.len));
+    const stride = (P.last.run ? 0.31 : 0.24) * (c.scale || 1) * (c.skirt || c.drapes ? 0.75 : 1);
+    walkPose(c, walked / Math.max(0.08, stride), P.last.run ? Math.min(1.35, amt * 1.35) : amt,
+      P.last.run || P.last.len < 1.5 ? null : P.last.style);   // (a narrated run keeps its run; a step or two is a plain step)
     if (P.last.run) c.body.rotation.x += 0.16 * amt;
     if (turns(P.last)) {   // turning into the walk over a third of a second (it spun round in one frame)
       let d = P.dir - c.restYaw; d = Math.atan2(Math.sin(d), Math.cos(d));
@@ -1126,7 +1241,9 @@ function animateCharacter(c, t) {
     const own = c.holding && c.holdName && c.holdName !== shown.name && !String(shown.name || "").split(/[\s_]+/).includes(c.holdName);
     const ar = (own ? c.arms[0] : c.arms[1]) || c.arms[1], dt = t - shown.t0;
     const up = dt < 2.6 ? ease(clamp01(dt / 0.35)) : 1 - 0.65 * ease(clamp01((dt - 2.6) / 0.6));
-    ar.rotation.x = -1.15 * up - 0.2 * (1 - up); ar.rotation.z = ar.userData.rest * 0.4;
+    // shown out in front, then carried at the side, clear of the body (4 December: it went through the chest)
+    const rest = ar.userData.rest || 0.18;
+    ar.rotation.x = -1.15 * up - 0.2 * (1 - up); ar.rotation.z = rest * 0.4 * up + (rest + Math.sign(rest) * 0.3) * (1 - up);
     if (up < 1) bend(ar, -0.9 * (1 - up));
   }
   // with things and the body (plan 14, Stage 5; director._with_things_after decides when)
@@ -1365,6 +1482,14 @@ function aimMove(sh, u, cam, x, y, z) {
   cam.lookAt(look);
 }
 
+// a close shot keeps the whole head (4 December: the tops of heads were cut): the camera aims no lower than leaves
+// the top of the hair, ears or hat a little room under the picture's top edge, even at the end of a push in
+function headRoom(c, hp, d, vfov, y) {
+  const sc = c.scale || 1, top = hp.y + Math.max(0.35, ((c.top || 2.1) - (c.headY || 1.5))) * sc + 0.12 * sc;
+  const half = d * 0.84 * Math.tan(vfov / 2);
+  return Math.max(y, top - half * 0.92);
+}
+
 function placeShot(t) {
   const cam = S.camera, shots = S.spec.shots || [];
   const sh = shots.find(s => t >= s.t0 && t < s.t1) || shots[shots.length - 1] || { kind: "wide", t0: 0, t1: 1 };
@@ -1382,9 +1507,15 @@ function placeShot(t) {
   if (sh.kind && sh.kind.startsWith("track_")) {   // a journey (roadmap Step 2)
     const gx = chars.reduce((s, c) => s + c.root.position.x, 0) / chars.length, gz = chars.reduce((s, c) => s + c.root.position.z, 0) / chars.length;
     const gy = Math.max(...chars.map(c => (c.headY || 1.6) * (c.scale || 1)));
-    if (sh.kind === "track_side") { cam.position.set(gx + 6.2, gy * 0.75 + 0.6, gz + 2.2); cam.lookAt(gx, gy * 0.6, gz - 1.2); }
-    else if (sh.kind === "track_lead") { cam.position.set(gx + 0.9, gy * 0.85 + 0.3, gz - 5.6); cam.lookAt(gx, gy * 0.7, gz); }
-    else { cam.position.set(gx + 1.4, gy + 0.9, gz + 5.2); cam.lookAt(roadX(gz - 40), gy * 0.9, gz - 40); }
+    // as far back as the group is wide and deep (in two rows when more than three; 4 December)
+    const xs = chars.map(c => c.root.position.x), zs = chars.map(c => c.root.position.z);
+    const wide = Math.max(...xs) - Math.min(...xs), deep = Math.max(...zs) - Math.min(...zs), far = Math.max(0, Math.max(wide, deep) - 2) * 1.3;
+    if (sh.kind === "track_side") { cam.position.set(gx + 6.2 + far, gy * 0.75 + 0.6, gz + 2.2); cam.lookAt(gx, gy * 0.6, gz - 1.2); }
+    else if (sh.kind === "track_lead") { cam.position.set(gx + 0.9, gy * 0.95 + 0.5, Math.min(...zs) - 5.6 - far); cam.lookAt(gx, gy * 0.62, gz); }   // (a little above them: the row ahead does not hide the faces behind)
+    else {   // from behind, down the road at where they go: higher and further back, so they stand whole in the lower
+      // part of the picture (looking out at the horizon cut their heads off at the bottom edge; 4 December)
+      cam.position.set(gx + 1.4, gy + 1.6, Math.max(...zs) + 7.5 + far); cam.lookAt(roadX(gz - 14), gy * 0.5, gz - 14);
+    }
     return sh;
   }
   if (storyCamera(S.story, sh, u, cam, cx, S.cast)) return sh;
@@ -1393,7 +1524,7 @@ function placeShot(t) {
   if (sh.kind === "medium" && tgt) {   // from the chest up: the face and the hands (someone holding something)
     const hp = headPos(tgt), sc = tgt.scale || 1, d = Math.max(3.2, fitBoth(1.3 * sc + 0.6, 1.05 * sc + 0.4));
     cam.position.set(hp.x + arc * 0.4 + 0.5, hp.y - 0.1 * sc, hp.z + d + 0.3 - u * 0.25);
-    aimMove(sh, u, cam, hp.x, hp.y - 0.55 * sc, hp.z);
+    aimMove(sh, u, cam, hp.x, headRoom(tgt, hp, d, vfov, hp.y - 0.55 * sc), hp.z);
     return sh;
   }
   if ((sh.kind === "close" || sh.kind === "ots") && tgt) {
@@ -1403,13 +1534,13 @@ function placeShot(t) {
     if (sh.kind === "close") {
       const d = Math.max(3.6, fitBoth(1.05 * sc + 0.45, headH));
       cam.position.set(hp.x + side * d * 0.36 + u * side * 0.12 + arc * 0.3, hp.y + 0.08 * sc, hp.z + d * 0.92 - u * 0.32);
-      aimMove(sh, u, cam, hp.x, hp.y - 0.12 * sc, hp.z);
+      aimMove(sh, u, cam, hp.x, headRoom(tgt, hp, d, vfov, hp.y - 0.12 * sc), hp.z);
     } else {
       // (a little further out and to the side than before 2 December: the shoulder is an edge of the picture, not
       // half of it)
       const op = headPos(oth || tgt), dOts = Math.max(3.2, fitBoth(1.1 * sc + 0.5, headH)) + 0.6;
       cam.position.set(op.x + side * 1.3 + (op.x - hp.x) * 0.35 + arc * 0.25, op.y + 0.22 * sc, op.z + dOts - u * 0.35);
-      aimMove(sh, u, cam, hp.x, hp.y - 0.12 * sc, hp.z);
+      aimMove(sh, u, cam, hp.x, headRoom(tgt, hp, dOts, vfov, hp.y - 0.12 * sc), hp.z);
     }
   } else if (sh.kind === "two" && tgt && oth) {
     const a = headPos(tgt), b = headPos(oth), mx = (a.x + b.x) / 2, half = Math.abs(a.x - b.x) / 2 + 1.4;
@@ -1518,6 +1649,26 @@ function blockersNow() {
       }
     }
     if (block) out.push(o);
+  }
+  // the set's own scenery (a tree trunk, a cone of grass, a slab) standing between the camera and the people the shot
+  // is about, in any shot: it is left out for the shot (4 December: a trunk and a slab filled the picture)
+  const mine = new Set(cands); for (const id in S.cast) mine.add(S.cast[id].root);
+  const vis = Object.values(S.cast).filter(c => c.root.visible);
+  const aim = fp || (vis.length ? new THREE.Vector3(vis.reduce((s, c) => s + c.root.position.x, 0) / vis.length, 1.0,
+    vis.reduce((s, c) => s + c.root.position.z, 0) / vis.length) : null);
+  if (aim) {
+    const d2 = aim.clone().sub(cam.position), L = d2.length(); d2.normalize();
+    for (const o of S.scene.children) {
+      if (!o.visible || mine.has(o) || o.isLight || o.isCamera || o.isInstancedMesh || o.isPoints) continue;
+      box.setFromObject(o);
+      if (box.isEmpty() || box.max.y < 0.6) continue;   // (flat things on the ground never block)
+      box.getBoundingSphere(ball);
+      if (ball.radius > 6) continue;   // (the ground, walls, far hills: not scenery that stands in the way)
+      const rel = ball.center.clone().sub(cam.position), along = rel.dot(d2);
+      if (along < 0.2 || along > L - 1.0) continue;
+      const off = rel.clone().sub(d2.clone().multiplyScalar(along)).length();
+      if (off < ball.radius * 0.8 + 0.2) out.push(o);
+    }
   }
   return out;
 }

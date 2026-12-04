@@ -188,6 +188,12 @@ downloads and their licences, the order).
   gestures, talking with real gestures and mouth shapes from the sounds, better walking, weight and contact.
 - **Entrances that change** from scene to scene; **things the script names clearly seen.**
 - **The sky follows the words** (sunrise rises, sunset sets) with fitting, varied reactions.
+- **Built 4 December, after watching Episode 1** ([21_DEPTH_VARIETY_AND_GPU.md](21_DEPTH_VARIETY_AND_GPU.md) part 0): nobody walks
+  through anybody or any thing, road walks side by side at a walking pace with the legs stepping as far as the body moves,
+  close shots keep the whole head, scenery in the way is left out of the shot, road walks mostly from the side and ahead,
+  things held at the side. Also built 4 December (parts 1 and 2): **depth staging** (six layouts, the speaker in front,
+  stepping forward for a line) and **character variety** (builds, faces, hair, kurta, saree, uniform and more, living
+  objects like a talking kite, no two alike in a show). Waiting for the owner's decision: the GPU while rendering.
 - **Words spoken, actions acted:** directions inside the spoken words become acting; the real quote stays spoken.
 - **Animals** that sound (real recordings) and move like animals.
 - **Music of every kind:** music packs, the owner's own files (`data/music/<mood>/`), a Music page, a theme tune per

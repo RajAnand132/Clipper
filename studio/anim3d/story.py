@@ -310,6 +310,17 @@ def _match_extra(word: str, extra: list | None):
     return None
 
 
+def _match_word(word: str, extra: list | None):
+    """One word: the built-in lexicon first, then the series' own things. But a thing the show has designed and kept
+    wins over a sky effect of the same word (4 December: the owner's "bird" and "hawa" are seen as those things, on
+    the Things page and in the scenes, not as birds flying past or blowing leaves). Over a built-in thing it never
+    wins: a kept thing's many words (a chest's "box") would take common words away."""
+    m = _match(word)
+    if m and m[1] == "fx":
+        return _match_extra(word, extra) or m
+    return m or _match_extra(word, extra)
+
+
 def thing_named(text: str, extra: list | None = None):
     """The lexicon entry a free-form "show" thing points to ("a red car" → car), or None."""
     toks = [_key(w) for w in str(text).split()]
@@ -320,7 +331,7 @@ def thing_named(text: str, extra: list | None = None):
             if m:
                 return m
     for i, w in enumerate(toks):
-        m = _match(w) or _match_extra(w, extra)
+        m = _match_word(w, extra)
         if m:
             return m
         p = place_named(w)
@@ -429,7 +440,7 @@ def find_cues(lines: list[dict], spans: list, words: list[dict], scene_end: floa
         if _SNOW.match(k) and any(_FALL.match(x) for x in same_line):
             add("snowfall", "fx", "around", w["s"], li)
             continue
-        m = _match(k) or _match_extra(k, extra)
+        m = _match_word(k, extra)
         if m:
             # the colour or size said just before it ("नीली चमक", "गुलाबी रंग के निशान"), else just after it
             # ("केले बिल्कुल गुलाबी"), in the same line

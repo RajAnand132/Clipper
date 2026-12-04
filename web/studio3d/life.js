@@ -117,8 +117,20 @@ function walker(R) {   // a simple person far behind, in bright everyday clothes
   const legs = [-1, 1].map(s => { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.7, 6), new THREE.MeshStandardMaterial({ color: 0x394058 }));
     l.geometry.translate(0, -0.35, 0); l.position.set(s * 0.12, 0.72, 0); g.add(l); return l; });
   g.add(at(new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.5, 4, 10), top), 0, 1.12, 0));
-  g.add(at(new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), skin), 0, 1.7, 0));
-  return { g, legs };
+  const head = at(new THREE.Group(), 0, 1.7, 0); g.add(head);
+  head.add(new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), skin));
+  // a face, hair and arms (4 December: the villagers were faceless sticks without arms)
+  const hairM = new THREE.MeshStandardMaterial({ color: [0x1a1a1a, 0x3b2414, 0x5a3a22, 0xcfcfcf][Math.floor(R() * 4)], roughness: 0.8 });
+  const hair = at(new THREE.Mesh(new THREE.SphereGeometry(0.21, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), hairM), 0, 0.02, -0.02); head.add(hair);
+  const dark = new THREE.MeshBasicMaterial({ color: 0x1a1a1a });
+  for (const s of [-1, 1]) head.add(at(new THREE.Mesh(new THREE.SphereGeometry(0.028, 6, 6), dark), s * 0.07, 0.02, 0.18));
+  head.add(at(new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.015, 0.01), new THREE.MeshBasicMaterial({ color: 0x7a2a22 })), 0, -0.07, 0.19));
+  if (R() < 0.3) head.add(at(new THREE.Mesh(new THREE.SphereGeometry(0.23, 12, 6, 0, Math.PI * 2, 0, Math.PI * 0.35),
+    new THREE.MeshStandardMaterial({ color: [0xf4f1ea, 0xe8a02a, 0xd8343c][Math.floor(R() * 3)], roughness: 0.8 })), 0, 0.06, 0));   // a cap or a turban
+  const arms = [-1, 1].map(s => { const a = new THREE.Group(); a.position.set(s * 0.27, 1.42, 0);
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.05, 0.55, 6), top); m.position.y = -0.27; a.add(m);
+    const hnd = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 6), skin); hnd.position.y = -0.57; a.add(hnd); a.rotation.z = s * 0.12; g.add(a); return a; });
+  return { g, legs, arms };
 }
 
 function backgroundLife(scene, w, seed) {
@@ -326,6 +338,7 @@ export function updateLife(life, t, night) {
     p.g.position.set(x, 0, p.z); p.g.rotation.y = p.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
     const ph = t * p.speed * 5 + p.ph;
     p.legs[0].rotation.x = Math.sin(ph) * 0.5; p.legs[1].rotation.x = -Math.sin(ph) * 0.5;
+    if (p.arms) { p.arms[0].rotation.x = -Math.sin(ph) * 0.45; p.arms[1].rotation.x = Math.sin(ph) * 0.45; }   // arms swing opposite the legs
     p.g.position.y = Math.abs(Math.sin(ph)) * 0.04;
   }
   for (const { b, wings } of life.birds || []) {

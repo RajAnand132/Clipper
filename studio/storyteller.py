@@ -640,6 +640,8 @@ MANDATORY RULES FOR LONG-FORM VIDEO & SCENE LENGTH:
 4b. 'lines': the scene's spoken track as separate lines, in order: [{{"speaker": "Narrator" or a character name,
     "text": "...", "emotion": one of calm|happy|excited|sad|scared|angry|whisper|mysterious}}].
     'dialogue' must contain exactly the same lines written as "Speaker: text", one per line.
+    A speaker is always ONE name, exactly as it is in the cast, never two joined ("A और B", "A and B", "A, B"):
+    when several say something together, give it to one of them, or write one short line for each.
 4c. 'shots': 2 to 4 camera shots for the scene, each {{"visual_prompt": "...", "camera_motion": one of
     dolly_in|dolly_out|pan_left|pan_right|tilt_up|tilt_down|zoom_punch|creep_in|drift_left|drift_right|shake|static}}.
     Vary framing (wide, medium, close-up, detail). The first shot's visual_prompt equals 'visual_prompt'.
@@ -957,6 +959,7 @@ MANDATORY RULES:
    - If Character: Express vibrant personality, emotion, dialogue, teamwork, and reaction to the unfolding events.
 2. SPEAKER & VOICE:
    - Choose the speaker logically (Narrator or one of the characters from the Character Vault).
+   - A speaker is always ONE name, never two joined ("A और B", "A and B"): something said together goes to one of them.
    - Assign their persistent 'voice_id' (Narrator: '{def_narrator_voice}').
 3. 3D VISUAL PROMPT:
    - Detailed 3D prompt written in English for high-end Pixar/Octane CGI 3D image synthesis.

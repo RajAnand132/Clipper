@@ -1326,6 +1326,25 @@ check("on a resume the getting-ready steps done before show as ♻️ Reused fro
       'production.prep_memo(ep_dir0).get("rows")' in _ser and '"stage": "cached"' in _ser and "prep_save()" in _ser
       and 'reused ? "Reused from before" : (r.detail ? "Last: " + r.detail : "Done")' in page
       and '${x.stage === "cached" ? "Reused" : serDur(x.took)}' in page and '"last: " + r.detail' not in page)
+_fxs = client.post("/api/series", json={"title": "Sky Show", "genre": "g", "characters": [], "default_language": "hi"}).json()
+fx_asked = []
+with patch.object(_props_, "script_things", return_value=["bird", "hawa", "चिड़िया", "rain"]), \
+        patch.object(_props_.ai, "ready", return_value=True), \
+        patch.object(_props_.ai, "models", side_effect=lambda: fx_asked.append(1) or []):
+    fx_added = _props_.prepare(_fxs["id"], {"scenes": []})
+check("birds, wind (हवा), rain, the sun... are the sky's own effects: never designed as things (they were designed "
+      "again on every run and never shown, as the effect wins in the scene)",
+      fx_added == [] and fx_asked == [] and _props_.find(None, "hawa") == {"name": "wind", "fx": True}
+      and _props_.find(None, "bird")["fx"] and _props_.find(None, "kite") == {"name": "kite"}
+      and "n < 150) setTimeout(() => thPreview(img, n + 1), n < 30 ? 6000 : 30000)" in page)
+from studio.anim3d import story as _story_  # noqa: E402
+_own = _props_.lexicon({"props": [{"id": "bird", "name": "bird", "words": ["bird", "चिड़िया"], "recipe": [{"shape": "sphere"}]},
+                                  {"id": "chest", "name": "chest", "words": ["chest", "box"], "recipe": [{"shape": "box"}]}]})
+check("a thing the show designed and kept wins over a sky effect of the same word (seen on the Things page and in "
+      "the scenes), never over a built-in thing (a chest's word 'box' does not take the box away)",
+      _story_.thing_named("bird", _own)[0] == "vault:bird" and _story_.thing_named("चिड़िया", _own)[0] == "vault:bird"
+      and _story_.thing_named("bird", [])[1] == "fx" and _story_.thing_named("box", _own)[0] == "box"
+      and _story_.thing_named("wind", _own)[1] == "fx")
 from studio import series as _series_mod  # noqa: E402
 seen_prep = []
 def _fake_build(series, ep_num, script, ep_dir, on_status=None, prep=None, **k):
@@ -1383,5 +1402,8 @@ check("stories wait in their order: the one up next is the first not made into a
       and "const plan = serNextStory(s);" in page)
 check("every copy button shows it worked on the button itself (green ✅ Copied for a moment), as well as the toast",
       "function copiedMark(b)" in page and page.count("copiedMark(b);") >= 4 and ".btn.copied, .btn.copied:hover" in page)
+check("while an episode is made, the Vault tabs fill in: the status says when the show changed and the page reloads it",
+      'st["series_at"]' in Path("studio/server.py").read_text(encoding="utf-8")
+      and "st.series_at !== was" in page and "function serRefreshTabCounts()" in page)
 
 print("ALL PASS")

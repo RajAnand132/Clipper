@@ -106,7 +106,7 @@ ROLE_RULES = [
     (r"doctor|surgeon|डॉक्टर", {"parts": [{"part": "lab_coat"}, {"part": "stethoscope"}], "_adult": True}),
     (r"nurse|नर्स", {"top": "#f4f4f4", "parts": [{"part": "apron"}], "_adult": True}),
     (r"scientist|professor|inventor|वैज्ञानिक", {"parts": [{"part": "lab_coat"}], "glasses": True, "_adult": True}),
-    (r"chef|cook|baker|रसोइया|हलवाई", {"top": "#f4f4f4", "parts": [{"part": "chef_hat"}, {"part": "apron"}]}),
+    (r"chef|cook|baker|रसोइया|हलवाई", {"top": "#f4f4f4", "parts": [{"part": "chef_hat"}, {"part": "apron"}], "_adult": True}),
     (r"astronaut|spaceman|अंतरिक्ष यात्री", {"top": "#f4f4f4", "bottom": "#f4f4f4", "parts": [{"part": "spacesuit"}, {"part": "space_helmet"}, {"part": "oxygen_tank"}, {"part": "boots", "color": "#c7cdd6"}]}),
     (r"firefighter|fireman|अग्निशमन", {"top": "#d8343c", "bottom": "#2a2a2a", "parts": [{"part": "hard_hat", "color": "#d8343c"}, {"part": "boots"}], "_adult": True}),
     (r"builder|construction|engineer|mechanic|worker|मिस्त्री|मज़दूर", {"parts": [{"part": "hard_hat"}, {"part": "vest", "color": "#ff8a1f"}], "_adult": True}),
@@ -223,8 +223,9 @@ def _bound_colors(text: str) -> dict:
     return out
 
 
-def design_for(character: dict, fmt: dict | None = None) -> dict:
-    """The toon design for one character. Deterministic: the same character always looks the same."""
+def design_for(character: dict, fmt: dict | None = None, keep_named: bool = False) -> dict:
+    """The toon design for one character. Deterministic: the same character always looks the same.
+    (design_in_show also makes it clearly different from the show's other characters.)"""
     name = str(character.get("name") or "Friend")
     species = str(character.get("species") or "")
     look = str(character.get("visual_anchor") or "")
@@ -236,12 +237,16 @@ def design_for(character: dict, fmt: dict | None = None) -> dict:
     kind = next((k for pat, k in KEYWORDS if re.search(pat, text)), None)
     if not kind and not re.search(HUMAN, text):
         kind = None
+    sp = species.lower()
+    if (kind is None or kind == "human") and not re.search(PERSON, sp) and object_being(sp)             and not re.search(r"sell|vendor|maker|lighter|wala|वाला|वाली", sp)             and (re.search(r"talking|living|magic|alive|walking|जादुई|बोलन|बोलत|जीवित|जिंदा|ज़िंदा", sp) or len(sp.split()) <= 2):
+        kind = "critter"   # a living thing ("Magical Talking Kite"): the end of design_for makes it from that thing
     if kind == "robot":
         d = {"type": "robot", "body": colors[0] if colors else "#9fb4c8", "accent": colors[1] if len(colors) > 1 else
              CLOTHES[seed % len(CLOTHES)], "scale": 0.95}
     elif kind == "critter":
-        d = {"type": "critter", "body": colors[0] if colors else "#f4f1ea",
-             "accent": colors[1] if len(colors) > 1 else "#2c4a2a",
+        named = _colors(f"{species} {look}")   # a critter's colours are all its body's ("orange and purple body")
+        d = {"type": "critter", "body": named[0] if named else "#f4f1ea",
+             "accent": named[1] if len(named) > 1 else "#2c4a2a",
              "band": bool(re.search(r"rice|onigiri|seaweed|nori|band", text)), "ears": bool(re.search(r"ear|cat|fox", text)),
              "scale": 0.85}
     elif kind in ANIMALS:
@@ -294,6 +299,7 @@ def design_for(character: dict, fmt: dict | None = None) -> dict:
             d["accessory"] = "scarf"
         if fem and child and seed % 2 == 0:
             d["accessory"], d["accColor"] = "bow", CLOTHES[(seed + 4) % len(CLOTHES)]
+        _human_variety(d, text, seed, fem, child, old, f"{name} {look} {species}")
     # colours named for a part ("orange cap", "blue shirt", "red scarf") go exactly there
     if d["type"] == "human":
         for k in ("top", "bottom", "hair", "shoes", "accColor"):
@@ -343,7 +349,7 @@ def design_for(character: dict, fmt: dict | None = None) -> dict:
         if t.get("type") and t["type"] != d.get("type"):
             # the designer chose another body (a living cricket ball, not a cricketer): the word rules' costume goes
             d = {k: v for k, v in d.items() if k not in ("parts", "hold", "hat", "hatColor", "pose", "effect", "glasses",
-                                                         "accessory", "eyes", "eyeColor")}
+                                                         "accessory", "eyes", "eyeColor") and k not in VARIETY}
             if t["type"] == "critter":
                 d.setdefault("band", False)
                 # its body takes the colours the description names ("orange and purple body"), not plain white
@@ -356,6 +362,7 @@ def design_for(character: dict, fmt: dict | None = None) -> dict:
                     d["accent"] = next((c for c in named if c != d["body"]), d.get("accent"))
         if t.get("type") == "robot":
             d["body"], d["accent"] = t.get("top") or d.get("body", "#9fb4c8"), t.get("bottom") or d.get("accent", "#2fb7ff")
+        d.setdefault("_named", set()).update(k for k in t if k in ("build", "hairStyle", "top", "outfit", "hair"))
         d.update(t)
         # what the description names exactly ("orange cap, blue shirt") always wins over a design's variation
         if d.get("type") == "human":
@@ -367,6 +374,205 @@ def design_for(character: dict, fmt: dict | None = None) -> dict:
                 d["parts"] = [p for p in d.get("parts", []) if p["part"] not in HEADGEAR]
         elif d.get("type") == "animal" and "fur" in bound:
             d["fur"] = bound["fur"]
+    if d.get("type") == "critter":   # a living thing that is an object (a talking kite): made from that thing
+        obj = object_being(f"{species} {look}".lower())
+        if obj:
+            d["object"] = obj
+            if d.get("hold") == obj:   # (not a kite holding a kite)
+                d.pop("hold")
+            d["parts"] = [p for p in d.get("parts") or [] if p["part"] in HEADGEAR or p["part"].startswith("wings")]
+            if not d["parts"]:
+                d.pop("parts")
+            if obj in ("kite", "balloons", "star"):   # a kite (balloons, a star) floats; it has no feet to walk on
+                d["pose"] = "float"
+            elif d.get("pose") != "float":   # (a pose for a body, like hunched, means nothing for a kite)
+                d.pop("pose", None)
+    if d.get("type") == "human" and d.get("hairStyle") in ("pigtails", "plaits", "topknot", "bald", "bald_fringe", "bun"):
+        # the hair style is the whole of it: no ponytail or mohawk piece on top of two pigtails
+        d["parts"] = [p for p in d.get("parts") or [] if p["part"] not in ("ponytail", "mohawk")]
+        if not d["parts"]:
+            d.pop("parts")
+    if not keep_named:
+        d.pop("_named", None)
+    return d
+
+
+# ---------------------------------------------------------------- variety (plan 21 part 2)
+# what the description says, first; otherwise picked from the name, so the same character always looks the same
+BUILDS = [  # (words, build)
+    (r"chubby|plump|\bfat\b|round|tubby|stout|मोटा|मोटी|गोल-मटोल|गोलमटोल|गोल मटोल", "round"),
+    (r"\btall\b|lanky|लंबा|लंबी|लम्बा|लम्बी", "tall"),
+    (r"\bthin\b|skinny|slim|slender|दुबला|दुबली|पतला|पतली", "slim"),
+    (r"\bshort\b(?!\s*(?:hair|pants|sleeves|kurta))|tiny man|नाटा|नाटी|ठिगना|ठिगनी", "short"),
+    (r"broad|muscular|strong|burly|hefty|बलवान|हट्टा|पहलवान|ताकतवर", "broad"),
+]
+HAIRS = [  # (words, hair style)
+    (r"curly|curls|घुंघराले|घुँघराले", "curly"), (r"pigtails?|two (?:little )?ponytails|दो चोटियाँ बाँधे|पिगटेल", "pigtails"),
+    (r"plaits|braids|two plait|दो चोटी|दो चोटियाँ|चोटियां|चोटियाँ", "plaits"), (r"top ?knot|शिखा|चुटिया|जूड़ा ऊपर", "topknot"),
+    (r"bald with|balding|receding|आधा गंजा", "bald_fringe"), (r"\bbald\b|shaved head|गंजा|गंजी", "bald"),
+    (r"side ?part|parted", "side_part"), (r"oiled|slicked|combed back|तेल लगे|चिकने बाल", "oiled"),
+    (r"\bbun\b|जूड़ा", "bun"), (r"spiky|messy|उलझे|बिखरे", "spiky"), (r"long hair|लंबे बाल", "long"),
+]
+OUTFITS = [  # (words, outfit)
+    (r"school uniform|uniform|यूनिफॉर्म|वर्दी", "uniform"), (r"salwar|kameez|सलवार|कमीज़|कमीज", "salwar_kameez"),
+    (r"dhoti|धोती", "dhoti"), (r"kurta|कुर्ता|कुरता", "kurta"), (r"overalls|dungarees", "overalls"),
+    (r"jacket|blazer|जैकेट", "jacket"), (r"frock|\bdress\b|फ्रॉक|फ़्रॉक", "dress"),
+]
+SHORTS = r"half ?pants?|shorts|knickers|निकर|नेकर|हाफ ?पैंट"
+INDIAN = r"[ऀ-ॿ]|kurta|saree|sari|dhoti|salwar|gamcha|dupatta|bindi|tilak|dada|dadi|nana|nani|ji\b"
+
+
+def _human_variety(d: dict, text: str, seed: int, fem: bool, child: bool, old: bool, raw: str) -> None:
+    """Builds, faces, hair, clothes and small things worn: what the description names, else picked from the name."""
+    named = d.setdefault("_named", set())
+    pick = lambda opts, k: opts[(seed // k) % len(opts)]   # noqa: E731  (a different digit of the seed for each)
+    indian = bool(re.search(INDIAN, raw.lower()))
+    b = next((v for pat, v in BUILDS if re.search(pat, text)), None)
+    if b:
+        named.add("build")
+    d["build"] = b or pick(["", "", "slim", "round", "tall", "short", "broad"] if not child else ["", "", "slim", "round", "short"], 3)
+    if not d["build"]:
+        d.pop("build")
+    h = next((v for pat, v in HAIRS if re.search(pat, text)), None)
+    if h:
+        named.add("hairStyle")
+        d["hairStyle"] = h
+    else:
+        if fem:
+            pool = ["bun", "bun", "plaits"] if old else (["pigtails", "plaits", "long", "curly", "side_part"] if child
+                                                       else ["long", "bun", "plaits", "curly", "side_part"])
+        else:
+            pool = ["bald_fringe", "bald", "short", "oiled"] if old else (["short", "spiky", "curly", "side_part", "oiled"] if child
+                                                                        else ["short", "side_part", "curly", "oiled", "topknot" if indian else "short"])
+        d["hairStyle"] = pick(pool, 7)
+    if old:   # grey or white with age, unless a colour is named
+        d["hair"] = pick(["#d9d9d9", "#bfbfbf", "#f2f2f2"], 5)
+    o = next((v for pat, v in OUTFITS if re.search(pat, text)), None)
+    if o:
+        named.add("outfit")
+        d["outfit"] = o
+    elif not re.search(r"saree|sari|साड़ी|gown|robe|coat|suit|शर्ट|shirt", text):
+        if fem:
+            pool = ["dress", "", "salwar_kameez", "jacket"] if indian and not child else (["dress", "", "overalls"] if child else ["", "dress", "jacket"])
+        else:
+            pool = (["kurta", "", "dhoti"] if old else ["kurta", "", "jacket"]) if indian and not child else \
+                   (["", "overalls", "jacket"] if child else ["", "jacket", "overalls"])
+        if pick(pool, 11):
+            d["outfit"] = pick(pool, 11)
+    if d.get("outfit") == "uniform":
+        d.setdefault("top", "#f4f4f4")
+        d["top"], d["bottom"], d["accColor"] = "#f4f4f4", "#1f2a44", d.get("accColor") or "#d8343c"
+    if re.search(SHORTS, text) or (not fem and child and not o and seed % 5 == 0):
+        d["shorts"] = True
+    # the face
+    d["eyeShape"] = "round" if child else pick(["round", "almond", "sleepy", "round"], 13)
+    d["brows"] = pick(["", "thick", "thin", "arched"] if fem else ["", "thick", "thin", "thick"], 17) or None
+    d["nose"] = "button" if child else pick(["button", "long", "broad"], 19)
+    d["earSize"] = pick(["", "", "small", "big"], 23) or None
+    if re.search(r"freckle|झाइयां|झाइयाँ", text) or (child and seed % 9 == 0):
+        d["freckles"] = True
+    if re.search(r"tilak|तिलक|priest|pandit|pujari|पंडित|पुजारी", text) or (indian and not fem and not child and seed % 6 == 0):
+        d["tilak"] = True
+    for k in ("brows", "earSize"):
+        if d.get(k) is None:
+            d.pop(k, None)
+    parts = list(d.get("parts") or [])
+    have = {p["part"] for p in parts}
+    if not fem and not child and "mustache" not in have and "beard" not in have and (seed % 3 == 0 or (old and seed % 2 == 0)):
+        parts.append({"part": "mustache"})   # (old men already have a beard drawn; a moustache with it, now and then)
+    if indian and fem and not child and "bindi" not in have and seed % 2 == 0:
+        parts.append({"part": "bindi"})
+    if parts:
+        d["parts"] = parts
+    # small things worn
+    if re.search(r"satchel|jhola|झोला|shoulder bag|thaila|थैला", text):
+        d["satchel"] = True
+    if re.search(r"wrist ?watch|\bwatch\b|कलाई घड़ी", text) or (not child and not fem and seed % 7 == 0):
+        d["watch"] = True
+    if re.search(r"bangles?|चूड़ियाँ|चूड़ियां|चूड़ी", text) or (fem and indian and not child and seed % 3 == 0):
+        d["bangles"] = True
+
+
+VARIETY = ("build", "hairStyle", "outfit", "shorts", "eyeShape", "brows", "nose", "earSize", "freckles", "tilak", "satchel",
+           "watch", "bangles", "_named")
+
+
+# living things that are an object: a talking kite, lamp, pot or ball (word -> the thing's design in story.js PROPS)
+OBJECT_BEINGS = [
+    (r"\bkite\b|पतंग", "kite"), (r"\blamp\b|lantern|दीया|दीपक|लालटेन", "lantern"), (r"\bpot\b|matka|मटका|घड़ा", "pot"),
+    (r"\bball\b|गेंद", "ball"), (r"umbrella|छाता", "umbrella"), (r"\bbook\b|किताब", "book"), (r"\bclock\b|घड़ी", "clock"),
+    (r"teapot|kettle|केतली", "teapot"), (r"\bcup\b|प्याला", "cup"), (r"pencil|पेंसिल", "pencil"), (r"\bbox\b|डिब्बा|बक्सा", "box"),
+    (r"balloon|गुब्बारा", "balloons"), (r"\bstar\b|तारा", "star"), (r"\bbell\b|घंटी", "bell"), (r"drum|ढोल", "drum"),
+]
+
+
+def object_being(text: str) -> str | None:
+    """The thing a living object is ("a magical talking kite" -> "kite"), when the 3D engine can draw that thing."""
+    known = known_names()
+    for pat, name in OBJECT_BEINGS:
+        if re.search(pat, text) and (not known or f"prop:{name}" in known):
+            return name
+    return None
+
+
+# no two alike in one show (plan 21 part 2): like the voices (tts.spread_voices), each character is checked against the
+# ones before it in the show; a look that is too close moves on (build, hair, top colour, clothes) until it is clearly
+# different. What the description names is never changed.
+def _alike(a: dict, b: dict) -> bool:
+    if a.get("type") != b.get("type") or a.get("type") != "human" or a.get("age") != b.get("age") or a.get("gender") != b.get("gender"):
+        return False
+    same = sum(a.get(k) == b.get(k) for k in ("build", "hairStyle", "top", "outfit", "hair"))
+    return same >= 3
+
+
+def _make_differ(d: dict, before: list[dict], seed: int) -> None:
+    named = d.get("_named") or set()
+    steps = [k for k in ("build", "hairStyle", "top", "outfit") if k not in named]
+    builds = ["", "slim", "round", "tall", "short", "broad"]
+    hairs = (["long", "bun", "plaits", "curly", "side_part", "pigtails"] if d.get("gender") == "f"
+             else ["short", "spiky", "curly", "side_part", "oiled", "topknot"])
+    outfits = ["", "jacket", "overalls", "kurta"] if d.get("gender") != "f" else ["", "dress", "jacket", "salwar_kameez"]
+    for turn in range(12):
+        if not any(_alike(d, e) for e in before) or not steps:
+            return
+        k = steps[turn % len(steps)]
+        if k == "build":
+            d["build"] = builds[(builds.index(d.get("build", "")) + 1) % len(builds)] if d.get("build", "") in builds else "slim"
+            if not d["build"]:
+                d.pop("build")
+        elif k == "hairStyle":
+            cur = d.get("hairStyle")
+            d["hairStyle"] = hairs[(hairs.index(cur) + 1) % len(hairs)] if cur in hairs else hairs[seed % len(hairs)]
+        elif k == "top":
+            used = {e.get("top") for e in before}
+            d["top"] = next((c for c in CLOTHES[seed % len(CLOTHES):] + CLOTHES if c not in used), d.get("top"))
+        elif k == "outfit":
+            cur = d.get("outfit", "")
+            d["outfit"] = outfits[(outfits.index(cur) + 1) % len(outfits)] if cur in outfits else ""
+            if not d["outfit"]:
+                d.pop("outfit")
+
+
+def design_in_show(character: dict, fmt: dict | None, show: list | None) -> dict:
+    """The design of one character of a show, made clearly different from the show's characters before it."""
+    d = design_for(character, fmt)
+    if not show:
+        return d
+    me = str(character.get("name") or "").strip().lower()
+    before = []
+    for c in show:
+        if str(c.get("name") or "").strip().lower() == me:
+            break
+        before.append(design_in_show(c, fmt, None) if not before else _spread_one(c, fmt, before))
+    if before:
+        d = _spread_one(character, fmt, before)
+    return d
+
+
+def _spread_one(character: dict, fmt: dict | None, before: list[dict]) -> dict:
+    d = design_for(character, fmt, keep_named=True)
+    _make_differ(d, before, _h(str(character.get("name") or "").lower()))
+    d.pop("_named", None)
     return d
 
 
@@ -454,7 +660,10 @@ def _apply_roles(d: dict, text: str, seed: int, fmt: dict | None) -> None:
 BODIES = ("human", "animal", "robot", "blob")
 ENUMS = {
     "gender": ("m", "f"), "age": ("child", "adult", "old"),
-    "hairStyle": ("short", "long", "bun", "spiky", "bald"),
+    "hairStyle": ("short", "long", "bun", "spiky", "bald", "curly", "pigtails", "plaits", "topknot", "bald_fringe",
+                  "side_part", "oiled"),
+    "build": ("slim", "round", "tall", "short", "broad"),
+    "outfit": ("kurta", "dhoti", "shorts", "overalls", "jacket", "dress", "salwar_kameez", "uniform"),
     "hat": ("cap", "turban", "crown", "fedora", ""),
     "ears": ("round", "big_round", "long", "pointy", "floppy", "elephant", "small", "horns", "none"),
     "snout": ("bear", "dog", "cat", "small", "pig", "trunk", "beak", "monkey", "croc", "long"),

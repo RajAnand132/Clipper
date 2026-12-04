@@ -268,7 +268,7 @@ def portrait_place(series: dict | None) -> str:
 def portrait(character: dict, fmt: dict, out_jpg: Path, series: dict | None = None) -> bool:
     """A close-up picture of a character's 3D design, for the Character Vault card, in the show's own world."""
     from studio.anim3d import models as _models, sets as _sets
-    d = characters.design_for(character, fmt)
+    d = characters.design_in_show(character, fmt, (series or {}).get("characters"))   # (as in the scenes: no two alike)
     kit = portrait_place(series)
     world = {"preset": kit, "mood": "day"}
     lib = _models.world_set(kit, kit in _sets.INDOOR)   # a place built from library models needs them loaded

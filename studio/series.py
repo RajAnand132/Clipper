@@ -202,12 +202,13 @@ def _run_episode_pipeline(series_id: str, ep_num: int, script: dict, keep_finish
     except Exception:  # noqa: BLE001
         origin = {"ep": int(ep_num), "set": ""}
 
+    from studio.anim3d.director import split_names as _split_names
     # 1. Check pitch new_character
     pitch_or_idea = script.get("pitch") or {}
     if isinstance(pitch_or_idea, dict) and pitch_or_idea.get("new_character"):
         nc = dict(pitch_or_idea["new_character"], added_for=origin)
         nc_name = nc.get("name", "").strip().lower()
-        if nc_name and nc_name not in existing_char_names:
+        if nc_name and nc_name not in existing_char_names and len(_split_names(nc_name)) == 1:   # never "A और B"
             prep("Designing the new characters", f"{nc.get('name')}: their 3D look")
             _design(nc, series)
             memory.add_character(series_id, nc)
@@ -222,7 +223,7 @@ def _run_episode_pipeline(series_id: str, ep_num: int, script: dict, keep_finish
     for nc in script.get("new_characters", []):
         nc = dict(nc, added_for=origin)
         nc_name = nc.get("name", "").strip().lower()
-        if nc_name and nc_name not in existing_char_names:
+        if nc_name and nc_name not in existing_char_names and len(_split_names(nc_name)) == 1:   # never "A और B"
             prep("Designing the new characters", f"{nc.get('name')}: their 3D look")
             _design(nc, series)
             memory.add_character(series_id, nc)
@@ -290,6 +291,9 @@ def _run_episode_pipeline(series_id: str, ep_num: int, script: dict, keep_finish
         names = ([sc.get("speaker", "")] + [ln.get("speaker", "") for ln in sc.get("lines", []) or []]
                  + list(sc.get("characters", []) or []))
         voice_hint = {ln.get("speaker", "").strip().lower(): ln.get("voice_id") for ln in sc.get("lines", []) or []}
+        # a line said together ("गुल्लू और चिंकी: …") names several people: each is checked on their own, and the
+        # joined name is never saved as a character (4 December)
+        names = [p for n in names for p in ([n] if _known_char(n or "") else _dir.split_names(n))]
         for name in names:
             name = (name or "").strip()
             if not name or _known_char(name):

@@ -60,6 +60,10 @@ def _voice_for(speaker: str, chars: dict, fmt: dict, lang: str, fallback: str = 
         c = next((x for x in chars.values() if str(x.get("name_hi") or "").strip() == sp), None) or \
             next((x for x in chars.values() if sp.lower() in {str(a).strip().lower() for a in x.get("aka") or []}), None) or \
             next((x for x in chars.values() if _same_name(sp, str(x.get("name") or ""))), None)
+    if not c and (speaker or "").strip():   # "गुल्लू और चिंकी" said together: the first one's voice, not the narrator's
+        from studio.anim3d.director import _joint
+        both = _joint(speaker, {"characters": list(chars.values())})
+        c = chars.get(both[0].strip().lower()) if both else None
     if c and c.get("voice_id"):
         return {"voice_id": c["voice_id"], "rate": c.get("voice_rate", "+0%"), "pitch": c.get("voice_pitch", "+0Hz")}
     v = fmt["voice"]
@@ -482,7 +486,7 @@ def _carry_from(prev: dict) -> dict:
         end = walk[-1]["pts"][-1] if walk and walk[-1].get("pts") else [c.get("x", 0), c.get("z", 0)]
         spots[c["id"]] = [round(float(end[0]), 2), round(float(end[1]), 2)]
     return {"place": w.get("place"), "location_id": w.get("location_id"), "kit": w.get("preset"),
-            "time": w.get("time"), "weather": w.get("weather"), "spots": spots}
+            "time": w.get("time"), "weather": w.get("weather"), "spots": spots, "layout": prev.get("layout")}
 
 
 def _caption_places(faces_file, cap_y: int, h: int, total: float) -> list | None:
